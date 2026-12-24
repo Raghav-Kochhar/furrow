@@ -78,9 +78,9 @@ export interface Tick {
 }
 
 export interface Header {
-  /** Months, or quarters when a month is too narrow for its name and year. */
+  /** Months, or quarters or years when a month is too narrow for its name and year. */
   top: Tick[]
-  /** Days, Mondays or months. */
+  /** Days, Mondays, months or quarters. */
   bottom: Tick[]
   /** The cells where a period of the top row begins. */
   lines: number[]
@@ -93,6 +93,8 @@ export function headerOf(scale: Scale, width: number): Header {
   const right = scale.left + width / scale.cells
   const first = new Date(Math.floor(scale.left) * DAY)
   const wide = scale.cells < 0.5
+  // Several years on one screen leave less than four cells for a month.
+  const years = scale.cells < 1 / 8
   /** The first days of months, starting with the one that is under the left edge. */
   const periods = (months: number) => {
     const out: Date[] = []
@@ -104,16 +106,13 @@ export function headerOf(scale: Scale, width: number): Header {
     }
   }
   const tick = (date: Date, text: string): Tick => ({ x: cellOf(scale, date.getTime() / DAY), text })
-  const major = periods(wide ? 3 : 1).map((date) =>
-    tick(
-      date,
-      wide
-        ? `Q${date.getUTCMonth() / 3 + 1} ${date.getUTCFullYear()}`
-        : `${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`,
-    ),
+  const month = (date: Date) => MONTHS[date.getUTCMonth()]!
+  const quarter = (date: Date) => `Q${date.getUTCMonth() / 3 + 1}`
+  const major = periods(years ? 12 : wide ? 3 : 1).map((date) =>
+    tick(date, `${years ? "" : `${wide ? quarter(date) : month(date)} `}${date.getUTCFullYear()}`),
   )
   const minor: Tick[] = []
-  if (wide) minor.push(...periods(1).map((date) => tick(date, MONTHS[date.getUTCMonth()]!)))
+  if (wide) minor.push(...periods(years ? 3 : 1).map((date) => tick(date, years ? quarter(date) : month(date))))
   else {
     const days = scale.cells >= 2 ? 1 : 7
     // Day 4 was a Monday.

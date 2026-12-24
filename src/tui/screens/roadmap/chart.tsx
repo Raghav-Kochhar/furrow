@@ -240,7 +240,10 @@ function paintGroup(
     mix(theme.bg, theme.hues[row.hue], 0.45),
   )
   painter.text(to, y, "◆", theme.hues[row.hue])
-  painter.text(to + 2, y, dateText(target, today), theme.soft)
+  const date = dateText(target, today)
+  // Close to the right edge the date goes in front of its mark.
+  const after = to + 2 + date.length <= painter.width
+  if (to < painter.width) painter.text(after ? to + 2 : to - date.length - 1, y, date, theme.soft)
 }
 
 interface ProjectOptions {

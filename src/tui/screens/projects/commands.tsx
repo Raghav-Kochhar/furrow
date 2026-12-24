@@ -1,6 +1,6 @@
 // What a user can do with a project, on the list, on the board and on its own page.
 
-import { archiveProject, updateInitiative, updateProject } from "../../../core/actions/projects.ts"
+import { archiveProject, restoreProject, updateInitiative, updateProject } from "../../../core/actions/projects.ts"
 import { isFavorite, toggleFavorite } from "../../../core/actions/organize.ts"
 import type { Project } from "../../../core/schema.ts"
 import { useServices, useTheme, useWorkspace, type Services } from "../../context.tsx"
@@ -57,6 +57,7 @@ export function useProjectCommands(project: Project | undefined, options: { onAr
     ...(hint ? { hint } : {}),
     run: () => openField(services, project!, name),
   })
+  const archived = project !== undefined && project.archivedAt !== null
   const commands: Command[] = [
     {
       id: "project.update",
@@ -106,10 +107,11 @@ export function useProjectCommands(project: Project | undefined, options: { onAr
     },
     {
       id: "project.archive",
-      title: "Archive",
+      title: archived ? "Restore from the archive" : "Archive",
       keys: ["shift+x"],
       run: () => {
-        if (ui.perform(() => archiveProject(ws, project!.id))) options.onArchived?.()
+        if (archived) ui.perform(() => restoreProject(ws, project!.id))
+        else if (ui.perform(() => archiveProject(ws, project!.id))) options.onArchived?.()
       },
     },
   ]

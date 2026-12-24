@@ -61,6 +61,10 @@ describe("the header", () => {
     const quarters = headerOf(at("quarters"), 40)
     expect(texts(quarters.top)).toEqual(["3 Q1 2027", "28 Q2 2027"])
     expect(texts(quarters.bottom)).toEqual(["3 Jan", "12 Feb", "20 Mar", "28 Apr", "37 May"])
+    // The strip of an initiative fits several years on one screen.
+    const years = headerOf({ left: dayNumber("2026-12-21"), cells: 1 / 20 }, 40)
+    expect(texts(years.top)).toEqual(["0 2027", "18 2028"])
+    expect(texts(years.bottom).slice(0, 3)).toEqual(["0 Q1", "5 Q2", "9 Q3"])
     expect(quarters.lines).toEqual([3, 28])
   })
 })
@@ -182,6 +186,12 @@ describe("the roadmap", () => {
     const dates = { startDate: "2026-12-24", targetDate: "2026-12-24" }
     await run(() => updateProject(ws, project(ws, "Tide gates").id, dates))
     expect(frame()).toContain("Dec 24 → Dec 24  1 day")
+  })
+
+  test("a date in another year fits next to the person", async () => {
+    const { ws, run, frame } = await open({ name: "initiatives" }, { width: 80, height: 24 })
+    await run(() => updateProject(ws, project(ws).id, { targetDate: "2028-11-20" }))
+    expect(frame()).toContain("RV Nov 20 2028")
   })
 
   test("milestones do not count issues in the trash", async () => {

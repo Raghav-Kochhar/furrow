@@ -36,7 +36,7 @@ export function factColumns(ws: Workspace, theme: Theme, today: string, columns:
     avatarSeg(theme, ws.get("users", userId)),
     {
       ...(targetDate ? dueSeg(theme, targetDate, today, open) : { text: "·", fg: theme.faint }),
-      width: 10,
+      width: 12,
       align: "right",
     },
     { text: " " },

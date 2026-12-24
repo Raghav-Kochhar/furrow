@@ -4,7 +4,13 @@ import { afterAll, afterEach, beforeAll, describe, expect, setSystemTime, test }
 import { act } from "react"
 import { createIssue, updateIssues } from "../src/core/actions/issues.ts"
 import { createWorkspace } from "../src/core/actions/organize.ts"
-import { createMilestone, createProject, postUpdate, updateProject } from "../src/core/actions/projects.ts"
+import {
+  archiveProject,
+  createMilestone,
+  createProject,
+  postUpdate,
+  updateProject,
+} from "../src/core/actions/projects.ts"
 import { firstStatus, healthOf, projectIssues, projectMilestones, updatesOf } from "../src/core/model.ts"
 import type { Project } from "../src/core/schema.ts"
 import { DAY } from "../src/core/util.ts"
@@ -68,6 +74,13 @@ describe("the project list", () => {
     await app!.run(() => updateProject(ws, named(ws, "Night watch").id, { startDate: null, targetDate: "2026-11-21" }))
     expect(color("Nov 21")).not.toBe(color("Nov 20"))
     expect(color("Nov 21")).not.toBe(color("Feb 7"))
+  })
+
+  test("a project in the archive offers to come back, not to be archived again", async () => {
+    const { ws, press } = await openProject("Night watch", "overview")
+    await app!.run(() => archiveProject(ws, named(ws, "Night watch").id))
+    await press("shift+x")
+    expect(named(ws, "Night watch").archivedAt).toBeNull()
   })
 
   test("a project cannot end before it starts", async () => {

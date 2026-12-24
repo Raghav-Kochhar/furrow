@@ -99,7 +99,7 @@ function ProjectRow({ project, half, width, nameWidth, cursor, onClick, onDouble
   const active = projectIsOpen(project)
   const color = theme.hues[project.hue]
   const wide = width >= WIDE
-  const summaryFits = width - nameWidth >= 62
+  const summaryFits = width - nameWidth >= 64
   const milestone: Segs = next
     ? [
         { text: "◇ ", fg: color },
@@ -131,7 +131,7 @@ function ProjectRow({ project, half, width, nameWidth, cursor, onClick, onDouble
               ]),
           { text: "  " },
           ...column(healthSegs(theme, health), 17),
-          { ...targetSeg(theme, today, project), width: 9, align: "right" },
+          { ...targetSeg(theme, today, project), width: 11, align: "right" },
           { text: "  " },
           avatarSeg(theme, lead),
           { text: " " },
@@ -153,7 +153,7 @@ function ProjectRow({ project, half, width, nameWidth, cursor, onClick, onDouble
           ...(progress.issues > 0
             ? [...progressSegs(theme, progress, 10, color), { text: ` ${percent(progress)}`, width: 7, fg: theme.soft }]
             : [{ text: "", width: 17 }]),
-          { text: open > 0 ? `${open} open` : "", width: 9, align: "right", fg: theme.faint },
+          { text: open > 0 ? `${open} open` : "", width: 11, align: "right", fg: theme.faint },
           { text: "     " },
         ]
   return (

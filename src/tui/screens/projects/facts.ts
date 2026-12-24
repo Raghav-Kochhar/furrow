@@ -44,18 +44,15 @@ export function milestoneTally(ws: Workspace, milestone: Milestone): Tally {
 export function milestoneRow(ws: Workspace, theme: Theme, today: string, hue: Hue, milestone: Milestone): Segs {
   const { progress, open } = milestoneTally(ws, milestone)
   const reached = progress.issues > 0 && open === 0
+  const date = milestone.targetDate ? formatDate(milestone.targetDate, today) : ""
   return [
     { text: reached ? "◆ " : "◇ ", fg: theme.hues[hue] },
     { text: milestone.name, grow: true, min: 20, fg: reached ? theme.soft : theme.text },
     { text: " " },
     ...progressSegs(theme, progress, 8, theme.hues[hue]).map((seg) => ({ ...seg, drop: 1 })),
     { text: percent(progress), width: 5, align: "right", fg: theme.soft },
-    {
-      text: milestone.targetDate ? formatDate(milestone.targetDate, today) : "",
-      width: 8,
-      align: "right",
-      fg: theme.faint,
-    },
+    // Only a date in another year needs room for the year.
+    { text: date, width: date.length > 6 ? 12 : 8, align: "right", fg: theme.faint },
   ]
 }
 
