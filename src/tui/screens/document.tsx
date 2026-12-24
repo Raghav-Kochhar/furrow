@@ -10,7 +10,7 @@ import { MarkdownEditor, UnsavedLine, useDraft, usePageEditor, type PageEditor }
 import { avatarSeg, initiativeGlyph, projectGlyph } from "../kit/glyphs.ts"
 import { Line, Rule, wrapText, type Seg, type Segs } from "../kit/line.tsx"
 import { Markdown } from "../kit/markdown.tsx"
-import { Heading, Page, Stop } from "../kit/page.tsx"
+import { Heading, PAGE_EDGES, PAGE_INDENT, Page, Stop } from "../kit/page.tsx"
 import { Empty, Screen } from "../kit/screen.tsx"
 import { useDocumentCommands } from "./document/commands.tsx"
 import { Outline, OutlineMenu } from "./document/outline.tsx"
@@ -21,8 +21,6 @@ export const EDITING = (documentId: string) => `document.${documentId}.editing`
 
 /** The widest that text stays comfortable to read. */
 const TEXT_WIDTH = 92
-/** What the page takes from its width for the cursor bar and the scrollbar. */
-const PAGE_EDGES = 3
 const OUTLINE_WIDTH = 30
 /** The narrowest screen that shows the outline. */
 const OUTLINE_MIN_WIDTH = 108
@@ -139,7 +137,7 @@ function DocumentPage({ document, home }: { document: Document; home: Seg[] }) {
   if (editing) {
     const titleRows = wrapText(document.title, inner, 3).length
     return (
-      <box flexDirection="column" marginLeft={margin} paddingLeft={PAGE_EDGES - 1} width={pageWidth} height={height}>
+      <box flexDirection="column" marginLeft={margin} paddingLeft={PAGE_INDENT} width={pageWidth} height={height}>
         <SizeProvider value={{ width: inner, height }}>{head}</SizeProvider>
         <MarkdownEditor
           name={`${pageId}.body`}
@@ -199,7 +197,7 @@ function DocumentPage({ document, home }: { document: Document; home: Seg[] }) {
   return (
     <box flexDirection="column" width={width} height={screenHeight}>
       {unsaved && (
-        <box marginLeft={margin} paddingLeft={PAGE_EDGES - 1} height={1}>
+        <box marginLeft={margin} paddingLeft={PAGE_INDENT} height={1}>
           <UnsavedLine draft={draft} width={inner} keys="e" />
         </box>
       )}

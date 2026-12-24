@@ -20,7 +20,7 @@ import { Prompt } from "../../kit/dialog.tsx"
 import { DescriptionStop, PROSE_WIDTH, usePageEditor } from "../../kit/editor.tsx"
 import { healthSegs, initiativeGlyph, percent, progressSegs } from "../../kit/glyphs.ts"
 import { Line, wrapText, type Segs } from "../../kit/line.tsx"
-import { Aside, Heading, Page, Stop } from "../../kit/page.tsx"
+import { Aside, Heading, PAGE_EDGES, Page, Stop } from "../../kit/page.tsx"
 import { Picker } from "../../kit/picker.tsx"
 import { EditProject } from "../../overlays/edit-project.tsx"
 import { InitiativesMenu, openField } from "../projects/commands.tsx"
@@ -135,7 +135,7 @@ function Overview({ project, strip }: { project: Project; strip: boolean }) {
   const theme = useTheme()
   const now = useNow()
   const { width, height } = useSize()
-  const inner = width - 3
+  const inner = width - PAGE_EDGES
   const pageId = `project.${project.id}.overview`
   const page = usePageEditor(pageId)
   const facts = projectFacts(ws, project)

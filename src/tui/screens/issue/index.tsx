@@ -196,10 +196,10 @@ function Columns({ panel, children }: { panel: ReactNode; children: ReactNode })
   )
 }
 
-/** Keeps a blank cell between the text and the scrollbar. */
+/** Keeps the lines short enough to read. */
 function Readable({ children }: { children: ReactNode }) {
   const { width, height } = useSize()
-  return <SizeProvider value={{ width: Math.min(width - 1, PROSE_WIDTH), height }}>{children}</SizeProvider>
+  return <SizeProvider value={{ width: Math.min(width, PROSE_WIDTH), height }}>{children}</SizeProvider>
 }
 
 const Gap = () => <Line width={1} segs={[]} />

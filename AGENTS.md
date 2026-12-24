@@ -22,6 +22,7 @@ products.
 | `src/cli/`, `src/mcp/`, `src/github/` | Command line, MCP server, pull request sync |
 | `src/tui/kit/` | Building blocks: lines, lists and their cursor, dialogs, forms, pickers, pages, symbols, motion |
 | `src/tui/issues/` | Issue lists, boards, filters, property menus and issue commands |
+| `src/tui/comments/` | Comment threads, reactions and status updates, the same on every page |
 | `src/tui/screens/`, `src/tui/overlays/` | One file or folder per screen and dialog |
 | `src/tui/charts/` | Charts |
 | `src/tui/theme/` | Color themes |
@@ -55,7 +56,8 @@ and sections are `headingSegs(theme, name, note)` from the same file, after an i
 **Rows.** Text is drawn with `<Line width segs>` from `kit/line.tsx`. A line is a list of segments. One segment may have
 `grow` and takes the leftover width, cut with "…" (`min` says how much it wants). `width` and `align` make columns.
 `drop` lets a narrow line lose segments, highest number first. `fill` repeats a character, for rules. `onClick` works per
-segment. A line always fills its width, so right-aligned parts just come after the growing segment.
+segment. A line always fills its width, so right-aligned parts just come after the growing segment. `<Rule width>` is a thin
+line across.
 
 **Lists.** `<VirtualList>` draws only what is visible and keeps the cursor in view. Rows show the cursor with
 `bg={theme.cursor}` and a "▸" or bold title, and picked rows with `theme.marked`. `useCursor(ids, useMemory(key, START))` from
@@ -68,7 +70,15 @@ wheel scrolls the list first and the page around it once the list is at its end.
 cursor and moves cards by dragging. Give it the columns, the rows per card, and a function that draws one card.
 
 **Long pages.** `<Page id>` with `<Stop id commands>` parts from `kit/page.tsx`: the cursor moves between the parts and the
-page scrolls along. Content the cursor skips goes in `<Aside>`. Give the main action of a stop the key `return` and a hint.
+page scrolls along. Content the cursor skips goes in `<Aside>`, and sections start with `<Heading name note>`. Give the main
+action of a stop the key `return` and a hint. `useSize()` inside a page is the room for its text; outside of it, subtract
+`PAGE_EDGES`.
+
+**Writing.** Text that people write in Markdown is edited in place with `<MarkdownEditor name saved onSave onClose>` from
+`kit/editor.tsx`. It keeps what is not saved in memory under its name, however the user leaves. `useDraft(name)` tells a screen
+about such text and has the command that discards it, and `<UnsavedLine>` shows it. On a page, `usePageEditor(pageId)` says which
+editor is open and moves the cursor, and `<DescriptionStop>` is a whole description. `src/tui/comments/` has `<Thread>` and
+`<CommentField>` for anything with comments, and `<UpdateStop>` and `<UpdateEditor>` for status updates.
 
 **Data.** `useWorkspace()` redraws after every change of data; read rows through it. `useServices()` has `ui`, `copy`,
 `openUrl` and `editText`. `useNow()` and `useToday()` give the time. `useMemory(key, initial)` is state that survives leaving
@@ -91,7 +101,6 @@ pass `{ priority: 1 }` to win over app-wide keys. Write two-key sequences with a
 undo cannot bring back, `HuePicker` for colors, and `<Form fields verb onSave>` from
 `kit/form.tsx` for several values: each field is a text, or a choice that opens a menu, and `problem` says why a text cannot be
 saved. `<Dialog>` with `<Field>` and `<TextArea>` is for anything else. `useClose()` closes the dialog.
-Text that people write in Markdown is edited with `<MarkdownEditor>` from `kit/editor.tsx`, in place.
 
 **Look.** Colors come from `useTheme()` only. `text` for content, `soft` for secondary text, `faint` for hints and labels,
 `accent` for the cursor and the one thing that matters, `danger`, `warn` and `ok` for meaning. A symbol or a word always

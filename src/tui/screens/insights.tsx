@@ -26,7 +26,7 @@ import { SizeProvider, useMemory, useNow, useServices, useSize, useTheme, useTod
 import { useCommands } from "../keys.tsx"
 import { avatarSeg } from "../kit/glyphs.ts"
 import { Line, type Seg } from "../kit/line.tsx"
-import { Page, Stop } from "../kit/page.tsx"
+import { PAGE_EDGES, Page, Stop } from "../kit/page.tsx"
 import { Picker } from "../kit/picker.tsx"
 import { Screen } from "../kit/screen.tsx"
 import type { UiStore } from "../state.ts"
@@ -312,7 +312,7 @@ export function InsightsScreen() {
           tiles={insightTiles(ws, issues, now)}
           onOpen={team && ((tile) => showIssues(ui, team.id, tile.rules))}
         />
-        <Line width={width - 3} segs={[]} />
+        <Line width={width - PAGE_EDGES} segs={[]} />
         {lines.map((line) => (
           <box key={line[0]!.id} flexDirection="row" flexShrink={0} marginBottom={1}>
             {line.map(({ id, title, note, rows: filled, chart }) => (
@@ -321,7 +321,7 @@ export function InsightsScreen() {
                 id={id}
                 title={title}
                 note={note}
-                width={twoColumns ? Math.floor((width - 1) / 2) - 3 : width - 3}
+                width={twoColumns ? Math.floor((width - 1) / 2) - 3 : width - PAGE_EDGES}
                 height={twoColumns || !filled ? chartHeight : Math.min(chartHeight, Math.max(2, filled))}
                 table={table}
                 chart={chart}
@@ -333,7 +333,7 @@ export function InsightsScreen() {
           id="activity"
           title="Changes and comments per day"
           note={team ? "all teams" : ""}
-          width={width - 3}
+          width={width - PAGE_EDGES}
           height={HEAT_MAP_HEIGHT}
           table={table}
           chart={(size) => <HeatMap {...size} days={activityByDay(ws, now, HEAT_WEEKS, null)} today={today} />}

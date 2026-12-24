@@ -18,8 +18,10 @@ interface PageState {
 
 const PageContext = createContext<PageState | null>(null)
 
-/** The cells that a part gives up: a mark and a space on the left, the scrollbar on the right. */
-const GUTTER = 3
+/** The cells left of the text: the mark of the part with the cursor and a space. */
+export const PAGE_INDENT = 2
+/** The cells that a page takes from its width: the indent, and a space and the scrollbar on the right. */
+export const PAGE_EDGES = PAGE_INDENT + 2
 
 interface PageProps {
   /** Names the page in memory, so that the cursor is where it was when the user comes back. */
@@ -114,7 +116,7 @@ export function Page({ id, start, children }: PageProps) {
         scrollY
         scrollbarOptions={{ trackOptions: { foregroundColor: theme.line, backgroundColor: theme.bg } }}
       >
-        <SizeProvider value={{ width: width - GUTTER, height }}>{children}</SizeProvider>
+        <SizeProvider value={{ width: width - PAGE_EDGES, height }}>{children}</SizeProvider>
       </scrollbox>
     </PageContext.Provider>
   )
@@ -123,7 +125,7 @@ export function Page({ id, start, children }: PageProps) {
 /** Lines up content that the cursor skips, such as a heading, with the parts around it. */
 export function Aside({ children }: { children: ReactNode }) {
   return (
-    <box paddingLeft={GUTTER - 1} flexDirection="column" flexShrink={0}>
+    <box paddingLeft={PAGE_INDENT} flexDirection="column" flexShrink={0}>
       {children}
     </box>
   )
