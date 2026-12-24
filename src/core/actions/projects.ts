@@ -1,6 +1,6 @@
 import { INITIATIVE_STATUSES, healthName, projectMilestones, projectStatusName } from "../model.ts"
 import type { Health, Initiative, Milestone, Project, Update } from "../schema.ts"
-import { newId } from "../util.ts"
+import { addDays, newId, plural } from "../util.ts"
 import type { Workspace } from "../workspace.ts"
 import { notify, recordActivity } from "./events.ts"
 import { removeFavorites } from "./organize.ts"
@@ -70,6 +70,18 @@ export function updateProject(ws: Workspace, id: string, patch: ProjectPatch): v
       const text = (value: string | number | null) => (value === null ? null : String(value))
       recordActivity(ws, "project", id, field, text(project[field]), text(saved[field]))
     }
+  })
+}
+
+/** Moves the dates of a project and of its milestones by a number of days. */
+export function shiftProject(ws: Workspace, id: string, days: number): void {
+  const project = ws.get("projects", id)
+  if (!project) throw new Error(`There is no project with id ${id}`)
+  const moved = (date: string | null) => date && addDays(date, days)
+  ws.transact(`Moved ${project.name} ${plural(Math.abs(days), "day")} ${days < 0 ? "earlier" : "later"}`, () => {
+    updateProject(ws, id, { startDate: moved(project.startDate), targetDate: moved(project.targetDate) })
+    for (const milestone of ws.where("milestones", "projectId", id))
+      ws.update("milestones", milestone.id, { targetDate: moved(milestone.targetDate) })
   })
 }
 

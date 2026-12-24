@@ -5,6 +5,7 @@ import type {
   EstimateScale,
   Health,
   Hue,
+  Initiative,
   InitiativeStatus,
   Issue,
   Label,
@@ -349,6 +350,26 @@ export function healthOf(ws: Workspace, subjectId: string): Health | null {
 
 export function liveProjects(ws: Workspace): Project[] {
   return ws.all("projects").filter((project) => project.archivedAt === null)
+}
+
+/** The projects of an initiative that are not archived, in its own order. */
+export function initiativeProjects(ws: Workspace, initiative: Initiative): Project[] {
+  return initiative.projectIds
+    .flatMap((id) => ws.get("projects", id) ?? [])
+    .filter((entry) => entry.archivedAt === null)
+}
+
+/**
+ * The day an active project ends if it keeps the pace it had since its start. Null while there is too little to go by:
+ * less than a week of work, less than a tenth done, or an end more than a year away.
+ */
+export function projectedEnd(ws: Workspace, project: Project, today: string): string | null {
+  if (project.status !== "active" || !project.startDate) return null
+  const { total, done } = progressOf(ws, projectIssues(ws, project.id))
+  const elapsed = daysBetween(project.startDate, today)
+  if (elapsed < 7 || done < total / 10 || done === total) return null
+  const end = addDays(project.startDate, Math.ceil((elapsed * total) / done))
+  return daysBetween(today, end) <= 365 ? end : null
 }
 
 // Cycles
