@@ -36,14 +36,14 @@ import { STATUS_MARKS, clean, oneLine, type Cell, type Column, type Style, type 
 
 const PRIORITY_STYLES: Style[] = ["dim", "red", "yellow", "plain", "dim"]
 
-function dueCell(ws: Workspace, issue: Issue, now: number): Cell {
+function dueCell(ws: Workspace, issue: Issue): Cell {
   if (!issue.dueDate) return ""
-  const today = toDate(now)
+  const today = toDate(ws.now())
   const style = !isOpen(ws, issue) || issue.dueDate > today ? "plain" : issue.dueDate === today ? "yellow" : "red"
   return [formatDue(issue.dueDate, today), style]
 }
 
-export function issueColumns(ws: Workspace, now: number): Column<Issue>[] {
+export function issueColumns(ws: Workspace): Column<Issue>[] {
   return [
     { title: "", cell: (issue) => STATUS_MARKS[categoryOf(ws, issue)] },
     { title: "Key", cell: (issue) => [issueKey(ws, issue), "cyan"] },
@@ -55,7 +55,7 @@ export function issueColumns(ws: Workspace, now: number): Column<Issue>[] {
       drop: 1,
     },
     { title: "Assignee", cell: (issue) => ws.get("users", issue.assigneeId)?.handle ?? "", drop: 2 },
-    { title: "Due", cell: (issue) => dueCell(ws, issue, now), drop: 4 },
+    { title: "Due", cell: (issue) => dueCell(ws, issue), drop: 4 },
     { title: "Project", cell: (issue) => ws.get("projects", issue.projectId)?.name ?? "", drop: 5 },
   ]
 }
@@ -89,17 +89,17 @@ const list = command({
     "furrow issue list --team NAV --assignee me",
     "furrow issue list --priority urgent --priority high --sort due",
   ],
-  run({ ws, values, ui, note, now }) {
+  run({ ws, values, ui, note }) {
     const limit = readLimit(values.limit)
     const orderBy = choice("sort", values.sort ?? "priority", SORTS)
     const { search: text, status = ["open"], team, assignee, priority, label, project, cycle } = values
-    const filter = toIssueFilter(ws, { text, status, team, assignee, priority, label, project, cycle }, now)
+    const filter = toIssueFilter(ws, { text, status, team, assignee, priority, label, project, cycle })
     const display = { ...DEFAULT_DISPLAY, groupBy: "none", orderBy, completed: "all" } as const
-    const found = queryIssues(ws, { base: () => true, filter, display, now }).issues
+    const found = queryIssues(ws, { base: () => true, filter, display, now: ws.now() }).issues
     const shown = found.slice(0, limit)
     if (values.json) ui.json(shown.map((issue) => issueSummary(ws, issue)))
     else if (shown.length === 0) ui.line("No issues match")
-    else ui.printTable(shown, issueColumns(ws, now))
+    else ui.printTable(shown, issueColumns(ws))
     if (found.length > limit) note(`Showing ${limit} of ${found.length} issues. Use --limit to see more`)
   },
 })
@@ -111,21 +111,21 @@ const view = command({
   words: { min: 1, max: 1, missing: "Say which issue to show" },
   options: { json: JSON_OPTION },
   examples: ["furrow issue view NAV-12"],
-  run({ ws, values, words, ui, now }) {
+  run({ ws, values, words, ui }) {
     const issue = resolveIssue(ws, words[0]!)
     if (values.json) ui.json(issueDetail(ws, issue))
-    else printIssue(ws, issue, ui, now)
+    else printIssue(ws, issue, ui)
   },
 })
 
-function printIssue(ws: Workspace, issue: Issue, ui: Ui, now: number): void {
-  const today = toDate(now)
+function printIssue(ws: Workspace, issue: Issue, ui: Ui): void {
+  const today = toDate(ws.now())
   const person = (id: string | null) => ws.get("users", id)?.name ?? null
   const cycle = ws.get("cycles", issue.cycleId)
   const parent = ws.get("issues", issue.parentId)
   const [mark, markStyle] = STATUS_MARKS[categoryOf(ws, issue)]
   const ago = (ms: number) => {
-    const age = formatAge(ms, now)
+    const age = formatAge(ms, ws.now())
     return age === "now" ? "just now" : `${age} ago`
   }
 
@@ -149,7 +149,7 @@ function printIssue(ws: Workspace, issue: Issue, ui: Ui, now: number): void {
       "Estimate",
       issue.estimate === null ? null : estimateName(ws.get("teams", issue.teamId)!.estimates, issue.estimate),
     ],
-    ["Due", dueCell(ws, issue, now)],
+    ["Due", dueCell(ws, issue)],
     ["Parent", parent ? `${issueKey(ws, parent)} ${parent.title}` : null],
     ["Created", `${formatDate(toDate(issue.createdAt), today)} by ${person(issue.creatorId) ?? "someone unknown"}`],
     ["Updated", ago(issue.updatedAt)],
@@ -165,7 +165,7 @@ function printIssue(ws: Workspace, issue: Issue, ui: Ui, now: number): void {
   if (subs.length) {
     const finished = subs.filter((sub) => !isOpen(ws, sub)).length
     ui.heading(`Sub-issues, ${finished} of ${subs.length} finished`)
-    ui.printTable(subs, issueColumns(ws, now))
+    ui.printTable(subs, issueColumns(ws))
   }
 
   const relations = relationsOf(ws, issue.id)
@@ -251,9 +251,9 @@ const create = command({
     'furrow issue create "Compass drifts near the harbor" --team NAV --priority high',
     'furrow issue create "Write the notes" --assignee me --due friday --description - < notes.md',
   ],
-  async run({ ws, values, words, ui, readInput, now }) {
+  async run({ ws, values, words, ui, readInput }) {
     const team = chosenTeam(ws, values.team)
-    const patch = toIssuePatch(ws, team.id, await readFields(values, readInput), now)
+    const patch = toIssuePatch(ws, team.id, await readFields(values, readInput))
     const issue = createIssue(ws, { ...patch, teamId: team.id, title: words.join(" ") })
     if (values.json) ui.json(issueSummary(ws, issue))
     else printSaved(ws, ui, "Created", [issue])
@@ -274,12 +274,12 @@ const update = command({
     "furrow issue update NAV-12 --status started --assignee me",
     "furrow issue update NAV-3 NAV-4 --cycle next",
   ],
-  async run({ ws, values, words, ui, readInput, now }) {
+  async run({ ws, values, words, ui, readInput }) {
     const fields = await readFields(values, readInput)
     if (Object.values(fields).every((value) => value === undefined))
       throw new UsageError("Say what to change, for example --status done")
     const issues = resolveIssues(ws, words)
-    updateIssuesFromFields(ws, issues, fields, now)
+    updateIssuesFromFields(ws, issues, fields)
     const saved = reread(ws, issues)
     if (values.json) ui.json(saved.map((issue) => issueSummary(ws, issue)))
     else printSaved(ws, ui, "Updated", saved)
@@ -294,13 +294,13 @@ function moveCommand(name: string, about: string, category: StatusCategory, verb
     words: { min: 1, max: Infinity, missing: `Say which issues to ${name === "done" ? "complete" : "start"}` },
     options: {},
     examples: [`furrow issue ${name} NAV-12`, `furrow issue ${name} NAV-12 NAV-15`],
-    run({ ws, words, ui, note, now }) {
+    run({ ws, words, ui, note }) {
       const issues = resolveIssues(ws, words)
       // An issue in review is already started. Moving it to the first started status would be a step back.
       const [already, moving] = [true, false].map((same) =>
         issues.filter((issue) => (categoryOf(ws, issue) === category) === same),
       ) as [Issue[], Issue[]]
-      if (moving.length) updateIssuesFromFields(ws, moving, { status: category }, now)
+      if (moving.length) updateIssuesFromFields(ws, moving, { status: category })
       printSaved(ws, ui, verb, reread(ws, moving))
       for (const issue of already) note(`${issueKey(ws, issue)} is already ${statusOf(ws, issue).name.toLowerCase()}`)
     },

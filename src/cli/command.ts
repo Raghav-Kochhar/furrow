@@ -28,7 +28,6 @@ export interface Call<O extends Options> {
   ui: Ui
   /** Prints a remark next to the result, on the error stream. */
   note: (text: string) => void
-  now: number
   readInput: () => Promise<string>
 }
 
@@ -59,7 +58,9 @@ export function readArguments(command: Command, args: string[]): { values: Value
     const { min, max, missing } = command.words
     if (positionals.length < min) throw new UsageError(missing)
     if (positionals.length > max)
-      throw new UsageError(`"${positionals[max]}" is one argument too many. Put quotes around text with spaces`)
+      throw new UsageError(
+        `"${positionals[max]}" is one argument too many${max > 0 ? ". Put quotes around text with spaces" : ""}`,
+      )
     return { values: values as Values<Options>, words: positionals }
   } catch (error) {
     throw plainError(error, command)
@@ -68,14 +69,21 @@ export function readArguments(command: Command, args: string[]): { values: Value
 
 function plainError(error: unknown, command: Command): unknown {
   const { code, message } = error as { code?: string; message: string }
-  const option = /'(-[^\s'=]+)/.exec(message)?.[1]
+  // The message quotes the option first. It leaves out the dash of an option that looks like "-5 degrees".
+  const option = /'([^\s'=]+)/.exec(message)?.[1]
   if (code === "ERR_PARSE_ARGS_UNKNOWN_OPTION") {
+    if (!option!.startsWith("--"))
+      return new UsageError(
+        `There is no option -${option!.replace("-", "")}. Put -- in front of a text that starts with a dash`,
+      )
     const names = Object.keys(command.options).map((name) => `--${name}`)
     return new UsageError(`There is no option ${option}${didYouMean(option!, names)}`)
   }
   if (code === "ERR_PARSE_ARGS_INVALID_OPTION_VALUE") {
     const takesNone = command.options[option!.slice(2)]?.type === "boolean"
-    return new UsageError(takesNone ? `${option} does not take a value` : `${option} needs a value`)
+    if (takesNone) return new UsageError(`${option} does not take a value`)
+    const hint = message.includes("ambiguous") ? `. If it starts with a dash, write ${option}="- text"` : ""
+    return new UsageError(`${option} needs a value${hint}`)
   }
   return error
 }

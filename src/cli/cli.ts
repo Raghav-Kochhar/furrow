@@ -1,32 +1,43 @@
 import { version } from "../../package.json"
 import type { Workspace } from "../core/workspace.ts"
-import { UsageError, didYouMean, readArguments, type Command } from "./command.ts"
+import { NO_WORDS, UsageError, command, didYouMean, readArguments, type Command } from "./command.ts"
 import { printCommand, printGroup, printOverview } from "./help.ts"
 import { issueCommands, searchCommand } from "./issues.ts"
 import { overviewCommands } from "./overview.ts"
 import { transferCommands } from "./transfer.ts"
-import { Ui, clean } from "./ui.ts"
+import { clean, type Ui } from "./ui.ts"
 
-const COMMANDS: Command[] = [...issueCommands, searchCommand, ...overviewCommands, ...transferCommands]
+const mcpCommand = command({
+  name: "mcp",
+  usage: "",
+  about: "Start the MCP server for agents",
+  details: "It speaks over standard input and output, until the client disconnects.",
+  words: NO_WORDS,
+  options: {},
+  examples: ["claude mcp add furrow -- furrow mcp"],
+  async run({ ws }) {
+    const { serveMcp } = await import("../mcp/server.ts")
+    await serveMcp(ws)
+  },
+})
+
+const COMMANDS: Command[] = [...issueCommands, searchCommand, ...overviewCommands, ...transferCommands, mcpCommand]
 const HELP_FLAGS = ["--help", "-h"]
 
 export interface CliIo {
-  /** Receives finished text, line breaks included. */
-  out: (text: string) => void
-  err: (text: string) => void
-  color: boolean
-  width: number
+  /** Writes to standard output. */
+  ui: Ui
+  /** Writes to the error stream. */
+  errors: Ui
   /** Reads all of standard input. */
   readInput: () => Promise<string>
   /** Called once a command is known to be well formed. The caller closes the workspace. */
   openWorkspace: () => Workspace
-  now: () => number
 }
 
 /** Runs one command. Returns 0 for success, 1 for an error the user can fix, and 2 for wrong usage. */
 export async function runCli(args: string[], io: CliIo): Promise<number> {
-  const ui = new Ui(io.out, io.width, io.color)
-  const errors = new Ui(io.err, io.width, io.color)
+  const { ui, errors } = io
   let topic = ""
   try {
     const end = args.indexOf("--")
@@ -41,16 +52,17 @@ export async function runCli(args: string[], io: CliIo): Promise<number> {
       ui.line(version)
       return 0
     }
+    if (COMMANDS.some(({ name }) => name.startsWith(`${first} `))) topic = ` ${first}`
     const { command, group } = find(args)
-    topic = ` ${command?.name ?? args[0]}`
     if (!command) {
       const actions = group.map((entry) => entry.name.split(" ")[1])
-      throw new UsageError(`"furrow ${args[0]}" needs one of ${actions.join(", ")}`)
+      throw new UsageError(`"furrow ${first}" needs one of ${actions.join(", ")}`)
     }
+    topic = ` ${command.name}`
     const { values, words } = readArguments(command, args.slice(command.name.split(" ").length))
     const ws = io.openWorkspace()
     const note = (text: string) => errors.paragraph(text, { style: "dim" })
-    await command.run({ ws, values, words, ui, note, now: io.now(), readInput: io.readInput })
+    await command.run({ ws, values, words, ui, note, readInput: io.readInput })
     return 0
   } catch (error) {
     // Anything else, such as a TypeError, is a bug in Furrow and keeps its stack trace.

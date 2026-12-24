@@ -1,4 +1,5 @@
-// Text for a terminal: color, tables, wrapped paragraphs and progress bars. Every line fits `width`.
+// Text for a terminal: color, tables, wrapped paragraphs and progress bars. Every line fits `width`, which is infinite
+// for a file or another program, so that nothing is cut there.
 
 import type { Progress } from "../core/model.ts"
 import type { StatusCategory } from "../core/schema.ts"
@@ -19,7 +20,6 @@ export interface Column<T> {
 }
 
 const GAP = 2
-const MAX_COLUMN = 24
 /** Columns are dropped until the flexible column has this much room. */
 const COMFORTABLE = 28
 
@@ -112,11 +112,12 @@ export class Ui {
 
   /** The lines of a table: a header, then one line for each row. */
   table<T>(rows: readonly T[], columns: Column<T>[]): string[] {
+    const widest = Math.max(24, Math.floor(this.width / 6))
     let shown = columns
       .map((column) => {
         const cells = rows.map((row): [string, Style] => {
           const [text, style] = styled(column.cell(row))
-          return [column.flex ? oneLine(text) : cut(oneLine(text), MAX_COLUMN), style]
+          return [column.flex ? oneLine(text) : cut(oneLine(text), widest), style]
         })
         const width = Math.max(...[column.title, ...cells.map(([text]) => text)].map((text) => Bun.stringWidth(text)))
         return { ...column, cells, width }

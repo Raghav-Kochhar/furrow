@@ -51,7 +51,7 @@ const projectList = command({
   words: NO_WORDS,
   options: { json: JSON_OPTION },
   examples: ["furrow project list"],
-  run({ ws, values, ui, now }) {
+  run({ ws, values, ui }) {
     const projects = projectsInOrder(ws)
     if (values.json) return ui.json(projects.map((project) => projectSummary(ws, project)))
     if (projects.length === 0) return ui.line("There are no projects yet")
@@ -69,7 +69,7 @@ const projectList = command({
       },
       {
         title: "Target",
-        cell: ({ targetDate }) => (targetDate ? formatDate(targetDate, toDate(now)) : ""),
+        cell: ({ targetDate }) => (targetDate ? formatDate(targetDate, toDate(ws.now())) : ""),
         drop: 3,
       },
       { title: "Lead", cell: (project) => ws.get("users", project.leadId)?.handle ?? "", drop: 4 },
@@ -84,15 +84,15 @@ const projectView = command({
   words: { min: 1, max: Infinity, missing: "Say which project to show" },
   options: { json: JSON_OPTION },
   examples: ['furrow project view "Night mode"'],
-  run({ ws, values, words, ui, now }) {
+  run({ ws, values, words, ui }) {
     const project = resolveProject(ws, words.join(" "))
     if (values.json) ui.json(projectDetail(ws, project))
-    else printProject(ws, project, ui, now)
+    else printProject(ws, project, ui)
   },
 })
 
-function printProject(ws: Workspace, project: Project, ui: Ui, now: number): void {
-  const today = toDate(now)
+function printProject(ws: Workspace, project: Project, ui: Ui): void {
+  const today = toDate(ws.now())
   const date = (value: string | null) => value && formatDate(value, today)
   const names = (ids: string[]) => ids.map((id) => ws.get("users", id)?.name ?? "unknown").join(", ")
 
@@ -168,8 +168,8 @@ const cycle = command({
   words: NO_WORDS,
   options: { team: { type: "string", hint: "NAV", about: "Only this team" }, json: JSON_OPTION },
   examples: ["furrow cycle --team NAV"],
-  run({ ws, values, ui, now }) {
-    const today = toDate(now)
+  run({ ws, values, ui }) {
+    const today = toDate(ws.now())
     const teams =
       values.team === undefined ? teamsInOrder(ws).filter((team) => team.cycles) : [resolveTeam(ws, values.team)]
     const found = teams.map((team) => {
@@ -206,7 +206,7 @@ const cycle = command({
       ui.paragraph(`${team.name}, ${cycleName(current)}`, { style: "bold" })
       ui.paragraph(`${dates}, ${left === 0 ? "last day" : `${plural(left, "day")} left`}`, { style: "dim" })
       ui.row(ui.progress(progress))
-      if (open.length) ui.printTable(open, issueColumns(ws, now))
+      if (open.length) ui.printTable(open, issueColumns(ws))
       else if (progress.total) ui.line("No open issues")
     })
   },

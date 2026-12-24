@@ -39,6 +39,11 @@ export function defaultDbPath(): string {
 export function openDb(path: string): Database {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true })
   const db = new Database(path, { create: true })
+  const tables = db.query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'table'").all()
+  if (tables.length > 0 && !tables.some(({ name }) => name === "issues_fts")) {
+    db.close()
+    throw new Error("the file is a database of another program")
+  }
   db.run("PRAGMA busy_timeout = 5000")
   db.run("PRAGMA journal_mode = WAL")
   db.run("PRAGMA synchronous = NORMAL")

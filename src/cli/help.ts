@@ -12,7 +12,6 @@ export function printOverview(ui: Ui, commands: Command[]): void {
     [
       ["furrow", "Open the app"],
       ["furrow COMMAND", "Run one command"],
-      ["furrow mcp", "Start the MCP server for agents"],
     ],
     { indent: 2, nameStyle: "cyan" },
   )

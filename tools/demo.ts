@@ -178,7 +178,7 @@ const app = await openApp({ width: COLS, height: ROWS, ws, motion: true, splash:
 
 const other = new Workspace(file)
 other.now = ws.now
-const server = createMcpServer(other, other.now)
+const server = createMcpServer(other)
 const client = new Client({ name: "bosun", title: "Bosun", version: "1.0.0" })
 const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
 await Promise.all([server.connect(serverSide), client.connect(clientSide)])

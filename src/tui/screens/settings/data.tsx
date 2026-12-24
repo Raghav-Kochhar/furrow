@@ -26,7 +26,7 @@ function fileSize(path: string): string {
 
 async function writeExport({ ws, ui }: Services, file: string): Promise<void> {
   try {
-    await exportToFile(ws, file, ws.now())
+    await exportToFile(ws, file)
     ui.toast(`Exported ${describeWorkspace(ws)} to ${file}`)
   } catch (error) {
     ui.toast(`The file could not be written: ${(error as Error).message}`, { tone: "danger" })

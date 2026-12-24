@@ -13,7 +13,7 @@ import { appendFileSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { unreadCount } from "../core/actions/organize.ts"
-import { Workspace } from "../core/workspace.ts"
+import type { Workspace } from "../core/workspace.ts"
 import { openInBrowser } from "../github/sync.ts"
 import { mountApp, routeForKey } from "./app.tsx"
 import { startPullRequestSync } from "./pull-requests.ts"
@@ -32,26 +32,26 @@ export function editorCommand(env: Record<string, string | undefined>, platform:
 async function editText(renderer: CliRenderer, text: string, fileName: string): Promise<string | null> {
   const folder = mkdtempSync(join(tmpdir(), "furrow-"))
   const file = join(folder, fileName)
-  await Bun.write(file, text)
-  await renderer.suspend()
+  const command = editorCommand(process.env, process.platform)
   try {
-    const editor = Bun.spawn([...editorCommand(process.env, process.platform), file], {
-      stdin: "inherit",
-      stdout: "inherit",
-      stderr: "inherit",
-    })
-    await editor.exited
+    await Bun.write(file, text)
+    await renderer.suspend()
+    try {
+      await Bun.spawn([...command, file], { stdin: "inherit", stdout: "inherit", stderr: "inherit" }).exited
+    } catch {
+      throw new Error(`The editor "${command[0]}" could not be started. Set EDITOR to the one you use`)
+    } finally {
+      await renderer.resume()
+    }
+    const edited = (await Bun.file(file).text()).replaceAll("\r\n", "\n").trimEnd()
+    return edited === text.trimEnd() ? null : edited
   } finally {
-    await renderer.resume()
+    rmSync(folder, { recursive: true, force: true })
   }
-  const edited = (await Bun.file(file).text()).replaceAll("\r\n", "\n").trimEnd()
-  rmSync(folder, { recursive: true, force: true })
-  return edited === text.trimEnd() ? null : edited
 }
 
-/** Opens the workspace at `path` and shows the app until the user quits. `key` names an issue to start with. */
-export async function runApp(path: string, key?: string): Promise<void> {
-  const ws = new Workspace(path)
+/** Shows the app until the user quits. `key` names an issue to start with. */
+export async function runApp(ws: Workspace, key?: string): Promise<void> {
   const start = key ? routeForKey(ws, key) : undefined
   if (start === null) {
     ws.close()
@@ -71,7 +71,7 @@ export async function runApp(path: string, key?: string): Promise<void> {
   }
   const logError = (error: unknown) => {
     const detail = error instanceof Error ? (error.stack ?? error.message) : String(error)
-    appendFileSync(join(dirname(path), "furrow.log"), `${new Date().toISOString()} ${detail}\n\n`)
+    appendFileSync(join(dirname(ws.db.filename), "furrow.log"), `${new Date().toISOString()} ${detail}\n\n`)
   }
   renderer.on("render:error", ({ error }: { error: unknown }) => logError(error))
 
@@ -82,7 +82,11 @@ export async function runApp(path: string, key?: string): Promise<void> {
     splash: true,
     copy,
     openUrl: openInBrowser,
-    editText: (text, fileName) => editText(renderer, text, fileName),
+    editText: (text, fileName) =>
+      editText(renderer, text, fileName).catch((error: Error) => {
+        ui.toast(error.message, { tone: "danger" })
+        return null
+      }),
     onError: logError,
     quit: () => renderer.destroy(),
   })

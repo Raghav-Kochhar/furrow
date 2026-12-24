@@ -1,8 +1,7 @@
 #!/usr/bin/env bun
 // furrow            the app
 // furrow NAV-12     the app, opened at an issue
-// furrow mcp        the MCP server
-// furrow <command>  the command line
+// furrow <command>  the command line, and the MCP server as "furrow mcp"
 
 import { existsSync } from "node:fs"
 import { maintainCycles } from "./core/actions/cycles.ts"
@@ -24,12 +23,21 @@ function takeDbOption(args: string[]): { path: string | undefined; rest: string[
   }
 }
 
+function open(path: string): Workspace {
+  try {
+    return new Workspace(path)
+  } catch (error) {
+    throw new InputError(`Cannot open the workspace ${path}: ${(error as Error).message}`)
+  }
+}
+
 /** Opens a workspace that someone set up before. */
 function openExisting(path: string): Workspace {
-  if (!existsSync(path)) throw new InputError("There is no workspace yet. Run furrow without a command to set one up")
-  const ws = new Workspace(path)
+  if (!existsSync(path))
+    throw new InputError(`There is no workspace at ${path} yet. Run furrow without a command to set it up`)
+  const ws = open(path)
   if (!ws.setting("me", "")) throw new InputError("This workspace is empty. Run furrow without a command to set it up")
-  maintainCycles(ws, Date.now())
+  maintainCycles(ws, ws.now())
   return ws
 }
 
@@ -46,29 +54,31 @@ if (command === undefined || (rest.length === 1 && /^[a-z][a-z0-9]*-\d+$/i.test(
   if (!process.stdout.isTTY || !process.stdin.isTTY) {
     fail("The app needs a terminal. In scripts, use a command such as: furrow issue list --json", 2)
   }
-  const { runApp } = await import("./tui/run.tsx")
-  await runApp(path, command)
-} else if (command === "mcp") {
-  const { serveMcp } = await import("./mcp/server.ts")
   let ws: Workspace
   try {
-    ws = openExisting(path)
+    ws = command === undefined ? open(path) : openExisting(path)
   } catch (error) {
     fail((error as Error).message, 1)
   }
-  await serveMcp(ws)
-  ws.close()
+  const { runApp } = await import("./tui/run.tsx")
+  await runApp(ws, command)
 } else {
   const { runCli } = await import("./cli/cli.ts")
+  const { Ui } = await import("./cli/ui.ts")
+  // The reader of a pipe, such as "head", may leave before everything is written.
+  process.stdout.on("error", () => process.exit())
+  const uiFor = (stream: NodeJS.WriteStream) =>
+    new Ui(
+      (text) => void stream.write(text),
+      stream.isTTY ? stream.columns : Infinity,
+      stream.isTTY && !process.env.NO_COLOR,
+    )
   let ws: Workspace | undefined
   process.exitCode = await runCli(rest, {
-    out: (text) => void process.stdout.write(text),
-    err: (text) => void process.stderr.write(text),
-    color: process.stdout.isTTY === true && !process.env.NO_COLOR,
-    width: process.stdout.columns ?? 100,
-    readInput: () => Bun.stdin.text(),
+    ui: uiFor(process.stdout),
+    errors: uiFor(process.stderr),
+    readInput: async () => (await Bun.stdin.text()).replaceAll("\r\n", "\n"),
     openWorkspace: () => (ws = openExisting(path)),
-    now: Date.now,
   })
   ws?.close()
 }

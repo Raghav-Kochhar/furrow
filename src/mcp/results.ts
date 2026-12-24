@@ -39,6 +39,7 @@ export const issueFull = issueRow.extend({
   creator: z.string(),
   createdAt: z.string(),
   completedAt: date,
+  archivedAt: date,
   branch: z.string().describe("Suggested git branch name"),
   description: z.string(),
   subIssues: z.array(issueRow.pick({ key: true, title: true, status: true, assignee: true })),

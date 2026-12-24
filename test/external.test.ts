@@ -42,7 +42,7 @@ describe("filters from names", () => {
     const titles = (status: string[]) =>
       queryIssues(ws, {
         base: () => true,
-        filter: toIssueFilter(ws, { status }, Date.now()),
+        filter: toIssueFilter(ws, { status }),
         display: { ...DEFAULT_DISPLAY, orderBy: "title", groupBy: "none" },
         now: Date.now(),
       }).issues.map((issue) => issue.title)
@@ -56,8 +56,8 @@ describe("filters from names", () => {
   test("a label name covers the labels of that name in every team", () => {
     const { ws, nav, apps } = setup()
     const ids = [nav, apps].map((team) => createLabel(ws, { name: "Drift", teamId: team.id }).id)
-    expect(toIssueFilter(ws, { label: ["drift"] }, 0).rules).toEqual([{ field: "label", op: "is", values: ids }])
-    expect(toIssueFilter(ws, { label: ["drift"], team: "APP" }, 0).rules[1]!.values).toEqual([ids[1]!])
+    expect(toIssueFilter(ws, { label: ["drift"] }).rules).toEqual([{ field: "label", op: "is", values: ids }])
+    expect(toIssueFilter(ws, { label: ["drift"], team: "APP" }).rules[1]!.values).toEqual([ids[1]!])
   })
 })
 
@@ -71,19 +71,30 @@ describe("changes from names", () => {
     const [a, b, loose] = [make("A"), make("B"), make("Loose")]
     updateIssues(ws, [a.id], { projectId: first!.id })
     updateIssues(ws, [b.id], { projectId: second!.id })
-    updateIssuesFromFields(ws, [ws.get("issues", a.id)!, ws.get("issues", b.id)!], { milestone: "beta" }, 0)
+    updateIssuesFromFields(ws, [ws.get("issues", a.id)!, ws.get("issues", b.id)!], { milestone: "beta" })
     expect(ws.get("issues", a.id)).toMatchObject({ projectId: first!.id, milestoneId: firstBeta!.id })
     expect(ws.get("issues", b.id)).toMatchObject({ projectId: second!.id, milestoneId: secondBeta!.id })
-    expect(() => updateIssuesFromFields(ws, [loose], { milestone: "beta" }, 0)).toThrow("Beta (Harbor), Beta (Night)")
+    expect(() => updateIssuesFromFields(ws, [loose], { milestone: "beta" })).toThrow("Beta (Harbor), Beta (Night)")
+  })
+
+  test("a part of a random id is not a name", () => {
+    const { ws, nav } = setup()
+    ws.transact("Added labels", () => {
+      const label = ws.all("labels")[0]!
+      ws.insert("labels", { ...label, id: "lbl_00qzx0000000", name: "Rigging", group: null })
+    })
+    expect(() => toIssuePatch(ws, nav.id, { labels: ["qzx"] })).toThrow('There is no label "qzx"')
+    expect(toIssuePatch(ws, nav.id, { labels: ["lbl_00qzx0000000"] }).labelIds).toEqual(["lbl_00qzx0000000"])
   })
 
   test("numbers only match exactly, and two labels of one group are refused", () => {
     const { ws, nav } = setup()
     createLabel(ws, { name: "Small", group: "Size" })
     createLabel(ws, { name: "Large", group: "Size" })
-    expect(() => toIssuePatch(ws, nav.id, { estimate: 1.3 }, 0)).toThrow(InputError)
-    expect(toIssuePatch(ws, nav.id, { estimate: 13 }, 0)).toEqual({ estimate: 13 })
-    expect(() => toIssuePatch(ws, nav.id, { labels: ["small", "large"] }, 0)).toThrow('only have one "Size" label')
+    expect(() => toIssuePatch(ws, nav.id, { estimate: 1.3 })).toThrow(InputError)
+    expect(toIssuePatch(ws, nav.id, { estimate: 13 })).toEqual({ estimate: 13 })
+    expect(toIssuePatch(ws, nav.id, { labels: ["small", "Small"] }).labelIds).toHaveLength(1)
+    expect(() => toIssuePatch(ws, nav.id, { labels: ["small", "large"] })).toThrow('only have one "Size" label')
   })
 
   test("moving to another team keeps the cycle and labels chosen in the same change", () => {
@@ -97,12 +108,7 @@ describe("changes from names", () => {
     ]
     const { id } = make("Move me")
     updateIssues(ws, [id], { labelIds: [local.id] })
-    updateIssuesFromFields(
-      ws,
-      [ws.get("issues", id)!],
-      { team: "APP", cycle: "current", labels: ["offline", "bug"] },
-      now,
-    )
+    updateIssuesFromFields(ws, [ws.get("issues", id)!], { team: "APP", cycle: "current", labels: ["offline", "bug"] })
     expect(ws.get("issues", id)).toMatchObject({
       teamId: apps.id,
       cycleId: currentCycle(ws, apps.id, toDate(now))!.id,

@@ -35,10 +35,10 @@ function caller(client: Client) {
   }
 }
 
-async function connect(ws: Workspace, now = Date.now) {
+async function connect(ws: Workspace) {
   const client = new Client({ name: "helper-cli", title: "Helper Bot", version: "1.0.0" })
   const [near, far] = InMemoryTransport.createLinkedPair()
-  await createMcpServer(ws, now).connect(far)
+  await createMcpServer(ws).connect(far)
   await client.connect(near)
   cleanups.push(() => client.close())
   // Listing the tools lets the client check every structured result against the output schema of its tool.
@@ -159,7 +159,7 @@ describe("issues", () => {
     expect(wrong.isError).toBe(true)
     expect(wrong.text).toStartWith('There is no status "Shipped". Choose from: Triage, Backlog, Ready')
     const missing = await call("update_issues", { keys: ["NAV-1", "NAV-9"], status: "Done" })
-    expect(missing).toMatchObject({ isError: true, text: 'There is no issue "NAV-9". Issue keys look like NAV-12' })
+    expect(missing).toMatchObject({ isError: true, text: 'There is no issue "NAV-9"' })
     const other = await call("add_comment", { key: "NAV-1", body: "Hi", replyTo: "cmt_nope" })
     expect(other.isError).toBe(true)
     expect(findIssue(ws, "NAV-1")).toEqual(before!)
@@ -202,11 +202,12 @@ describe("issues", () => {
 
   test("filters and orders the list, with old finished issues included", async () => {
     const ws = workspace()
-    // Two months later, the app would hide the finished issue.
-    const { call } = await connect(ws, () => Date.now() + 60 * DAY)
+    const { call } = await connect(ws)
     await call("create_issue", { title: "Low one", priority: "low" })
     await call("create_issue", { title: "Urgent one", priority: "urgent" })
     await call("create_issue", { title: "Finished", status: "Done" })
+    // Two months later, the app would hide the finished issue.
+    ws.now = () => Date.now() + 60 * DAY
     const titles = async (args: object) =>
       (await call("list_issues", { order: "priority", ...args })).data.issues.map((issue: any) => issue.title)
     expect(await titles({})).toEqual(["Urgent one", "Low one", "Finished"])

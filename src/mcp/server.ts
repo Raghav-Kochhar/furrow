@@ -131,7 +131,7 @@ function documentDetail(ws: Workspace, doc: Document) {
   }
 }
 
-export function createMcpServer(ws: Workspace, now: () => number): McpServer {
+export function createMcpServer(ws: Workspace): McpServer {
   const server = new McpServer(
     { name: "furrow", title: "Furrow", version: pkg.version },
     { instructions: INSTRUCTIONS },
@@ -183,7 +183,7 @@ export function createMcpServer(ws: Workspace, now: () => number): McpServer {
       annotations: READ,
     },
     () => {
-      const today = toDate(now())
+      const today = toDate(ws.now())
       return {
         workspace: ws.setting("workspaceName", ""),
         today,
@@ -243,9 +243,9 @@ export function createMcpServer(ws: Workspace, now: () => number): McpServer {
     ({ order, limit, ...fields }) => {
       const { issues } = queryIssues(ws, {
         base: () => true,
-        filter: toIssueFilter(ws, fields, now()),
+        filter: toIssueFilter(ws, fields),
         display: { ...DEFAULT_DISPLAY, groupBy: "none", orderBy: order, completed: "all" },
-        now: now(),
+        now: ws.now(),
       })
       return { total: issues.length, issues: issues.slice(0, limit).map((issue) => issueSummary(ws, issue)) }
     },
@@ -290,7 +290,7 @@ export function createMcpServer(ws: Workspace, now: () => number): McpServer {
     },
     ({ team: teamName, title, ...fields }) => {
       const team = teamOrOnly(ws, teamName)
-      const issue = createIssue(ws, { ...toIssuePatch(ws, team.id, fields, now()), teamId: team.id, title })
+      const issue = createIssue(ws, { ...toIssuePatch(ws, team.id, fields), teamId: team.id, title })
       return issueSummary(ws, issue)
     },
     (issue) => `Created ${issueLine(issue)}`,
@@ -315,7 +315,7 @@ export function createMcpServer(ws: Workspace, now: () => number): McpServer {
       if (Object.values(fields).every((value) => value === undefined))
         throw new InputError("Give at least one field to change, such as status")
       const issues = [...new Set(keys.map((key) => resolveIssue(ws, key)))]
-      updateIssuesFromFields(ws, issues, fields, now())
+      updateIssuesFromFields(ws, issues, fields)
       return { issues: updatedIssues(issues.map((issue) => issue.id)) }
     },
     ({ issues }) => [`Updated ${plural(issues.length, "issue")}`, ...issues.map(issueLine)].join("\n"),
@@ -466,7 +466,7 @@ export function createMcpServer(ws: Workspace, now: () => number): McpServer {
       annotations: ADD,
     },
     ({ name, teams, summary, description, status, priority, lead, members, start, target }) => {
-      const today = toDate(now())
+      const today = toDate(ws.now())
       const project = createProject(ws, {
         name,
         teamIds: teams ? [...new Set(teams.map((team) => resolveTeam(ws, team).id))] : [teamOrOnly(ws, undefined).id],
@@ -593,7 +593,7 @@ export function createMcpServer(ws: Workspace, now: () => number): McpServer {
 
 /** Serves one client over standard input and output, until the client disconnects. */
 export async function serveMcp(ws: Workspace): Promise<void> {
-  const server = createMcpServer(ws, Date.now)
+  const server = createMcpServer(ws)
   const closed = new Promise<void>((resolve) => (server.server.onclose = resolve))
   // The transport does not notice the end of the input, which is how a client says goodbye.
   process.stdin.once("end", () => void server.close())

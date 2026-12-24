@@ -49,10 +49,12 @@ import type { Workspace } from "./workspace.ts"
 export class InputError extends Error {}
 
 /**
- * Finds a row by name: an exact match first, then a single partial match. Letter case does not matter.
+ * Finds a row by id or by name: an exact match first, then a single partial match. Letter case does not matter.
  * Numbers only match exactly, because "2" is not a way to write "12". The first name is the one shown in errors.
  */
 function pick<T>(kind: string, text: string, rows: readonly T[], names: (row: T) => string[]): T {
+  const byId = rows.find((row) => (row as { id?: string }).id === text.trim())
+  if (byId) return byId
   const wanted = text.trim().toLowerCase()
   const exact = rows.filter((row) => names(row).some((name) => name.toLowerCase() === wanted))
   if (exact.length === 1) return exact[0]!
@@ -71,25 +73,31 @@ function pick<T>(kind: string, text: string, rows: readonly T[], names: (row: T)
 }
 
 export function resolveTeam(ws: Workspace, text: string): Team {
-  return pick("team", text, ws.all("teams"), (team) => [team.key, team.name, team.id])
+  return pick("team", text, ws.all("teams"), (team) => [team.key, team.name])
 }
 
 export function resolveUser(ws: Workspace, text: string): User {
   if (text.trim().toLowerCase() === "me") return ws.me
   return pick("person", text.replace(/^@/, ""), ws.all("users"), (user) =>
-    [user.name, user.handle, user.email, user.id].filter(Boolean),
+    [user.name, user.handle, user.email].filter(Boolean),
   )
 }
 
 export function resolveIssue(ws: Workspace, text: string): Issue {
   const issue = findIssue(ws, text)
-  if (!issue || issue.deletedAt !== null)
-    throw new InputError(`There is no issue "${text}". Issue keys look like ${ws.all("teams")[0]?.key ?? "ABC"}-12`)
+  if (!issue) {
+    const isKey = /^[a-z][a-z0-9]*-\d+$/i.test(text.trim())
+    throw new InputError(
+      `There is no issue "${text}"${isKey ? "" : `. Issue keys look like ${ws.all("teams")[0]!.key}-12`}`,
+    )
+  }
+  if (issue.deletedAt !== null)
+    throw new InputError(`${issueKey(ws, issue)} is in the trash. It can be restored in the app`)
   return issue
 }
 
 export function resolveProject(ws: Workspace, text: string): Project {
-  return pick("project", text, liveProjects(ws), (project) => [project.name, project.id])
+  return pick("project", text, liveProjects(ws), (project) => [project.name])
 }
 
 /** A status by name, or by type such as "started". */
@@ -98,14 +106,11 @@ export function resolveStatus(ws: Workspace, teamId: string, text: string): Stat
   const wanted = text.trim().toLowerCase()
   const byCategory = statuses.find((status) => status.category === wanted)
   if (byCategory && !statuses.some((status) => status.name.toLowerCase() === wanted)) return byCategory
-  return pick("status", text, statuses, (status) => [status.name, status.id])
+  return pick("status", text, statuses, (status) => [status.name])
 }
 
 export function resolveLabel(ws: Workspace, teamId: string | null, text: string): Label {
-  return pick("label", text, teamId === null ? ws.all("labels") : teamLabels(ws, teamId), (label) => [
-    label.name,
-    label.id,
-  ])
+  return pick("label", text, teamId === null ? ws.all("labels") : teamLabels(ws, teamId), (label) => [label.name])
 }
 
 /** A cycle by number or name, or "current", "next" and "previous". */
@@ -122,21 +127,15 @@ export function resolveCycle(ws: Workspace, teamId: string, text: string, today:
     if (!cycle) throw new InputError(`${ws.get("teams", teamId)?.name} has no ${wanted} cycle`)
     return cycle
   }
-  return pick("cycle", text.replace(/^cycle /i, ""), cycles, (cycle) => [
-    String(cycle.number),
-    cycleName(cycle),
-    cycle.id,
-  ])
+  return pick("cycle", text.replace(/^cycle /i, ""), cycles, (cycle) => [String(cycle.number), cycleName(cycle)])
 }
 
 /** A milestone of one project, or of any project when `projectId` is null. */
 export function resolveMilestone(ws: Workspace, projectId: string | null, text: string): Milestone {
-  if (projectId)
-    return pick("milestone", text, projectMilestones(ws, projectId), (milestone) => [milestone.name, milestone.id])
+  if (projectId) return pick("milestone", text, projectMilestones(ws, projectId), (milestone) => [milestone.name])
   return pick("milestone", text, ws.all("milestones"), (milestone) => [
     `${milestone.name} (${ws.get("projects", milestone.projectId)?.name})`,
     milestone.name,
-    milestone.id,
   ])
 }
 
@@ -177,10 +176,9 @@ export function toIssuePatch(
   ws: Workspace,
   teamId: string,
   fields: IssueFields,
-  now: number,
   currentProjectId: string | null = null,
 ): IssuePatch {
-  const today = toDate(now)
+  const today = toDate(ws.now())
   const patch: IssuePatch = {}
   const team = fields.team === undefined ? ws.get("teams", teamId)! : resolveTeam(ws, fields.team)
   if (team.id !== teamId) patch.teamId = team.id
@@ -208,7 +206,7 @@ export function toIssuePatch(
   const parent = optional(fields.parent, (text) => resolveIssue(ws, text).id)
   if (parent !== undefined) patch.parentId = parent
   if (fields.labels !== undefined) {
-    const labels = fields.labels.map((text) => resolveLabel(ws, team.id, text))
+    const labels = [...new Set(fields.labels.map((text) => resolveLabel(ws, team.id, text)))]
     const clash = labels.find(
       (label, i) => label.group !== null && labels.some((other, j) => j < i && other.group === label.group),
     )
@@ -225,7 +223,7 @@ export function toIssuePatch(
 }
 
 /** Makes the same written change to several issues as one undoable step. */
-export function updateIssuesFromFields(ws: Workspace, issues: Issue[], fields: IssueFields, now: number): void {
+export function updateIssuesFromFields(ws: Workspace, issues: Issue[], fields: IssueFields): void {
   // Every team has its own statuses, labels and cycles, and every project its own milestones.
   const groups = Map.groupBy(
     issues,
@@ -233,7 +231,7 @@ export function updateIssuesFromFields(ws: Workspace, issues: Issue[], fields: I
   )
   const changes = [...groups.values()].map((group) => ({
     ids: group.map((issue) => issue.id),
-    patch: toIssuePatch(ws, group[0]!.teamId, fields, now, group[0]!.projectId),
+    patch: toIssuePatch(ws, group[0]!.teamId, fields, group[0]!.projectId),
   }))
   const apply = () => changes.forEach(({ ids, patch }) => updateIssues(ws, ids, patch))
   if (changes.length === 1) apply()
@@ -275,7 +273,7 @@ export interface IssueQueryFields {
   text?: string
 }
 
-export function toIssueFilter(ws: Workspace, fields: IssueQueryFields, now: number): Filter {
+export function toIssueFilter(ws: Workspace, fields: IssueQueryFields): Filter {
   const rules: FilterRule[] = []
   const team = fields.team === undefined ? null : resolveTeam(ws, fields.team)
   const is = (field: FilterRule["field"], values: string[]) => rules.push({ field, op: "is", values })
@@ -300,7 +298,7 @@ export function toIssueFilter(ws: Workspace, fields: IssueQueryFields, now: numb
   if (fields.cycle !== undefined) {
     const text = fields.cycle.trim().toLowerCase()
     if (text === "current" || text === "none") is("cycle", [text])
-    else if (team) is("cycle", [resolveCycle(ws, team.id, fields.cycle, toDate(now)).id])
+    else if (team) is("cycle", [resolveCycle(ws, team.id, fields.cycle, toDate(ws.now())).id])
     else throw new InputError("Say which team the cycle belongs to")
   }
   if (fields.text) is("text", [fields.text])
@@ -332,6 +330,7 @@ export function issueSummary(ws: Workspace, issue: Issue) {
     createdAt: iso(issue.createdAt)!,
     updatedAt: iso(issue.updatedAt)!,
     completedAt: iso(issue.completedAt),
+    archivedAt: iso(issue.archivedAt),
   }
 }
 

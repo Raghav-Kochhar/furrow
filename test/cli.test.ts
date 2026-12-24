@@ -3,9 +3,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { runCli } from "../src/cli/cli.ts"
+import { Ui } from "../src/cli/ui.ts"
 import { addComment } from "../src/core/actions/comments.ts"
 import { maintainCycles } from "../src/core/actions/cycles.ts"
-import { createIssue, relateIssues } from "../src/core/actions/issues.ts"
+import { archiveIssues, createIssue, relateIssues } from "../src/core/actions/issues.ts"
 import { addLink, createTeam, createWorkspace } from "../src/core/actions/organize.ts"
 import { createMilestone, createProject } from "../src/core/actions/projects.ts"
 import { currentCycle, findIssue, firstStatus, statusOf } from "../src/core/model.ts"
@@ -50,14 +51,12 @@ afterEach(() => {
 async function run(args: string[], options: { color?: boolean; width?: number; input?: string; on?: Workspace } = {}) {
   let out = ""
   let err = ""
+  const { color = false, width = 100 } = options
   const code = await runCli(args, {
-    out: (text) => (out += text),
-    err: (text) => (err += text),
-    color: options.color ?? false,
-    width: options.width ?? 100,
+    ui: new Ui((text) => (out += text), width, color),
+    errors: new Ui((text) => (err += text), width, color),
     readInput: async () => options.input ?? "",
     openWorkspace: () => options.on ?? ws,
-    now: () => Date.now(),
   })
   return { code, out, err }
 }
@@ -184,6 +183,13 @@ describe("wrong usage", () => {
     [["issue", "list", "--json=yes"], "--json does not take a value", "issue list"],
     [["issue", "list", "--sort", "size"], "--sort takes one of priority", "issue list"],
     [["issue", "list", "--limit", "0"], "--limit takes a whole number", "issue list"],
+    [["issue", "create", "-5 degrees"], "There is no option -5. Put -- in front of a text", "issue create"],
+    [
+      ["issue", "create", "Cold", "--description", "- ice"],
+      "--description needs a value. If it starts",
+      "issue create",
+    ],
+    [["issue", "NAV-1"], 'There is no command "issue NAV-1"', "issue"],
     [["issue", "view", "NAV-1", "NAV-2"], '"NAV-2" is one argument too many', "issue view"],
     [["issue", "update", "NAV-1"], "Say what to change", "issue update"],
     [["issue", "create"], "Give the issue a title", "issue create"],
@@ -256,6 +262,15 @@ describe("output", () => {
     expect(row).toMatch(/^▢ {2}NAV-1 {2}Keep the compass .*… {2}.*Urgent/)
   })
 
+  test("without a width, as in a pipe, nothing is cut", async () => {
+    const row = (await run(["issue", "list"], { width: Infinity })).out
+      .split("\n")
+      .find((line) => line.includes("NAV-1"))
+    expect(row).toContain(LONG)
+    expect(row).toContain("Night mode")
+    expect((await run(["issue", "view", "NAV-1"], { width: Infinity })).out).toContain(`First paragraph. ${LONG}.\n`)
+  })
+
   test("an issue page shows its parts", async () => {
     const { out } = await run(["issue", "view", "NAV-1"])
     for (const text of ["▢ Ready", "Bug", "Night mode", "- two", "Draw the anchor red", "Blocked by", "A reply"])
@@ -279,6 +294,13 @@ describe("output", () => {
     }
   })
 
+  test("JSON says when an issue is archived", async () => {
+    const archivedAt = async () => JSON.parse((await run(["issue", "view", "NAV-2", "--json"])).out).archivedAt
+    expect(await archivedAt()).toBeNull()
+    archiveIssues(ws, [issue("NAV-2").id])
+    expect(Date.parse(await archivedAt())).toBe(issue("NAV-2").archivedAt!)
+  })
+
   test("the current cycle has its open issues and progress", async () => {
     const [cycle] = JSON.parse((await run(["cycle", "--json"])).out)
     expect(cycle.openIssues.map((entry: { key: string }) => entry.key)).toEqual(["NAV-1", "NAV-2"])
@@ -287,12 +309,13 @@ describe("output", () => {
   })
 
   test("help and version do not open the workspace", async () => {
-    const io = { err: () => {}, color: false, width: 80, readInput: async () => "", now: () => 0 }
+    const ui = new Ui(() => {}, 80, false)
+    const io = { ui, errors: ui, readInput: async () => "" }
     const openWorkspace = () => {
       throw new Error("opened")
     }
-    for (const args of [["help"], ["--help"], ["issue", "list", "-h"], ["version"]]) {
-      expect(await runCli(args, { ...io, out: () => {}, openWorkspace })).toBe(0)
+    for (const args of [["help"], ["--help"], ["issue", "list", "-h"], ["mcp", "-h"], ["version"]]) {
+      expect(await runCli(args, { ...io, openWorkspace })).toBe(0)
     }
   })
 })

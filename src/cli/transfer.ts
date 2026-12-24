@@ -13,15 +13,15 @@ type Rows = { [T in TableName]: Tables[T][] }
 /** Changes when an older Furrow could no longer read the file. */
 const FORMAT = 1
 
-const exported = (ws: Workspace, now: number) => ({
+const exported = (ws: Workspace) => ({
   furrow: FORMAT,
-  exportedAt: new Date(now).toISOString(),
+  exportedAt: new Date(ws.now()).toISOString(),
   tables: everyRow(ws),
 })
 
 /** Writes the whole workspace as JSON. An existing file is overwritten. */
-export async function exportToFile(ws: Workspace, file: string, now: number): Promise<void> {
-  await Bun.write(file, `${JSON.stringify(exported(ws, now), null, 2)}\n`)
+export async function exportToFile(ws: Workspace, file: string): Promise<void> {
+  await Bun.write(file, `${JSON.stringify(exported(ws), null, 2)}\n`)
 }
 
 const exportCommand = command({
@@ -32,9 +32,9 @@ const exportCommand = command({
   words: { min: 0, max: 1 },
   options: {},
   examples: ["furrow export backup.json"],
-  async run({ ws, words: [file], ui, now }) {
-    if (file === undefined) return ui.json(exported(ws, now))
-    await exportToFile(ws, file, now)
+  async run({ ws, words: [file], ui }) {
+    if (file === undefined) return ui.json(exported(ws))
+    await exportToFile(ws, file)
     ui.line(`Exported ${describeWorkspace(ws)} to ${file}`)
   },
 })

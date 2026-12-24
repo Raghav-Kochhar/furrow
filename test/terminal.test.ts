@@ -1,9 +1,13 @@
 // The whole program in a real terminal: first run, a change from another process, and quitting.
 
+import { Database } from "bun:sqlite"
 import { afterEach, expect, test } from "bun:test"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { createIssue } from "../src/core/actions/issues.ts"
+import { createWorkspace } from "../src/core/actions/organize.ts"
+import { Workspace } from "../src/core/workspace.ts"
 import { editorCommand } from "../src/tui/run.tsx"
 import { openTerminal } from "../tools/terminal.ts"
 
@@ -54,13 +58,76 @@ test("without a workspace, scripts get a clear message instead of an empty resul
   const db = databasePath()
   for (const args of [["issue", "list"], ["mcp"]]) {
     const { code, err } = await furrow([...args, "--db", db])
-    expect(err).toContain("There is no workspace yet")
+    expect(err).toContain(`There is no workspace at ${db} yet`)
     expect(code).toBe(1)
   }
   const app = await furrow(["--db", db])
   expect(app).toMatchObject({ code: 2, out: "" })
   expect(app.err).toContain("needs a terminal")
 }, 30_000)
+
+test("a file that cannot be the workspace gives one clear line and stays as it is", async () => {
+  const other = databasePath()
+  const db = new Database(other)
+  db.run("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)")
+  db.close()
+  const text = databasePath()
+  await Bun.write(text, "Not a database")
+  for (const [path, problem] of [
+    [other, "the file is a database of another program"],
+    [text, "file is not a database"],
+  ] as const) {
+    const before = await Bun.file(path).bytes()
+    const app = await openTerminal(["bun", MAIN, "--db", path], { width: 200 })
+    cleanups.push(app.close)
+    expect(await app.exited).toBe(1)
+    await app.until((screen) => screen.trim() === `error: Cannot open the workspace ${path}: ${problem}`, "the error")
+    expect(await Bun.file(path).bytes()).toEqual(before)
+  }
+}, 30_000)
+
+test("a reader that stops early, such as head, causes no error", async () => {
+  const path = databasePath()
+  const ws = new Workspace(path)
+  createWorkspace(ws, { name: "Harbor", userName: "Robin Vale", teamName: "Navigation", teamKey: "NAV" })
+  createIssue(ws, { teamId: ws.all("teams")[0]!.id, title: "Long", description: "Anchor ".repeat(200_000) })
+  ws.close()
+  const child = Bun.spawn(["bun", MAIN, "export", "--db", path], { stdout: "pipe", stderr: "pipe", stdin: "ignore" })
+  const reader = child.stdout.getReader()
+  await reader.read()
+  await reader.cancel()
+  expect(await new Response(child.stderr).text()).toBe("")
+  expect(await child.exited).toBe(0)
+}, 30_000)
+
+test("text from standard input is stored with plain line breaks", async () => {
+  const path = databasePath()
+  const ws = new Workspace(path)
+  createWorkspace(ws, { name: "Harbor", userName: "Robin Vale", teamName: "Navigation", teamKey: "NAV" })
+  const child = Bun.spawn(["bun", MAIN, "issue", "create", "Bell", "--description", "-", "--db", path], {
+    stdin: new Blob(["It rings\r\ntwice\r\n"]),
+    stdout: "ignore",
+  })
+  expect(await child.exited).toBe(0)
+  ws.sync()
+  expect(ws.all("issues")[0]!.description).toBe("It rings\ntwice")
+  ws.close()
+}, 30_000)
+
+test("an editor that does not exist is reported, and the app goes on", async () => {
+  const path = databasePath()
+  const ws = new Workspace(path)
+  createWorkspace(ws, { name: "Harbor", userName: "Robin Vale", teamName: "Navigation", teamKey: "NAV" })
+  ws.close()
+  const app = await openTerminal(["bun", MAIN, "--db", path], { env: { VISUAL: "", EDITOR: "no-such-editor" } })
+  cleanups.push(app.close)
+  await app.until((text) => text.includes("My issues"), "the app")
+  app.press("c")
+  await app.until((text) => text.includes("New issue"), "the form")
+  app.press("ctrl+e")
+  await app.until((text) => text.includes('The editor "no-such-editor" could not be started'), "the message")
+  expect(app.fullScreen()).toBe(true)
+}, 60_000)
 
 test("the editor comes from the environment, and VS Code is told to wait", () => {
   expect(editorCommand({}, "win32")).toEqual(["notepad"])
