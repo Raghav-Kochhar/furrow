@@ -68,7 +68,7 @@ function statusTimes(issue: Pick<Issue, "startedAt" | "completedAt" | "canceledA
 }
 
 /** Keeps the labels that the team can use, and only the last one of each exclusive group. */
-function cleanLabels(ws: Workspace, teamId: string, ids: string[]): string[] {
+export function cleanLabels(ws: Workspace, teamId: string, ids: string[]): string[] {
   const labels = ids
     .flatMap((id) => ws.get("labels", id) ?? [])
     .filter((label) => label.teamId === null || label.teamId === teamId)

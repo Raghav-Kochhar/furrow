@@ -1,11 +1,55 @@
 import type { TextareaRenderable } from "@opentui/core"
-import { useRef, useState } from "react"
+import { useRef, useState, type RefObject } from "react"
 import type { User } from "../../core/schema.ts"
 import { useServices, useTheme } from "../context.tsx"
 import { useCommands } from "../keys.tsx"
+import type { Theme } from "../theme/themes.ts"
 import { TextArea } from "./dialog.tsx"
 import { avatarSeg } from "./glyphs.ts"
-import { Line } from "./line.tsx"
+import { Line, type Segs } from "./line.tsx"
+
+/** Completes "@name" in a text area while it is active. Pass every change of the text to `track`. */
+export function useMentions(area: RefObject<TextareaRenderable | null>, active: boolean) {
+  const { ws } = useServices()
+  const [mention, setMention] = useState<string | null>(null)
+  const people = active && mention !== null ? matchPeople(ws.all("users"), mention) : []
+  const complete = () => {
+    // The typed text can be the start of the name instead of the handle, so it is replaced and not continued.
+    for (let i = 0; i < mention!.length; i++) area.current?.deleteCharBackward()
+    area.current?.insertText(`${people[0]!.handle} `)
+    setMention(null)
+  }
+  useCommands(
+    [
+      {
+        id: "editor.complete",
+        title: "Complete the name",
+        keys: ["tab"],
+        hidden: true,
+        when: people.length > 0,
+        run: complete,
+      },
+    ],
+    { typing: true, priority: 4 },
+  )
+  const track = (value: string) => {
+    const cursor = area.current?.logicalCursor
+    const before = cursor ? (value.split("\n")[cursor.row] ?? "").slice(0, cursor.col) : ""
+    setMention(/(?:^|[\s(])@([a-z0-9._-]*)$/i.exec(before)?.[1] ?? null)
+  }
+  return { people, track }
+}
+
+/** The people that an unfinished @mention can mean. tab takes the first one. */
+export function mentionSegs(theme: Theme, people: User[]): Segs {
+  return [
+    { text: "tab ", fg: theme.accent, bold: true },
+    ...people.flatMap((user, i) => [
+      avatarSeg(theme, user),
+      { text: ` ${user.handle}   `, fg: i === 0 ? theme.text : theme.faint, drop: i },
+    ]),
+  ]
+}
 
 interface MarkdownEditorProps {
   initial: string
@@ -31,24 +75,17 @@ export function MarkdownEditor({
   onSave,
   onCancel,
 }: MarkdownEditorProps) {
-  const { ws, ui, editText } = useServices()
+  const { ui, editText } = useServices()
   const theme = useTheme()
   const area = useRef<TextareaRenderable>(null)
   const [text, setText] = useState(initial)
   // The field only reads its text once, so text that comes back from another program needs a new field.
   const [round, setRound] = useState(0)
-  const [mention, setMention] = useState<string | null>(null)
-  const people = mention === null ? [] : matchPeople(ws.all("users"), mention)
+  const { people, track } = useMentions(area, true)
 
   const change = (value: string) => {
     setText(value)
-    const cursor = area.current?.logicalCursor
-    const before = cursor ? (value.split("\n")[cursor.row] ?? "").slice(0, cursor.col) : ""
-    setMention(/(?:^|[\s(])@([a-z0-9._-]*)$/i.exec(before)?.[1] ?? null)
-  }
-  const complete = () => {
-    area.current?.insertText(`${people[0]!.handle.slice(mention!.length)} `)
-    setMention(null)
+    track(value)
   }
   const editElsewhere = async () => {
     const edited = await editText(text, fileName)
@@ -75,14 +112,6 @@ export function MarkdownEditor({
         hidden: true,
         run: () => void editElsewhere(),
       },
-      {
-        id: "editor.complete",
-        title: "Complete the name",
-        keys: ["tab"],
-        hidden: true,
-        when: people.length > 0,
-        run: complete,
-      },
     ],
     { typing: true, priority: 3 },
   )
@@ -102,13 +131,7 @@ export function MarkdownEditor({
         width={width}
         segs={
           people.length > 0
-            ? [
-                { text: "tab ", fg: theme.accent, bold: true },
-                ...people.flatMap((user, i) => [
-                  avatarSeg(theme, user),
-                  { text: ` ${user.handle}   `, fg: i === 0 ? theme.text : theme.faint, drop: i },
-                ]),
-              ]
+            ? mentionSegs(theme, people)
             : [
                 { text: "", grow: true },
                 { text: "Markdown  ", fg: theme.faint, drop: 2 },

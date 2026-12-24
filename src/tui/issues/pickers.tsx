@@ -1,4 +1,4 @@
-// Menus that change one property of the chosen issues.
+// Menus that change one property of the chosen issues. The lists of choices are shared with the form for new issues.
 
 import { relateIssues, toggleLabel, updateIssues, type IssuePatch } from "../../core/actions/issues.ts"
 import { createLabel } from "../../core/actions/organize.ts"
@@ -22,7 +22,7 @@ import type { Issue, Priority } from "../../core/schema.ts"
 import { search } from "../../core/search.ts"
 import { addDays, formatDate, parseDate, plural, weekStart } from "../../core/util.ts"
 import type { Workspace } from "../../core/workspace.ts"
-import { useServices, useTheme, useToday, type Services } from "../context.tsx"
+import { useServices, useTheme, useToday, useWorkspace, type Services } from "../context.tsx"
 import { avatarSeg, priorityBar, projectGlyph, statusSeg } from "../kit/glyphs.ts"
 import { Picker, type PickerItem } from "../kit/picker.tsx"
 import type { Theme } from "../theme/themes.ts"
@@ -32,7 +32,7 @@ interface Target {
 }
 
 /** The id that stands for "no value" in a menu. */
-const NONE = "none"
+export const NONE = "none"
 
 function rows(ws: Workspace, ids: string[]): Issue[] {
   return ids.flatMap((id) => ws.get("issues", id) ?? [])
@@ -46,35 +46,41 @@ function apply({ ws, ui }: Services, ids: string[], patch: IssuePatch): void {
   ui.perform(() => updateIssues(ws, ids, patch))
 }
 
+export function statusItems(ws: Workspace, theme: Theme, teamId: string): PickerItem[] {
+  return teamStatuses(ws, teamId).map((status) => ({
+    id: status.id,
+    name: status.name,
+    icon: [statusSeg(ws, theme, status)],
+  }))
+}
+
 export function StatusPicker({ ids }: Target) {
   const services = useServices()
   const theme = useTheme()
   const { ws } = services
   const issues = rows(ws, ids)
-  const items = teamStatuses(ws, issues[0]!.teamId).map((status) => ({
-    id: status.id,
-    name: status.name,
-    icon: [statusSeg(ws, theme, status)],
-  }))
   return (
     <Picker
       title={titled(ws, "Status of", issues)}
-      items={items}
+      items={statusItems(ws, theme, issues[0]!.teamId)}
       checked={issues.map((issue) => issue.statusId)}
       onPick={(statusId) => apply(services, ids, { statusId })}
     />
   )
 }
 
+export function priorityItems(theme: Theme): PickerItem[] {
+  return PRIORITIES.map(({ value, name }) => ({ id: String(value), name, icon: [priorityBar(theme, value)] }))
+}
+
 export function PriorityPicker({ ids }: Target) {
   const services = useServices()
   const theme = useTheme()
   const issues = rows(services.ws, ids)
-  const items = PRIORITIES.map(({ value, name }) => ({ id: String(value), name, icon: [priorityBar(theme, value)] }))
   return (
     <Picker
       title={titled(services.ws, "Priority of", issues)}
-      items={items}
+      items={priorityItems(theme)}
       checked={issues.map((issue) => String(issue.priority))}
       onPick={(value) => apply(services, ids, { priority: Number(value) as Priority })}
     />
@@ -101,41 +107,45 @@ export function peopleItems(ws: Workspace, theme: Theme): PickerItem[] {
     }))
 }
 
+export function assigneeItems(ws: Workspace, theme: Theme): PickerItem[] {
+  return [{ id: NONE, name: "Unassigned", icon: [avatarSeg(theme, undefined)] }, ...peopleItems(ws, theme)]
+}
+
 export function AssigneePicker({ ids }: Target) {
   const services = useServices()
   const theme = useTheme()
   const issues = rows(services.ws, ids)
-  const items = [
-    { id: NONE, name: "Unassigned", icon: [avatarSeg(theme, undefined)] },
-    ...peopleItems(services.ws, theme),
-  ]
   return (
     <Picker
       title={titled(services.ws, "Assign", issues)}
-      items={items}
+      items={assigneeItems(services.ws, theme)}
       checked={issues.map((issue) => issue.assigneeId ?? NONE)}
       onPick={(id) => apply(services, ids, { assigneeId: id === NONE ? null : id })}
     />
   )
 }
 
-export function LabelPicker({ ids }: Target) {
-  const { ws, ui } = useServices()
-  const theme = useTheme()
-  const issues = rows(ws, ids)
-  const teamId = issues[0]!.teamId
-  const items = teamLabels(ws, teamId).map((label) => ({
+export function labelItems(ws: Workspace, theme: Theme, teamId: string): PickerItem[] {
+  return teamLabels(ws, teamId).map((label) => ({
     id: label.id,
     name: label.name,
     icon: [{ text: "•", fg: theme.hues[label.hue] }],
     group: label.group ?? (label.teamId ? ws.get("teams", label.teamId)!.name : "Workspace"),
   }))
+}
+
+export function LabelPicker({ ids }: Target) {
+  const ws = useWorkspace()
+  const { ui } = useServices()
+  const theme = useTheme()
+  const issues = rows(ws, ids)
+  const teamId = issues[0]!.teamId
   const toggle = (labelId: string) => ui.perform(() => toggleLabel(ws, ids, labelId))
   return (
     <Picker
       multi
       title={titled(ws, "Labels of", issues)}
-      items={items}
+      items={labelItems(ws, theme, teamId)}
       checked={teamLabels(ws, teamId)
         .filter((label) => issues.every((issue) => issue.labelIds.includes(label.id)))
         .map((label) => label.id)}
@@ -150,13 +160,9 @@ export function LabelPicker({ ids }: Target) {
   )
 }
 
-export function EstimatePicker({ ids }: Target) {
-  const services = useServices()
-  const theme = useTheme()
-  const { ws } = services
-  const issues = rows(ws, ids)
-  const scale = ws.get("teams", issues[0]!.teamId)!.estimates
-  const items = [
+export function estimateItems(ws: Workspace, theme: Theme, teamId: string): PickerItem[] {
+  const scale = ws.get("teams", teamId)!.estimates
+  return [
     { id: NONE, name: "No estimate" },
     ...estimateOptions(scale).map(({ value, name }) => ({
       id: String(value),
@@ -164,10 +170,17 @@ export function EstimatePicker({ ids }: Target) {
       icon: [{ text: "▰".repeat(Math.min(8, value)).padEnd(8, "▱"), fg: theme.accent }],
     })),
   ]
+}
+
+export function EstimatePicker({ ids }: Target) {
+  const services = useServices()
+  const theme = useTheme()
+  const { ws } = services
+  const issues = rows(ws, ids)
   return (
     <Picker
       title={titled(ws, "Estimate", issues)}
-      items={items}
+      items={estimateItems(ws, theme, issues[0]!.teamId)}
       checked={issues.map((issue) => (issue.estimate === null ? NONE : String(issue.estimate)))}
       onPick={(value) => apply(services, ids, { estimate: value === NONE ? null : Number(value) })}
     />
@@ -197,6 +210,8 @@ export function dateItems(theme: Theme, today: string, query: string, clearable:
   ]
 }
 
+export const DATE_PLACEHOLDER = "friday, jan 12, 2w, 2027-01-31"
+
 export function DuePicker({ ids }: Target) {
   const services = useServices()
   const theme = useTheme()
@@ -205,7 +220,7 @@ export function DuePicker({ ids }: Target) {
   return (
     <Picker
       title={titled(services.ws, "Due date of", issues)}
-      placeholder="friday, jan 12, 2w, 2027-01-31"
+      placeholder={DATE_PLACEHOLDER}
       items={(query) =>
         dateItems(
           theme,
@@ -220,14 +235,10 @@ export function DuePicker({ ids }: Target) {
   )
 }
 
-export function CyclePicker({ ids }: Target) {
-  const services = useServices()
-  const theme = useTheme()
-  const today = useToday()
-  const { ws } = services
-  const issues = rows(ws, ids)
-  const cycles = teamCycles(ws, issues[0]!.teamId).filter((cycle) => cyclePhase(cycle, today) !== "past")
-  const items = [
+/** The current and the coming cycles of a team. */
+export function cycleItems(ws: Workspace, theme: Theme, teamId: string, today: string): PickerItem[] {
+  const cycles = teamCycles(ws, teamId).filter((cycle) => cyclePhase(cycle, today) !== "past")
+  return [
     { id: NONE, name: "No cycle" },
     ...cycles.map((cycle) => ({
       id: cycle.id,
@@ -238,10 +249,18 @@ export function CyclePicker({ ids }: Target) {
       ],
     })),
   ]
+}
+
+export function CyclePicker({ ids }: Target) {
+  const services = useServices()
+  const theme = useTheme()
+  const today = useToday()
+  const { ws } = services
+  const issues = rows(ws, ids)
   return (
     <Picker
       title={titled(ws, "Cycle of", issues)}
-      items={items}
+      items={cycleItems(ws, theme, issues[0]!.teamId, today)}
       checked={issues.map((issue) => issue.cycleId ?? NONE)}
       onPick={(id) => apply(services, ids, { cycleId: id === NONE ? null : id })}
     />
@@ -277,15 +296,11 @@ export function ProjectPicker({ ids }: Target) {
   )
 }
 
-export function MilestonePicker({ ids }: Target) {
-  const services = useServices()
-  const theme = useTheme()
-  const today = useToday()
-  const { ws } = services
-  const issues = rows(ws, ids)
-  const project = ws.get("projects", issues[0]!.projectId)
+/** Milestones of a project, or of every project when there is none yet. */
+export function milestoneItems(ws: Workspace, theme: Theme, projectId: string | null, today: string): PickerItem[] {
+  const project = ws.get("projects", projectId)
   const projects = project ? [project] : liveProjects(ws)
-  const items = projects.flatMap((entry) =>
+  const milestones = projects.flatMap((entry) =>
     projectMilestones(ws, entry.id).map((milestone) => ({
       id: milestone.id,
       name: milestone.name,
@@ -294,14 +309,33 @@ export function MilestonePicker({ ids }: Target) {
       aside: [{ text: milestone.targetDate ? formatDate(milestone.targetDate, today) : "", fg: theme.faint }],
     })),
   )
+  return [{ id: NONE, name: "No milestone" }, ...milestones]
+}
+
+export function MilestonePicker({ ids }: Target) {
+  const services = useServices()
+  const theme = useTheme()
+  const today = useToday()
+  const { ws } = services
+  const issues = rows(ws, ids)
   return (
     <Picker
       title={titled(ws, "Milestone of", issues)}
-      items={[{ id: NONE, name: "No milestone" }, ...items]}
+      items={milestoneItems(ws, theme, issues[0]!.projectId, today)}
       checked={issues.map((issue) => issue.milestoneId ?? NONE)}
       onPick={(id) => apply(services, ids, { milestoneId: id === NONE ? null : id })}
     />
   )
+}
+
+export function teamItems(ws: Workspace, theme: Theme): PickerItem[] {
+  return ws.all("teams").map((team) => ({
+    id: team.id,
+    name: team.name,
+    keywords: team.key,
+    icon: [{ text: "■", fg: theme.hues[team.hue] }],
+    aside: [{ text: team.key, fg: theme.faint }],
+  }))
 }
 
 export function TeamPicker({ ids }: Target) {
@@ -312,13 +346,7 @@ export function TeamPicker({ ids }: Target) {
   return (
     <Picker
       title={titled(ws, "Move", issues)}
-      items={ws.all("teams").map((team) => ({
-        id: team.id,
-        name: team.name,
-        keywords: team.key,
-        icon: [{ text: "■", fg: theme.hues[team.hue] }],
-        aside: [{ text: team.key, fg: theme.faint }],
-      }))}
+      items={teamItems(ws, theme)}
       checked={issues.map((issue) => issue.teamId)}
       onPick={(teamId) => apply(services, ids, { teamId })}
     />
