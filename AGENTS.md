@@ -142,4 +142,5 @@ They come with Bun 1.5.
 bun check                # types, about a second
 bun lint                 # any warning fails
 bun test test/core.test.ts
+bun run build            # compiles dist/furrow, then runs test/terminal.test.ts against it
 ```

@@ -22,8 +22,8 @@ The first screen offers a sample team with about 450 issues to look around in, o
 that, press `?` on any screen to see what the keyboard can do there, and `ctrl+k` for everything else. To leave the
 sample later, open the settings (`g` then `,`) and choose "Start with an empty workspace" under Data.
 
-`bun link` makes the command `furrow` available in every folder. `bun run build` makes a single program, `dist/furrow`
-(`furrow.exe` on Windows, about 190 MB), that runs without Bun.
+`bun link` makes the command `furrow` available in every folder. With Bun 1.5, `bun run build` makes a single program,
+`dist/furrow` (`furrow.exe` on Windows, about 120 MB), that runs without Bun.
 
 So far Furrow has only been run on Windows 11. It has code for macOS and Linux, but nobody has tried it there yet.
 

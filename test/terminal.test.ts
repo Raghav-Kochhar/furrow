@@ -4,14 +4,16 @@ import { Database } from "bun:sqlite"
 import { afterEach, expect, test } from "bun:test"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { dirname, join } from "node:path"
+import { dirname, join, resolve } from "node:path"
 import { createIssue } from "../src/core/actions/issues.ts"
 import { createWorkspace } from "../src/core/actions/organize.ts"
 import { Workspace } from "../src/core/workspace.ts"
 import { editorCommand } from "../src/tui/run.tsx"
 import { openTerminal } from "../tools/terminal.ts"
 
-const MAIN = join(import.meta.dir, "..", "src", "main.ts")
+const BUILT = process.env.FURROW_BUILT
+/** The program from its source, or the built one that FURROW_BUILT names. */
+const FURROW = BUILT ? [resolve(BUILT)] : ["bun", join(import.meta.dir, "..", "src", "main.ts")]
 const cleanups: (() => unknown)[] = []
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).toReversed()) await cleanup()
@@ -24,7 +26,7 @@ function databasePath(): string {
 }
 
 async function furrow(args: string[]): Promise<{ code: number; out: string; err: string }> {
-  const child = Bun.spawn(["bun", MAIN, ...args], { stdout: "pipe", stderr: "pipe", stdin: "ignore" })
+  const child = Bun.spawn([...FURROW, ...args], { stdout: "pipe", stderr: "pipe", stdin: "ignore" })
   const [out, err, code] = await Promise.all([
     new Response(child.stdout).text(),
     new Response(child.stderr).text(),
@@ -35,7 +37,7 @@ async function furrow(args: string[]): Promise<{ code: number; out: string; err:
 
 test("first run from any folder, live changes from the command line, and a clean exit", async () => {
   const db = databasePath()
-  const app = await openTerminal(["bun", MAIN, "--db", db], { cwd: dirname(db) })
+  const app = await openTerminal([...FURROW, "--db", db], { cwd: dirname(db) })
   cleanups.push(app.close)
   await app.until((text) => text.includes("Look around"), "the first-run screen")
   expect(app.fullScreen()).toBe(true)
@@ -78,7 +80,7 @@ test("a file that cannot be the workspace gives one clear line and stays as it i
     [text, "file is not a database"],
   ] as const) {
     const before = await Bun.file(path).bytes()
-    const app = await openTerminal(["bun", MAIN, "--db", path], { width: 200 })
+    const app = await openTerminal([...FURROW, "--db", path], { width: 200 })
     cleanups.push(app.close)
     expect(await app.exited).toBe(1)
     await app.until((screen) => screen.trim() === `error: Cannot open the workspace ${path}: ${problem}`, "the error")
@@ -92,7 +94,7 @@ test("a reader that stops early, such as head, causes no error", async () => {
   createWorkspace(ws, { name: "Harbor", userName: "Robin Vale", teamName: "Navigation", teamKey: "NAV" })
   createIssue(ws, { teamId: ws.all("teams")[0]!.id, title: "Long", description: "Anchor ".repeat(200_000) })
   ws.close()
-  const child = Bun.spawn(["bun", MAIN, "export", "--db", path], { stdout: "pipe", stderr: "pipe", stdin: "ignore" })
+  const child = Bun.spawn([...FURROW, "export", "--db", path], { stdout: "pipe", stderr: "pipe", stdin: "ignore" })
   const reader = child.stdout.getReader()
   await reader.read()
   await reader.cancel()
@@ -104,7 +106,7 @@ test("text from standard input is stored with plain line breaks", async () => {
   const path = databasePath()
   const ws = new Workspace(path)
   createWorkspace(ws, { name: "Harbor", userName: "Robin Vale", teamName: "Navigation", teamKey: "NAV" })
-  const child = Bun.spawn(["bun", MAIN, "issue", "create", "Bell", "--description", "-", "--db", path], {
+  const child = Bun.spawn([...FURROW, "issue", "create", "Bell", "--description", "-", "--db", path], {
     stdin: new Blob(["It rings\r\ntwice\r\n"]),
     stdout: "ignore",
   })
@@ -119,7 +121,7 @@ test("an editor that does not exist is reported, and the app goes on", async () 
   const ws = new Workspace(path)
   createWorkspace(ws, { name: "Harbor", userName: "Robin Vale", teamName: "Navigation", teamKey: "NAV" })
   ws.close()
-  const app = await openTerminal(["bun", MAIN, "--db", path], { env: { VISUAL: "", EDITOR: "no-such-editor" } })
+  const app = await openTerminal([...FURROW, "--db", path], { env: { VISUAL: "", EDITOR: "no-such-editor" } })
   cleanups.push(app.close)
   await app.until((text) => text.includes("My issues"), "the app")
   app.press("c")

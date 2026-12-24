@@ -13,7 +13,7 @@
   },
   "scripts": {
     "start": "bun src/main.ts",
-    "build": "bun tools/build.ts",
+    "build": "bun compile --outfile dist/furrow && FURROW_BUILT=dist/furrow bun test test/terminal.test.ts",
     "test": "bun test"
   },
   "dependencies": {
