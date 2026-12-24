@@ -23,8 +23,9 @@ import { categorySeg, statusSeg } from "../../kit/glyphs.ts"
 import { Line, type Segs } from "../../kit/line.tsx"
 import { Aside, Page, Stop } from "../../kit/page.tsx"
 import { Picker } from "../../kit/picker.tsx"
+import { headingSegs } from "../../kit/screen.tsx"
 import { HuePicker } from "../../overlays/hue-picker.tsx"
-import { headingSegs, rowSegs, switchSegs, type Hints } from "./rows.tsx"
+import { rowSegs, switchSegs, type Hints } from "./rows.tsx"
 
 const SCALES: Record<EstimateScale, string> = {
   none: "No estimates",

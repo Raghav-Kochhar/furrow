@@ -4,17 +4,18 @@ import { formatAge, plural } from "../../core/util.ts"
 import type { Workspace } from "../../core/workspace.ts"
 import { useMemory, useNow, useServices, useSize, useTheme, useWorkspace } from "../context.tsx"
 import { useCommands } from "../keys.tsx"
+import { START, useCursor } from "../kit/cursor.ts"
 import { Prompt } from "../kit/dialog.tsx"
 import { avatarSeg, initiativeGlyph, projectGlyph } from "../kit/glyphs.ts"
 import { Line, textWidth, type Seg } from "../kit/line.tsx"
-import { Empty, Screen } from "../kit/screen.tsx"
+import { Empty, Screen, headingSegs } from "../kit/screen.tsx"
+import { Split } from "../kit/split.tsx"
 import { VirtualList } from "../kit/virtual-list.tsx"
 import type { Theme } from "../theme/themes.ts"
 import { useDocumentCommands } from "./document/commands.tsx"
 import { EDITING } from "./document.tsx"
 import { DocumentPreview } from "./document/preview.tsx"
 import { excerpt } from "./document/text.ts"
-import { WithPreview, useCursor } from "./views/list.tsx"
 
 const GROUPINGS = ["project", "initiative", "team"] as const
 type Grouping = (typeof GROUPINGS)[number]
@@ -67,7 +68,7 @@ export function DocumentsScreen() {
   const [preview, setPreview] = useMemory("documents.preview", false)
   const groups = groupDocuments(ws, theme, by)
   const ids = groups.flatMap((group) => group.documents.map((document) => document.id))
-  const cursor = useCursor("documents", ids)
+  const cursor = useCursor(ids, useMemory("documents.cursor", START))
   const current = ws.get("documents", cursor.id)
   useDocumentCommands(current)
   const open = (documentId: string) => ui.go({ name: "document", documentId })
@@ -86,6 +87,7 @@ export function DocumentsScreen() {
           })
           if (!created) return false
           ui.memory.set(EDITING(id), true)
+          cursor.point(id)
           open(id)
         }}
       />,
@@ -135,9 +137,9 @@ export function DocumentsScreen() {
       ]}
     >
       {current ? (
-        <WithPreview preview={preview && <DocumentPreview document={current} />}>
+        <Split pane={preview && <DocumentPreview document={current} />}>
           <DocumentList groups={groups} cursor={current.id} onPoint={cursor.point} onOpen={open} />
-        </WithPreview>
+        </Split>
       ) : (
         <Empty
           title="No documents yet"
@@ -178,14 +180,7 @@ function DocumentList({ groups, cursor, onPoint, onOpen }: DocumentListProps) {
           return (
             <Line
               width={inner}
-              segs={[
-                { text: " " },
-                row.icon,
-                { text: ` ${row.name}`, bold: true },
-                { text: `  ${row.documents.length} `, fg: theme.faint },
-                { text: "─", grow: true, fill: true, fg: theme.line },
-                { text: " " },
-              ]}
+              segs={[{ text: " " }, row.icon, { text: " " }, ...headingSegs(theme, row.name, row.documents.length)]}
             />
           )
         }

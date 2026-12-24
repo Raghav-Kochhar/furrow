@@ -3,28 +3,22 @@ import { createInitiative, updateInitiative, type InitiativeInput } from "../../
 import { INITIATIVE_STATUSES, liveProjects } from "../../core/model.ts"
 import type { Hue, Initiative, InitiativeStatus } from "../../core/schema.ts"
 import { formatDate } from "../../core/util.ts"
-import { useClose, useServices, useSize, useTheme, useToday } from "../context.tsx"
+import { useServices, useTheme, useToday } from "../context.tsx"
 import { peopleItems } from "../issues/pickers.tsx"
-import { useCommands } from "../keys.tsx"
-import { Dialog, Field } from "../kit/dialog.tsx"
+import { Form } from "../kit/form.tsx"
 import { avatarSeg, initiativeGlyph, projectGlyph } from "../kit/glyphs.ts"
-import { Line, type Segs } from "../kit/line.tsx"
+import type { Segs } from "../kit/line.tsx"
 import { Picker } from "../kit/picker.tsx"
 import { DatePicker } from "../screens/roadmap/dates.tsx"
 import { HuePicker } from "./hue-picker.tsx"
 
 type Draft = Required<Omit<InitiativeInput, "description">>
 
-const LABEL = 11
-/** The two text fields come before the properties. */
-const TEXT_FIELDS = 2
-
 /** The form for a new initiative, or for an existing one. */
 export function EditInitiative({ initiative }: { initiative?: Initiative }) {
   const { ws, ui } = useServices()
   const theme = useTheme()
   const today = useToday()
-  const close = useClose()
   const [draft, setDraft] = useState<Draft>(() => {
     const { name, summary, status, ownerId, targetDate, hue, projectIds } = initiative ?? {
       name: "",
@@ -37,177 +31,93 @@ export function EditInitiative({ initiative }: { initiative?: Initiative }) {
     }
     return { name, summary, status, ownerId, targetDate, hue, projectIds }
   })
-  const [focus, setFocus] = useState(0)
   const change = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }))
 
   const owner = ws.get("users", draft.ownerId)
   const projects = draft.projectIds.flatMap((id) => ws.get("projects", id) ?? [])
   const none = (text: string): Segs => [{ text, fg: theme.faint }]
-  const properties: { label: string; value: Segs; edit: () => void }[] = [
-    {
-      label: "Status",
-      value: [
-        initiativeGlyph(theme, draft),
-        { text: ` ${INITIATIVE_STATUSES.find((entry) => entry.value === draft.status)!.name}` },
-      ],
-      edit: () =>
-        ui.open(<InitiativeStatusPicker title="Status" initiative={draft} onPick={(status) => change({ status })} />),
-    },
-    {
-      label: "Owner",
-      value: owner ? [avatarSeg(theme, owner), { text: ` ${owner.name}` }] : none("Nobody"),
-      edit: () =>
-        ui.open(<OwnerPicker title="Owner" ownerId={draft.ownerId} onPick={(ownerId) => change({ ownerId })} />),
-    },
-    {
-      label: "Target",
-      value: draft.targetDate ? [{ text: formatDate(draft.targetDate, today) }] : none("No date"),
-      edit: () =>
-        ui.open(
-          <DatePicker title="Target date" value={draft.targetDate} onPick={(targetDate) => change({ targetDate })} />,
-        ),
-    },
-    {
-      label: "Color",
-      value: [
-        { text: "███", fg: theme.hues[draft.hue] },
-        { text: ` ${draft.hue[0]!.toUpperCase()}${draft.hue.slice(1)}` },
-      ],
-      edit: () => ui.open(<HuePicker title="Color" current={draft.hue} onPick={(hue: Hue) => change({ hue })} />),
-    },
-    {
-      label: "Projects",
-      value:
-        projects.length > 0
-          ? projects.flatMap((project, i): Segs => [
-              { ...projectGlyph(theme, project), drop: i + 1 },
-              { text: ` ${project.name}  `, drop: i + 1 },
-            ])
-          : none("None yet"),
-      edit: () =>
-        ui.open(
-          <ProjectsPicker
-            title="Projects of the initiative"
-            initial={draft.projectIds}
-            onChange={(projectIds) => change({ projectIds })}
-          />,
-        ),
-    },
-  ]
-  const count = TEXT_FIELDS + properties.length
-  const step = (by: number) => setFocus((focus + by + count) % count)
-  const save = () => {
-    let id = initiative?.id
-    const saved = ui.perform(() => {
-      if (id) updateInitiative(ws, id, draft)
-      else id = createInitiative(ws, draft).id
+  const save = () =>
+    ui.perform(() => {
+      if (initiative) updateInitiative(ws, initiative.id, draft)
+      else ui.go({ name: "initiative", initiativeId: createInitiative(ws, draft).id })
     })
-    if (!saved) return setFocus(0)
-    close()
-    if (!initiative) ui.go({ name: "initiative", initiativeId: id! })
-  }
-  const property = properties[focus - TEXT_FIELDS]
-  useCommands(
-    [
-      { id: "form.next", title: "Next field", keys: ["tab", "down"], hidden: true, run: () => step(1) },
-      { id: "form.previous", title: "Previous field", keys: ["shift+tab", "up"], hidden: true, run: () => step(-1) },
-      { id: "form.save", title: "Save", keys: ["ctrl+s"], hidden: true, run: save },
-      {
-        id: "form.change",
-        title: "Change",
-        keys: ["return", "space"],
-        hidden: true,
-        when: property !== undefined,
-        run: () => property!.edit(),
-      },
-    ],
-    { typing: true },
-  )
   return (
-    <Dialog
+    <Form
       title={initiative ? "Edit the initiative" : "New initiative"}
-      width={76}
-      height={TEXT_FIELDS + 1 + properties.length + 1}
-      hints={[
-        ["ctrl+s", initiative ? "save" : "create"],
-        ["tab", "next"],
-        ["enter", property ? "change" : "next"],
-        ["esc", "cancel"],
+      verb={initiative ? "save" : "create"}
+      onSave={save}
+      fields={[
+        {
+          label: "Name",
+          value: draft.name,
+          onChange: (name) => change({ name }),
+          placeholder: "What you want to reach",
+          problem: !draft.name.trim() && "An initiative needs a name",
+        },
+        {
+          label: "Summary",
+          value: draft.summary,
+          onChange: (summary) => change({ summary }),
+          placeholder: "Why it matters, in one sentence",
+        },
+        {
+          label: "Status",
+          gap: true,
+          shown: [
+            initiativeGlyph(theme, draft),
+            { text: ` ${INITIATIVE_STATUSES.find((entry) => entry.value === draft.status)!.name}` },
+          ],
+          onPick: () =>
+            ui.open(
+              <InitiativeStatusPicker title="Status" initiative={draft} onPick={(status) => change({ status })} />,
+            ),
+        },
+        {
+          label: "Owner",
+          shown: owner ? [avatarSeg(theme, owner), { text: ` ${owner.name}` }] : none("Nobody"),
+          onPick: () =>
+            ui.open(<OwnerPicker title="Owner" ownerId={draft.ownerId} onPick={(ownerId) => change({ ownerId })} />),
+        },
+        {
+          label: "Target",
+          shown: draft.targetDate ? [{ text: formatDate(draft.targetDate, today) }] : none("No date"),
+          onPick: () =>
+            ui.open(
+              <DatePicker
+                title="Target date"
+                value={draft.targetDate}
+                onPick={(targetDate) => change({ targetDate })}
+              />,
+            ),
+        },
+        {
+          label: "Color",
+          shown: [
+            { text: "███", fg: theme.hues[draft.hue] },
+            { text: ` ${draft.hue[0]!.toUpperCase()}${draft.hue.slice(1)}` },
+          ],
+          onPick: () => ui.open(<HuePicker title="Color" current={draft.hue} onPick={(hue: Hue) => change({ hue })} />),
+        },
+        {
+          label: "Projects",
+          shown:
+            projects.length > 0
+              ? projects.flatMap((project, i): Segs => [
+                  { ...projectGlyph(theme, project), drop: i + 1 },
+                  { text: ` ${project.name}  `, drop: i + 1 },
+                ])
+              : none("None yet"),
+          onPick: () =>
+            ui.open(
+              <ProjectsPicker
+                title="Projects of the initiative"
+                initial={draft.projectIds}
+                onChange={(projectIds) => change({ projectIds })}
+              />,
+            ),
+        },
       ]}
-    >
-      <FormRows
-        focus={focus}
-        onFocus={setFocus}
-        texts={[
-          {
-            label: "Name",
-            value: draft.name,
-            placeholder: "What you want to reach",
-            onChange: (name) => change({ name }),
-          },
-          {
-            label: "Summary",
-            value: draft.summary,
-            placeholder: "Why it matters, in one sentence",
-            onChange: (summary) => change({ summary }),
-          },
-        ]}
-        properties={properties}
-        onNext={() => step(1)}
-      />
-    </Dialog>
-  )
-}
-
-interface FormRowsProps {
-  focus: number
-  onFocus: (index: number) => void
-  texts: { label: string; value: string; placeholder: string; onChange: (value: string) => void }[]
-  properties: { label: string; value: Segs; edit: () => void }[]
-  onNext: () => void
-}
-
-function FormRows({ focus, onFocus, texts, properties, onNext }: FormRowsProps) {
-  const theme = useTheme()
-  const { width } = useSize()
-  const label = (text: string, on: boolean): Segs => [
-    { text: on ? "▸ " : "  ", fg: theme.accent },
-    { text, width: LABEL, fg: on ? theme.text : theme.faint },
-  ]
-  return (
-    <>
-      {texts.map((field, i) => (
-        <box key={field.label} flexDirection="row" width={width} height={1}>
-          <Line width={LABEL + 2} segs={label(field.label, focus === i)} />
-          <Field
-            value={field.value}
-            onChange={field.onChange}
-            onSubmit={onNext}
-            placeholder={field.placeholder}
-            width={width - LABEL - 2}
-            focused={focus === i}
-            onFocus={() => onFocus(i)}
-          />
-        </box>
-      ))}
-      <Line width={width} segs={[{ text: "─", grow: true, fill: true, fg: theme.line }]} />
-      {properties.map((property, i) => {
-        const index = i + TEXT_FIELDS
-        const on = focus === index
-        return (
-          <Line
-            key={property.label}
-            width={width}
-            bg={on ? theme.cursor : undefined}
-            segs={[...label(property.label, on), ...property.value]}
-            onClick={() => {
-              onFocus(index)
-              property.edit()
-            }}
-          />
-        )
-      })}
-    </>
+    />
   )
 }
 

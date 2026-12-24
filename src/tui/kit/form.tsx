@@ -1,13 +1,26 @@
 import { useState, type ReactNode } from "react"
-import { useClose, useSize, useTheme } from "../../context.tsx"
-import { useCommands } from "../../keys.tsx"
-import { Dialog, Field } from "../../kit/dialog.tsx"
-import { Line, type Segs } from "../../kit/line.tsx"
+import { useClose, useServices, useSize, useTheme } from "../context.tsx"
+import { useCommands } from "../keys.tsx"
+import { Dialog, Field } from "./dialog.tsx"
+import { Line, textWidth, type Seg, type Segs } from "./line.tsx"
 
-export type FormField =
-  | { label: string; value: string; onChange: (value: string) => void; placeholder?: string }
+export type FormField = {
+  label: string
+  /** Starts a group of fields: a blank row goes above it. */
+  gap?: boolean
+} & (
+  | {
+      value: string
+      onChange: (value: string) => void
+      placeholder?: string
+      /** Why the text cannot be saved: "A view needs a name". Saving says it and puts the cursor here. */
+      problem?: string | false
+      /** What the app reads in the text, at the right end: the date that "fri" means. */
+      aside?: Seg
+    }
   /** A value that is chosen in a menu or edited elsewhere. */
-  | { label: string; shown: Segs; onPick: () => void }
+  | { shown: Segs; onPick: () => void }
+)
 
 interface FormProps {
   title: string
@@ -24,13 +37,19 @@ interface FormProps {
 
 const LABEL_WIDTH = 15
 
-/** A dialog with one row per field. tab moves on, enter does too and saves on the last text field. */
+/** A dialog with one row per field. tab moves on, enter does too, and saves when the last field is a text. */
 export function Form({ title, fields, verb, onSave, below, paused = false }: FormProps) {
+  const { ui } = useServices()
   const close = useClose()
   const [index, setIndex] = useState(() => fields.findIndex((entry) => "value" in entry))
   const field = fields[index]!
   const step = (by: number) => setIndex((index + by + fields.length) % fields.length)
   const save = () => {
+    for (const [i, entry] of fields.entries()) {
+      if (!("value" in entry) || !entry.problem) continue
+      setIndex(i)
+      return ui.toast(entry.problem, { tone: "danger" })
+    }
     if (onSave()) close()
   }
   const enter = () => {
@@ -54,11 +73,12 @@ export function Form({ title, fields, verb, onSave, below, paused = false }: For
     ],
     { typing: true },
   )
+  const gaps = fields.filter((entry) => entry.gap).length
   return (
     <Dialog
       title={title}
       width={76}
-      height={fields.length + (below ? below.height + 1 : 0)}
+      height={fields.length + gaps + (below ? below.height + 1 : 0)}
       hints={
         paused
           ? []
@@ -86,29 +106,50 @@ function FormRow({ field, on, onFocus }: { field: FormField; on: boolean; onFocu
     { text: on ? "▸ " : "  ", fg: theme.accent },
     { text: field.label, width: LABEL_WIDTH - 2, fg: on ? theme.text : theme.faint, bold: on },
   ]
-  if ("value" in field && on) {
-    return (
-      <box flexDirection="row" width={width} height={1} flexShrink={0} backgroundColor={theme.cursor}>
-        <Line width={LABEL_WIDTH} segs={label} />
-        <Field
-          value={field.value}
-          onChange={field.onChange}
-          placeholder={field.placeholder}
-          width={width - LABEL_WIDTH}
-          focused
-        />
-      </box>
-    )
-  }
-  const shown: Segs =
-    "shown" in field
-      ? field.shown
-      : [{ text: field.value || (field.placeholder ?? ""), fg: field.value ? theme.text : theme.faint, grow: true }]
+  const aside = "value" in field && field.aside
+  const asideWidth = aside ? textWidth(aside.text) + 1 : 0
   const press = () => {
     onFocus()
     if ("onPick" in field) field.onPick()
   }
-  return <Line width={width} bg={on ? theme.cursor : undefined} onClick={press} segs={[...label, ...shown]} />
+  return (
+    <>
+      {field.gap && <Line width={width} segs={[]} />}
+      {"value" in field && on ? (
+        <box flexDirection="row" width={width} height={1} flexShrink={0} backgroundColor={theme.cursor}>
+          <Line width={LABEL_WIDTH} segs={label} />
+          <Field
+            value={field.value}
+            onChange={field.onChange}
+            placeholder={field.placeholder}
+            width={width - LABEL_WIDTH - asideWidth}
+            focused
+          />
+          {aside && <Line width={asideWidth} segs={[{ text: " " }, aside]} />}
+        </box>
+      ) : (
+        <Line
+          width={width}
+          bg={on ? theme.cursor : undefined}
+          onClick={press}
+          segs={[
+            ...label,
+            ...("shown" in field
+              ? field.shown
+              : [
+                  {
+                    text: field.value || (field.placeholder ?? ""),
+                    fg: field.value ? theme.text : theme.faint,
+                    grow: true,
+                  },
+                  aside && { text: " " },
+                  aside,
+                ]),
+          ]}
+        />
+      )}
+    </>
+  )
 }
 
 function Rule() {

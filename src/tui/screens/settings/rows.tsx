@@ -1,11 +1,13 @@
 // The rows that every settings section is made of: the name on the left, the value in the middle, keys at the right.
 
-import { clamp } from "../../../core/util.ts"
 import { useSize, useTheme } from "../../context.tsx"
-import { useCommands } from "../../keys.tsx"
+import { useCursor, type CursorState } from "../../kit/cursor.ts"
 import { Line, textWidth, type Segs } from "../../kit/line.tsx"
+import { headingSegs } from "../../kit/screen.tsx"
 import { VirtualList } from "../../kit/virtual-list.tsx"
 import type { Theme } from "../../theme/themes.ts"
+
+export { START } from "../../kit/cursor.ts"
 
 /** The keys that matter most on a row: [["enter", "rename"]]. */
 export type Hints = [key: string, label: string][]
@@ -45,15 +47,6 @@ export function rowSegs(theme: Theme, parts: RowParts, on: boolean, nameWidth: n
   ]
 }
 
-export function headingSegs(theme: Theme, name: string, note = ""): Segs {
-  return [
-    { text: `${name} `, bold: true, fg: theme.soft },
-    note !== "" && { text: `${note} `, fg: theme.faint, drop: 1 },
-    { text: "─", grow: true, fill: true, fg: theme.line },
-    { text: " " },
-  ]
-}
-
 /** Puts a blank row above every heading but the first when there is room for that without scrolling. */
 export function roomy<T>(rows: Row<T>[], height: number): Row<T>[] {
   const spaced = rows.flatMap((row, i): Row<T>[] =>
@@ -62,59 +55,21 @@ export function roomy<T>(rows: Row<T>[], height: number): Row<T>[] {
   return spaced.length <= height ? spaced : rows
 }
 
-/** Remembers the row by its id. The place is for when that row is gone. */
-export interface Cursor {
-  id: string
-  index: number
-}
-export const START: Cursor = { id: "", index: 0 }
-
 interface RowsState<T> {
-  index: number
-  row: Extract<Row<T>, { kind: "item" }> | undefined
+  /** The id of the row with the cursor. */
+  id: string | undefined
   data: T | undefined
-  point: (index: number) => void
+  point: (id: string) => void
 }
 
-/** The cursor of a list of rows, with the keys that move it. */
-export function useRows<T>(
-  rows: Row<T>[],
-  [cursor, setCursor]: readonly [Cursor, (cursor: Cursor) => void],
-  onPoint?: (data: T) => void,
-): RowsState<T> {
-  const items = rows.flatMap((row, i) => (row.kind === "item" ? [i] : []))
-  const kept = items.findIndex((i) => (rows[i] as { id: string }).id === cursor.id)
-  const place = kept >= 0 ? kept : clamp(cursor.index, 0, Math.max(0, items.length - 1))
-  const index = items[place] ?? -1
-  const found = rows[index]
-  const row = found?.kind === "item" ? found : undefined
-
-  const point = (to: number) => {
-    const target = rows[to]
-    if (target?.kind !== "item") return
-    setCursor({ id: target.id, index: items.indexOf(to) })
-    onPoint?.(target.data)
-  }
-  const move = (to: number) => point(items[clamp(to, 0, items.length - 1)] ?? -1)
-  useCommands(
-    [
-      {
-        id: "rows.down",
-        title: "Down",
-        keys: ["j", "down"],
-        hint: "move",
-        hidden: true,
-        run: () => move(place + 1),
-      },
-      { id: "rows.up", title: "Up", keys: ["k", "up"], hidden: true, run: () => move(place - 1) },
-      { id: "rows.page-down", title: "Down", keys: ["ctrl+d", "pagedown"], hidden: true, run: () => move(place + 8) },
-      { id: "rows.page-up", title: "Up", keys: ["ctrl+u", "pageup"], hidden: true, run: () => move(place - 8) },
-      { id: "rows.top", title: "First", keys: ["home", "g g"], hidden: true, run: () => move(0) },
-      { id: "rows.bottom", title: "Last", keys: ["end", "shift+g"], hidden: true, run: () => move(items.length - 1) },
-    ],
-    { priority: 1 },
+/** The cursor of a list of rows. It only stops at items. */
+export function useRows<T>(rows: Row<T>[], cursor: CursorState): RowsState<T> {
+  const items = rows.filter((row) => row.kind === "item")
+  const { id, index, point } = useCursor(
+    items.map((item) => item.id),
+    cursor,
   )
-  return { index, row, data: row?.data, point }
+  return { id, data: items[index]?.data, point }
 }
 
 interface RowListProps<T> {
@@ -133,7 +88,7 @@ export function RowList<T>({ rows, state, height, onOpen }: RowListProps<T>) {
   return (
     <VirtualList
       count={rows.length}
-      cursor={state.index}
+      cursor={rows.findIndex((row) => row.kind === "item" && row.id === state.id)}
       width={width}
       height={height}
       render={(index, inner) => {
@@ -141,13 +96,14 @@ export function RowList<T>({ rows, state, height, onOpen }: RowListProps<T>) {
         if (row.kind === "space") return <Line width={inner} segs={[]} />
         if (row.kind === "heading")
           return <Line width={inner} segs={[{ text: " " }, ...headingSegs(theme, row.name, row.note)]} />
-        const on = index === state.index
+        const item = row.kind === "item" ? row : undefined
+        const on = item !== undefined && item.id === state.id
         return (
           <Line
             width={inner}
             bg={on ? theme.cursor : undefined}
-            onClick={() => state.point(index)}
-            onDoubleClick={() => row.kind === "item" && onOpen()}
+            onClick={() => item && state.point(item.id)}
+            onDoubleClick={() => item && onOpen()}
             segs={[{ text: on ? " ▸ " : "   ", fg: theme.accent }, ...rowSegs(theme, row, on, nameWidth)]}
           />
         )

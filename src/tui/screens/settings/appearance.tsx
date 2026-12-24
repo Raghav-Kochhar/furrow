@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react"
 import { useServices, useSize, useTheme, useUi, useWorkspace } from "../../context.tsx"
 import { useCommands } from "../../keys.tsx"
+import type { Cursor } from "../../kit/cursor.ts"
 import { categorySeg, healthSegs, prioritySegs, progressSegs } from "../../kit/glyphs.ts"
 import { Line, type Segs } from "../../kit/line.tsx"
+import { headingSegs } from "../../kit/screen.tsx"
 import { CATEGORY_NAMES, PRIORITIES } from "../../../core/model.ts"
 import { HUES } from "../../../core/schema.ts"
 import { THEME_IDS, themeById, type Theme } from "../../theme/themes.ts"
-import { RowList, headingSegs, roomy, switchSegs, useRows, type Row } from "./rows.tsx"
+import { RowList, roomy, switchSegs, useRows, type Row } from "./rows.tsx"
 
 type Choice = { theme: string } | { toggle: "motion" | "sidebar" }
 
@@ -73,14 +75,13 @@ export function Appearance() {
     },
   ]
   const rows = roomy(list, height - SAMPLE_HEIGHT - 1)
-  const [cursor, setCursor] = useState({ id: chosen, index: THEME_IDS.indexOf(chosen) })
-  const state = useRows(rows, [cursor, setCursor], (choice) =>
-    ui.previewTheme("theme" in choice ? choice.theme : chosen),
-  )
+  const state = useRows(rows, useState<Cursor>({ id: chosen, order: [] }))
+  const choice = state.data
+  const shown = choice && "theme" in choice ? choice.theme : chosen
+  useEffect(() => ui.previewTheme(shown), [shown])
   // Leaving without choosing brings back the theme that is kept.
   useEffect(() => () => ui.previewTheme(saved()), [])
 
-  const choice = state.data
   const toggleMotion = () => ui.setMotion(!motion)
   const toggleSidebar = () => ui.toggleSidebar()
   const apply = () => {

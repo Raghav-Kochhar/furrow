@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { createWorkspace } from "../core/actions/organize.ts"
 import { useServices, useSize, useTheme } from "./context.tsx"
 import { useCommands } from "./keys.tsx"
 import { Canvas } from "./kit/canvas.tsx"
@@ -29,7 +30,7 @@ export function Welcome() {
     {
       name: "Start my own workspace",
       text: "Four short questions, then your first issue",
-      run: () => ui.open(<NewWorkspace />),
+      run: () => ui.open(<NewWorkspace onCreate={(input) => ui.perform(() => createWorkspace(ws, input))} />),
     },
   ]
   useCommands([

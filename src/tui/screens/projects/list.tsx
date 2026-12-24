@@ -3,6 +3,7 @@ import { formatDate, plural } from "../../../core/util.ts"
 import { useServices, useSize, useTheme, useToday } from "../../context.tsx"
 import { avatarSeg, healthSegs, percent, priorityBar, progressSegs, projectGlyph } from "../../kit/glyphs.ts"
 import { Line, textWidth, type Segs } from "../../kit/line.tsx"
+import { headingSegs } from "../../kit/screen.tsx"
 import { VirtualList } from "../../kit/virtual-list.tsx"
 import { milestoneTally, projectFacts, projectIsOpen, type ProjectGroup } from "./facts.ts"
 import { targetSeg } from "./fields.tsx"
@@ -55,10 +56,8 @@ export function ProjectList({ groups, cursorKey, onPoint, onOpen }: ProjectListP
               segs={[
                 { text: "  " },
                 row.group.icon,
-                { text: ` ${row.group.name}`, bold: true },
-                { text: `  ${row.group.projects.length} `, fg: theme.faint },
-                { text: "─", grow: true, fill: true, fg: theme.line },
                 { text: " " },
+                ...headingSegs(theme, row.group.name, row.group.projects.length),
               ]}
             />
           )

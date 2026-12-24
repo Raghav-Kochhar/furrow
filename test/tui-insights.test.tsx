@@ -150,21 +150,21 @@ describe("the cycle screen", () => {
 })
 
 describe("the cycles screen", () => {
-  test("lists the current, upcoming and finished cycles, newest first", async () => {
+  test("lists the current, upcoming and finished cycles, nearest first", async () => {
     // Too narrow for the sidebar, which names the current cycle too.
     await open("cycles", { width: 90 })
     const text = app.frame()
-    const order = ["Current", "Cycle 19", "Upcoming", "Cycle 22", "Cycle 20", "Finished", "Cycle 18", "Cycle 11"]
+    const order = ["Current", "Cycle 19", "Upcoming", "Cycle 20", "Cycle 22", "Finished", "Cycle 18", "Cycle 11"]
     const places = order.map((name) => text.lastIndexOf(name))
     expect(places).toEqual(places.toSorted((a, b) => a - b))
     expect(lineWith("Dec 14 to Dec 27")).toMatch(/31 +44 +20/)
     await app.press("j", "return")
-    expect(app.ui.route).toEqual({ name: "cycle", cycleId: teamCycles(app.ws, teamOf(app.ws).id).at(-1)!.id })
+    expect(app.ui.route).toEqual({ name: "cycle", cycleId: teamCycles(app.ws, teamOf(app.ws).id).at(-3)!.id })
   })
 
   test("e edits the name and the dates, and refuses dates that make no sense", async () => {
     await open("cycles", { width: 80, height: 24 })
-    await app.press("j")
+    await app.press("j", "j", "j")
     const cycle = teamCycles(app.ws, teamOf(app.ws).id).at(-1)!
     await app.press("e")
     await app.type("Long haul")

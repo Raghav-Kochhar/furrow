@@ -20,7 +20,7 @@ products.
 | `src/core/actions/` | Every write: `issues`, `comments`, `projects`, `cycles`, `organize` |
 | `src/sample/` | The sample workspace |
 | `src/cli/`, `src/mcp/`, `src/github/` | Command line, MCP server, pull request sync |
-| `src/tui/kit/` | Building blocks: lines, lists, dialogs, pickers, pages, symbols, motion |
+| `src/tui/kit/` | Building blocks: lines, lists and their cursor, dialogs, forms, pickers, pages, symbols, motion |
 | `src/tui/issues/` | Issue lists, boards, filters, property menus and issue commands |
 | `src/tui/screens/`, `src/tui/overlays/` | One file or folder per screen and dialog |
 | `src/tui/charts/` | Charts |
@@ -49,7 +49,8 @@ React components drawn by OpenTUI. There is no HTML and no CSS: every size is a 
 **Frame.** A screen returns `<Screen title tabs meta>` from `kit/screen.tsx` around its content. Content reads the room it
 has from `useSize()` and passes sizes on as numbers; wrap a part of the screen in `<SizeProvider value={{ width, height }}>`
 when it gets less. Never measure the terminal. Panels touch each other: no gaps, no cards, at most one blank row
-between sections. Empty states use `<Empty>`.
+between sections. Empty states use `<Empty>`, or `<Calm>` when an empty list means that the work is done. Headings of groups
+and sections are `headingSegs(theme, name, note)` from the same file, after an indent and an icon if there is one.
 
 **Rows.** Text is drawn with `<Line width segs>` from `kit/line.tsx`. A line is a list of segments. One segment may have
 `grow` and takes the leftover width, cut with "…" (`min` says how much it wants). `width` and `align` make columns.
@@ -57,7 +58,9 @@ between sections. Empty states use `<Empty>`.
 segment. A line always fills its width, so right-aligned parts just come after the growing segment.
 
 **Lists.** `<VirtualList>` draws only what is visible and keeps the cursor in view. Rows show the cursor with
-`bg={theme.cursor}` and a "▸" or bold title, and picked rows with `theme.marked`.
+`bg={theme.cursor}` and a "▸" or bold title, and picked rows with `theme.marked`. `useCursor(ids, useMemory(key, START))` from
+`kit/cursor.ts` is the cursor of every list of rows with ids: it has the movement keys and goes to the nearest row when its
+own disappears. `<Split pane>` from `kit/split.tsx` puts a preview next to the list, or below it on a narrow screen.
 
 **Long pages.** `<Page id>` with `<Stop id commands>` parts from `kit/page.tsx`: the cursor moves between the parts and the
 page scrolls along. Content the cursor skips goes in `<Aside>`. Give the main action of a stop the key `return` and a hint.
@@ -80,7 +83,9 @@ pass `{ priority: 1 }` to win over app-wide keys. Write two-key sequences with a
 - A terminal cannot tell `ctrl+enter` from `enter`, or `ctrl+i` from `tab`. Do not use them.
 
 **Dialogs.** `ui.open(<Something />)`. Use `<Picker>` for choosing, `<Prompt>` for one line, `<Confirm>` before anything that
-undo cannot bring back, `HuePicker` for colors, and `<Dialog>` with `<Field>` and `<TextArea>` for forms. `useClose()` closes the dialog.
+undo cannot bring back, `HuePicker` for colors, and `<Form fields verb onSave>` from
+`kit/form.tsx` for several values: each field is a text, or a choice that opens a menu, and `problem` says why a text cannot be
+saved. `<Dialog>` with `<Field>` and `<TextArea>` is for anything else. `useClose()` closes the dialog.
 Text that people write in Markdown is edited with `<MarkdownEditor>` from `kit/editor.tsx`, in place.
 
 **Look.** Colors come from `useTheme()` only. `text` for content, `soft` for secondary text, `faint` for hints and labels,

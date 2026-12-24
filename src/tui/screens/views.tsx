@@ -7,14 +7,15 @@ import type { Workspace } from "../../core/workspace.ts"
 import { useMemory, useNow, useServices, useSize, useTheme, useWorkspace } from "../context.tsx"
 import { issueRow, rowLayout } from "../issues/row.tsx"
 import { useCommands } from "../keys.tsx"
+import { START, useCursor } from "../kit/cursor.ts"
 import { Prompt } from "../kit/dialog.tsx"
 import { avatarSeg } from "../kit/glyphs.ts"
 import { Line, wrapText, type Seg } from "../kit/line.tsx"
 import { Empty, Screen } from "../kit/screen.tsx"
+import { Split } from "../kit/split.tsx"
 import { VirtualList } from "../kit/virtual-list.tsx"
 import { EditView } from "../overlays/edit-view.tsx"
 import type { Theme } from "../theme/themes.ts"
-import { WithPreview, useCursor } from "./views/list.tsx"
 
 /** The issues that the view shows when it is opened. */
 function viewIssues(ws: Workspace, view: View, now: number): Issue[] {
@@ -45,8 +46,8 @@ export function ViewsScreen() {
     [ws, ws.version, now],
   )
   const cursor = useCursor(
-    "views",
     views.map((view) => view.id),
+    useMemory("views.cursor", START),
   )
   const current = ws.get("views", cursor.id)
   const open = (viewId: string) => ui.go({ name: "view", viewId })
@@ -60,8 +61,9 @@ export function ViewsScreen() {
           const created = ui.perform(() => {
             viewId = createView(ws, { name, teamId: null, filter: NO_FILTER, display: DEFAULT_DISPLAY }).id
           })
-          if (created) open(viewId)
-          return created
+          if (!created) return false
+          cursor.point(viewId)
+          open(viewId)
         }}
       />,
     )
@@ -127,7 +129,7 @@ export function ViewsScreen() {
       meta={[{ text: plural(views.length, "view"), fg: theme.faint }]}
     >
       {current ? (
-        <WithPreview preview={preview && <ViewPreview view={current} issues={matches.get(current.id)!} />}>
+        <Split pane={preview && <ViewPreview view={current} issues={matches.get(current.id)!} />}>
           <ViewList
             views={views}
             matches={matches}
@@ -136,7 +138,7 @@ export function ViewsScreen() {
             onOpen={open}
             onFavorite={favorite}
           />
-        </WithPreview>
+        </Split>
       ) : (
         <Empty
           title="No views yet"

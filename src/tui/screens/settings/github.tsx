@@ -7,7 +7,8 @@ import { useCommands } from "../../keys.tsx"
 import { Prompt } from "../../kit/dialog.tsx"
 import { Line, wrapText, type Segs } from "../../kit/line.tsx"
 import { useFrames } from "../../kit/motion.ts"
-import { RowList, START, headingSegs, switchSegs, useRows, type Row } from "./rows.tsx"
+import { headingSegs } from "../../kit/screen.tsx"
+import { RowList, START, switchSegs, useRows, type Row } from "./rows.tsx"
 import { sortedTeams, teamIcon } from "./teams.tsx"
 
 /** How the latest sync of a team went. Kept in the workspace, so it is still there after a restart. */

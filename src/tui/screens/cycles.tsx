@@ -11,16 +11,17 @@ import {
   type CyclePhase,
 } from "../../core/model.ts"
 import type { Cycle } from "../../core/schema.ts"
-import { clamp, daysBetween, formatDate, parseDate, plural } from "../../core/util.ts"
+import { daysBetween, formatDate, parseDate, plural } from "../../core/util.ts"
 import { ColumnChart } from "../charts/column-chart.tsx"
 import { cyclePace, paceMark } from "../charts/pace.ts"
 import { formatValue } from "../charts/plot.ts"
-import { useClose, useMemory, useNow, useServices, useSize, useTheme, useToday, useWorkspace } from "../context.tsx"
+import { useMemory, useNow, useServices, useSize, useTheme, useToday, useWorkspace } from "../context.tsx"
 import { useCommands } from "../keys.tsx"
-import { Dialog, Field } from "../kit/dialog.tsx"
+import { START, useCursor } from "../kit/cursor.ts"
+import { Form } from "../kit/form.tsx"
 import { progressSegs } from "../kit/glyphs.ts"
 import { Line, textWidth } from "../kit/line.tsx"
-import { Empty, Screen } from "../kit/screen.tsx"
+import { Empty, Screen, headingSegs } from "../kit/screen.tsx"
 import { VirtualList } from "../kit/virtual-list.tsx"
 
 const PHASES: { phase: CyclePhase; name: string }[] = [
@@ -43,9 +44,11 @@ export function CyclesScreen({ teamId }: { teamId: string }) {
   const now = useNow()
   const { width, height } = useSize()
   const team = ws.get("teams", teamId)!
-  const cycles = teamCycles(ws, teamId).toReversed()
+  const cycles = teamCycles(ws, teamId)
   const rows = PHASES.flatMap(({ phase, name }): Row[] => {
     const group = cycles.filter((cycle) => cyclePhase(cycle, today) === phase)
+    // The nearest first: what comes next, and what was finished last.
+    if (phase === "past") group.reverse()
     if (group.length === 0) return []
     return [
       { kind: "heading", phase, name, count: group.length },
@@ -53,41 +56,17 @@ export function CyclesScreen({ teamId }: { teamId: string }) {
     ]
   })
   const listed = rows.flatMap((row) => (row.kind === "cycle" ? [row.cycle] : []))
-  const [chosen, setChosen] = useMemory(`cycles.${teamId}.cursor`, listed[0]?.id ?? "")
   const [table, setTable] = useMemory("cycles.table", false)
-  const at = Math.max(
-    0,
-    listed.findIndex((cycle) => cycle.id === chosen),
+  const cursor = useCursor(
+    listed.map((cycle) => cycle.id),
+    useMemory(`cycles.${teamId}.cursor`, START),
   )
-  const current = listed[at]
-  const point = (index: number) => {
-    const next = listed[clamp(index, 0, listed.length - 1)]
-    if (next) setChosen(next.id)
-  }
+  const current = ws.get("cycles", cursor.id)
   const open = (cycle: Cycle) => ui.go({ name: "cycle", cycleId: cycle.id })
 
   const charted = height - 1 >= CHART_MIN_HEIGHT
-  const page = Math.max(1, Math.floor(height / 2))
   useCommands(
     [
-      { id: "cycles.down", title: "Down", keys: ["j", "down"], hint: "move", hidden: true, run: () => point(at + 1) },
-      { id: "cycles.up", title: "Up", keys: ["k", "up"], hidden: true, run: () => point(at - 1) },
-      {
-        id: "cycles.page-down",
-        title: "Half a page down",
-        keys: ["ctrl+d", "pagedown"],
-        hidden: true,
-        run: () => point(at + page),
-      },
-      {
-        id: "cycles.page-up",
-        title: "Half a page up",
-        keys: ["ctrl+u", "pageup"],
-        hidden: true,
-        run: () => point(at - page),
-      },
-      { id: "cycles.top", title: "First", keys: ["home", "g g"], hidden: true, run: () => point(0) },
-      { id: "cycles.bottom", title: "Last", keys: ["end", "shift+g"], hidden: true, run: () => point(Infinity) },
       {
         id: "cycles.open",
         title: "Open the cycle",
@@ -146,7 +125,7 @@ export function CyclesScreen({ teamId }: { teamId: string }) {
       <Line
         width={inner}
         bg={on ? theme.cursor : undefined}
-        onClick={() => setChosen(cycle.id)}
+        onClick={() => cursor.point(cycle.id)}
         onDoubleClick={() => open(cycle)}
         segs={[
           { text: on ? " ▸ " : "   ", fg: theme.accent },
@@ -228,13 +207,11 @@ export function CyclesScreen({ teamId }: { teamId: string }) {
                 <Line
                   width={inner}
                   segs={[
-                    { text: ` ${row.name}`, bold: true },
-                    { text: `  ${row.count}  `, fg: theme.faint },
-                    { text: "─", grow: true, fill: true, fg: theme.line },
-                    ...(row.phase === "current" && pace
-                      ? [{ text: " " }, paceMark(theme, pace.tone), { text: ` ${pace.text}` }]
-                      : []),
                     { text: " " },
+                    ...headingSegs(theme, row.name, row.count),
+                    ...(row.phase === "current" && pace
+                      ? [paceMark(theme, pace.tone), { text: ` ${pace.text} ` }]
+                      : []),
                   ]}
                 />
               )
@@ -246,68 +223,37 @@ export function CyclesScreen({ teamId }: { teamId: string }) {
   )
 }
 
-const FIELDS = ["name", "startDate", "endDate"] as const
-
 function EditCycle({ cycle }: { cycle: Cycle }) {
   const { ws, ui } = useServices()
-  const today = useToday()
   const theme = useTheme()
-  const close = useClose()
-  const [form, setForm] = useState({ name: cycle.name ?? "", startDate: cycle.startDate, endDate: cycle.endDate })
-  const [focus, setFocus] = useState(0)
-  const dates = { startDate: parseDate(form.startDate, today), endDate: parseDate(form.endDate, today) }
-  const step = (by: number) => setFocus((focus + by + FIELDS.length) % FIELDS.length)
-  const save = () => {
-    const { startDate, endDate } = dates
-    if (!startDate || !endDate) return ui.toast("Type a date such as 2027-01-12, jan 12 or fri", { tone: "danger" })
-    if (ui.perform(() => updateCycle(ws, cycle.id, { name: form.name.trim() || null, startDate, endDate }))) close()
-  }
-  useCommands(
-    [
-      { id: "form.next", title: "Next field", keys: ["tab", "down"], hidden: true, run: () => step(1) },
-      { id: "form.previous", title: "Previous field", keys: ["shift+tab", "up"], hidden: true, run: () => step(-1) },
-      { id: "form.save", title: "Save", keys: ["ctrl+s", "return"], hidden: true, run: save },
-    ],
-    { typing: true },
-  )
-  const labels = { name: "Name", startDate: "First day", endDate: "Last day" }
+  const today = useToday()
+  const [name, setName] = useState(cycle.name ?? "")
+  const [startText, setStartText] = useState(cycle.startDate)
+  const [endText, setEndText] = useState(cycle.endDate)
+  const startDate = parseDate(startText, today)
+  const endDate = parseDate(endText, today)
+  const dateField = (label: string, value: string, date: string | null, onChange: (value: string) => void) => ({
+    label,
+    value,
+    onChange,
+    placeholder: "2027-01-12, jan 12, fri",
+    problem: !date && "Type a date such as 2027-01-12, jan 12 or fri",
+    aside: date ? { text: formatDate(date, today), fg: theme.faint } : { text: "not a date", fg: theme.danger },
+  })
   return (
-    <Dialog
+    <Form
       title={`Edit ${cycleName(cycle)}`}
-      width={60}
-      height={3}
-      hints={[
-        ["enter", "save"],
-        ["tab", "next field"],
-        ["esc", "cancel"],
-      ]}
-    >
-      {FIELDS.map((field, i) => {
-        const date = field === "name" ? undefined : dates[field]
-        return (
-          <box key={field} flexDirection="row" height={1}>
-            <Line width={12} segs={[{ text: labels[field], fg: i === focus ? theme.text : theme.faint }]} />
-            <Field
-              value={form[field]}
-              onChange={(value) => setForm((old) => ({ ...old, [field]: value }))}
-              placeholder={field === "name" ? `Cycle ${cycle.number}` : "2027-01-12, jan 12, fri"}
-              width={26}
-              focused={i === focus}
-              onFocus={() => setFocus(i)}
-            />
-            {date !== undefined && (
-              <Line
-                width={16}
-                segs={[
-                  date === null
-                    ? { text: "not a date", fg: theme.danger }
-                    : { text: formatDate(date, today), fg: theme.faint },
-                ]}
-              />
-            )}
-          </box>
+      verb="save"
+      onSave={() =>
+        ui.perform(() =>
+          updateCycle(ws, cycle.id, { name: name.trim() || null, startDate: startDate!, endDate: endDate! }),
         )
-      })}
-    </Dialog>
+      }
+      fields={[
+        { label: "Name", value: name, onChange: setName, placeholder: `Cycle ${cycle.number}` },
+        dateField("First day", startText, startDate, setStartText),
+        dateField("Last day", endText, endDate, setEndText),
+      ]}
+    />
   )
 }

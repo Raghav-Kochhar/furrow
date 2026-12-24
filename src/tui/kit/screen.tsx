@@ -1,7 +1,10 @@
 import type { ReactNode } from "react"
 import { SizeProvider, useSize, useTheme } from "../context.tsx"
 import { useCommands } from "../keys.tsx"
-import { Line, type Seg, type Segs } from "./line.tsx"
+import { mix } from "../theme/color.ts"
+import type { Theme } from "../theme/themes.ts"
+import { keySeg } from "./glyphs.ts"
+import { Line, textWidth, wrapText, type Seg, type Segs } from "./line.tsx"
 
 export interface Tab {
   id: string
@@ -78,6 +81,17 @@ export function Screen({ title, tabs = [], tab, onTab, meta = [], toolbar, child
   )
 }
 
+/** The heading of a section or a group of rows: its name, a quiet note such as a count, and a rule to the edge. */
+export function headingSegs(theme: Theme, name: string, note: string | number = ""): Segs {
+  return [
+    { text: name, bold: true },
+    note !== "" && { text: `  ${note}`, fg: theme.faint, drop: 1 },
+    { text: " " },
+    { text: "─", grow: true, fill: true, fg: theme.line },
+    { text: " " },
+  ]
+}
+
 /** A friendly message where a list would be. */
 export function Empty({
   title,
@@ -105,6 +119,43 @@ export function Empty({
           ]),
         ]
       : []),
+  ]
+  return (
+    <box width={width} height={height} alignItems="center" justifyContent="center" flexDirection="column">
+      {lines.map((segs, i) => (
+        <Line key={i} width={inner} segs={segs} />
+      ))}
+    </box>
+  )
+}
+
+/** Still water at the end of the day: nothing is left to do here. */
+export function Calm({ title, text, keys }: { title: string; text: string; keys: [key: string, label: string][] }) {
+  const theme = useTheme()
+  const { width, height } = useSize()
+  const inner = Math.min(width - 4, 48)
+  const centered = (content: Segs): Segs => {
+    const cells = content.reduce((sum, seg) => sum + (seg ? textWidth(seg.text) : 0), 0)
+    return [{ text: " ".repeat(Math.max(0, Math.floor((inner - cells) / 2))) }, ...content]
+  }
+  const water = (waves: number, fade: number): Segs =>
+    centered([{ text: Array(waves).fill("≋").join(" "), fg: mix(theme.accent, theme.bg, fade) }])
+  const lines: Segs[] = [
+    centered([{ text: "▂▅▇▅▂", fg: theme.accent }]),
+    water(15, 0.2),
+    water(10, 0.45),
+    water(5, 0.7),
+    [],
+    centered([{ text: title, bold: true }]),
+    ...wrapText(text, inner, 3).map((line) => centered([{ text: line, fg: theme.soft }])),
+    [],
+    centered(
+      keys.flatMap(([key, label], i) => [
+        { text: i > 0 ? "   " : "" },
+        keySeg(theme, key),
+        { text: ` ${label}`, fg: theme.faint },
+      ]),
+    ),
   ]
   return (
     <box width={width} height={height} alignItems="center" justifyContent="center" flexDirection="column">

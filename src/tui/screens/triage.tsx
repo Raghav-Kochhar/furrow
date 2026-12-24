@@ -8,13 +8,15 @@ import { SizeProvider, useMemory, useNow, useServices, useSize, useTheme, useTod
 import { useIssueCommands } from "../issues/commands.tsx"
 import { IssuePreview } from "../issues/preview.tsx"
 import { useCommands } from "../keys.tsx"
+import { START, useCursor } from "../kit/cursor.ts"
 import { avatarSeg, priorityBar, statusSeg } from "../kit/glyphs.ts"
 import { Line, type Seg, type Segs } from "../kit/line.tsx"
-import { Screen } from "../kit/screen.tsx"
+import { Calm, Screen, headingSegs } from "../kit/screen.tsx"
+import { Split } from "../kit/split.tsx"
 import { VirtualList } from "../kit/virtual-list.tsx"
 import type { Theme } from "../theme/themes.ts"
 import { SnoozeMenu } from "./inbox/snooze.tsx"
-import { Calm, Split, firstWords, useRowCursor, useSplit } from "./inbox/split.tsx"
+import { firstWords } from "./inbox/split.tsx"
 import { AcceptSteps, DeclineDialog, DuplicateSearch, nameOf } from "./triage/dialogs.tsx"
 import { similarIssues } from "./triage/similar.ts"
 
@@ -52,10 +54,10 @@ function Waiting({ teamId, issues }: { teamId: string; issues: Issue[] }) {
   const ws = useWorkspace()
   const { ui } = useServices()
   const { width, height } = useSize()
-  const wide = useSplit()
-  const { index, point } = useRowCursor(
-    `triage.${teamId}`,
+  const wide = width >= WIDE
+  const { index, point } = useCursor(
     issues.map((issue) => issue.id),
+    useMemory(`triage.${teamId}.cursor`, START),
   )
   const [marked, setMarked] = useMemory<ReadonlySet<string>>(`triage.${teamId}.selected`, new Set())
   const issue = issues[index]
@@ -138,7 +140,12 @@ function Waiting({ teamId, issues }: { teamId: string; issues: Issue[] }) {
     />
   )
   const bar = <DecisionBar teamId={teamId} decisions={decisions} selected={selected.length} />
-  if (wide) return <Split list={list} side={<Judge key={issue.id} issue={issue} bar={bar} />} />
+  if (wide)
+    return (
+      <Split pane={<Judge key={issue.id} issue={issue} bar={bar} />} from={WIDE} share={0.45} min={44}>
+        {list}
+      </Split>
+    )
   return (
     <>
       <SizeProvider value={{ width, height: height - BAR_ROWS }}>{list}</SizeProvider>
@@ -148,6 +155,8 @@ function Waiting({ teamId, issues }: { teamId: string; issues: Issue[] }) {
 }
 
 const BAR_ROWS = 2
+/** Narrower screens only have room for the list and the choices. */
+const WIDE = 100
 
 /** Everything needed for a decision: the issue, what it may be a duplicate of, and the choices. */
 function Judge({ issue, bar }: { issue: Issue; bar: ReactNode }) {
@@ -166,13 +175,7 @@ function Judge({ issue, bar }: { issue: Issue; bar: ReactNode }) {
         </box>
       </SizeProvider>
       {similar.length > 0 && (
-        <Line
-          width={width}
-          segs={[
-            { text: "  Similar open issues ", fg: theme.soft },
-            { text: "─", grow: true, fill: true, fg: theme.line },
-          ]}
-        />
+        <Line width={width} segs={[{ text: "  " }, ...headingSegs(theme, "Similar open issues")]} />
       )}
       {similar.map((other) => (
         <Line

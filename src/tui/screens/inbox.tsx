@@ -14,17 +14,21 @@ import type { Workspace } from "../../core/workspace.ts"
 import { useMemory, useNow, useServices, useSize, useTheme, useToday, useWorkspace } from "../context.tsx"
 import { useIssueCommands } from "../issues/commands.tsx"
 import { useCommands } from "../keys.tsx"
+import { START, useCursor } from "../kit/cursor.ts"
 import { Line, type Segs } from "../kit/line.tsx"
-import { Screen } from "../kit/screen.tsx"
+import { Calm, Screen } from "../kit/screen.tsx"
+import { Split } from "../kit/split.tsx"
 import { VirtualList } from "../kit/virtual-list.tsx"
 import { NotificationContext } from "./inbox/context.tsx"
 import { SnoozeMenu, formatReturn } from "./inbox/snooze.tsx"
 import type { Theme } from "../theme/themes.ts"
-import { Calm, Split, firstWords, useRowCursor, useSplit } from "./inbox/split.tsx"
+import { firstWords } from "./inbox/split.tsx"
 import { arrivedAt, describe, subjectOf, updateOf } from "./inbox/words.ts"
 
 type InboxTab = "unread" | "all" | "snoozed"
 
+/** Narrower screens only have room for the list. */
+const WIDE = 100
 /** Looking at a notification for this long counts as reading it. */
 const READ_MS = 1000
 
@@ -62,7 +66,7 @@ function Notifications({ tab }: { tab: InboxTab }) {
   const { ui } = useServices()
   const theme = useTheme()
   const now = useNow()
-  const wide = useSplit()
+  const wide = useSize().width >= WIDE
   const { clock } = useRenderer()
   const visible = inbox(ws, now)
   // A notification that was just read stays in the unread list until the user leaves it, so rows do not vanish while
@@ -73,9 +77,9 @@ function Notifications({ tab }: { tab: InboxTab }) {
     tab === "snoozed"
       ? snoozedNotifications(ws, now)
       : visible.filter((item) => tab === "all" || item.readAt === null || kept.has(item.id))
-  const { index, point } = useRowCursor(
-    `inbox.${tab}`,
+  const { index, point } = useCursor(
     items.map((item) => item.id),
+    useMemory(`inbox.${tab}.cursor`, START),
   )
   const item = items[index]
   const [replyingTo, setReplyingTo] = useState<string | null>(null)
@@ -227,10 +231,9 @@ function Notifications({ tab }: { tab: InboxTab }) {
   )
   if (!wide && replying) return context
   return (
-    <Split
-      list={<NotificationList items={items} cursor={index} tab={tab} onPoint={point} onOpen={open} />}
-      side={context}
-    />
+    <Split pane={wide && context} from={WIDE} share={0.45} min={44}>
+      <NotificationList items={items} cursor={index} tab={tab} onPoint={point} onOpen={open} />
+    </Split>
   )
 }
 

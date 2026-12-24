@@ -9,7 +9,7 @@ import { MarkdownEditor } from "../../kit/editor.tsx"
 import { labelSegs, priorityBar, prioritySegs } from "../../kit/glyphs.ts"
 import { Line } from "../../kit/line.tsx"
 import { Picker } from "../../kit/picker.tsx"
-import { Form, type FormField } from "./form.tsx"
+import { Form, type FormField } from "../../kit/form.tsx"
 import { RowList, START, roomy, useRows, type Row } from "./rows.tsx"
 import { sortedTeams, teamIcon } from "./teams.tsx"
 

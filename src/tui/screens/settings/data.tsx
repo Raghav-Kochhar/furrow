@@ -1,19 +1,16 @@
 import { existsSync, statSync } from "node:fs"
 import { homedir } from "node:os"
 import { join, resolve } from "node:path"
-import { useState } from "react"
 import { describeWorkspace, exportToFile } from "../../../cli/transfer.ts"
 import { maintainCycles } from "../../../core/actions/cycles.ts"
 import { renameWorkspace, replaceWorkspace, startEmpty } from "../../../core/actions/organize.ts"
 import { slugify, toDate } from "../../../core/util.ts"
-import { buildSample } from "../../../sample/build.ts"
 import { useMemory, useServices, useSize, useTheme, useWorkspace, type Services } from "../../context.tsx"
 import { useCommands } from "../../keys.tsx"
 import { Confirm, Prompt } from "../../kit/dialog.tsx"
 import { cutText } from "../../kit/line.tsx"
-import { Form } from "./form.tsx"
+import { NewWorkspace } from "../../overlays/new-workspace.tsx"
 import { RowList, START, roomy, useRows, type Row } from "./rows.tsx"
-import { suggestKey } from "./teams.tsx"
 
 interface Action {
   run: () => void
@@ -103,9 +100,11 @@ export function DataSettings() {
         title="Load the sample workspace?"
         text={warning}
         action="Delete and load"
-        onConfirm={() =>
+        onConfirm={async () => {
+          // The sample is a lot of text, so it only loads when someone asks for it.
+          const { buildSample } = await import("../../../sample/build.ts")
           replaceData(services, () => replaceWorkspace(ws, "Loaded the sample workspace", buildSample(ws.now())))
-        }
+        }}
       />,
     )
   const empty = () =>
@@ -114,7 +113,14 @@ export function DataSettings() {
         title="Start with an empty workspace?"
         text={warning}
         action="Continue"
-        onConfirm={() => ui.open(<StartEmpty />)}
+        onConfirm={() =>
+          ui.open(
+            <NewWorkspace
+              userName={ws.me.name}
+              onCreate={(input) => replaceData(services, () => startEmpty(ws, input))}
+            />,
+          )
+        }
       />,
     )
 
@@ -189,40 +195,4 @@ export function DataSettings() {
     { priority: 1 },
   )
   return <RowList rows={rows} state={state} height={height} onOpen={run} />
-}
-
-function StartEmpty() {
-  const services = useServices()
-  const { ws } = services
-  const [name, setName] = useState("")
-  const [userName, setUserName] = useState(ws.me.name)
-  const [teamName, setTeamName] = useState("")
-  const [teamKey, setTeamKey] = useState("")
-  const save = () =>
-    replaceData(services, () =>
-      startEmpty(ws, {
-        name: name.trim(),
-        userName: userName.trim(),
-        teamName: teamName.trim(),
-        teamKey: teamKey || suggestKey(teamName),
-      }),
-    )
-  return (
-    <Form
-      title="Start with an empty workspace"
-      verb="start"
-      onSave={save}
-      fields={[
-        { label: "Workspace", value: name, onChange: setName, placeholder: "The name of your company or project" },
-        { label: "Your name", value: userName, onChange: setUserName },
-        { label: "First team", value: teamName, onChange: setTeamName, placeholder: "Design" },
-        {
-          label: "Team key",
-          value: teamKey,
-          onChange: setTeamKey,
-          placeholder: teamName ? suggestKey(teamName) : "The start of its issue keys, such as DES in DES-12",
-        },
-      ]}
-    />
-  )
 }

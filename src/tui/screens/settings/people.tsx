@@ -8,7 +8,7 @@ import { useCommands } from "../../keys.tsx"
 import { avatarSeg } from "../../kit/glyphs.ts"
 import { Picker } from "../../kit/picker.tsx"
 import { HuePicker } from "../../overlays/hue-picker.tsx"
-import { Form } from "./form.tsx"
+import { Form } from "../../kit/form.tsx"
 import { RowList, START, roomy, useRows, type Row } from "./rows.tsx"
 
 const ROLES: Record<User["role"], string> = { admin: "Admin", member: "Member", guest: "Guest" }
@@ -152,7 +152,13 @@ function PersonForm({ user }: { user?: User }) {
         ui.perform(() => savePerson(ws, { id: user?.id, name, handle: handle || suggested, title, email, role, hue }))
       }
       fields={[
-        { label: "Name", value: name, onChange: setName, placeholder: "First and last name" },
+        {
+          label: "Name",
+          value: name,
+          onChange: setName,
+          placeholder: "First and last name",
+          problem: !name.trim() && "A person needs a name",
+        },
         {
           label: "Handle",
           value: handle,
@@ -161,7 +167,7 @@ function PersonForm({ user }: { user?: User }) {
         },
         { label: "Title", value: title, onChange: setTitle, placeholder: "What they do" },
         { label: "Email", value: email, onChange: setEmail, placeholder: "Optional" },
-        { label: "Role", shown: [{ text: ROLES[role] }], onPick: pickRole },
+        { label: "Role", gap: true, shown: [{ text: ROLES[role] }], onPick: pickRole },
         {
           label: "Color",
           shown: [{ text: "███", fg: theme.hues[hue] }, { text: ` ${hue[0]!.toUpperCase()}${hue.slice(1)}` }],

@@ -8,8 +8,9 @@ import { useMemory, useServices, useSize, useTheme, useWorkspace } from "../../c
 import { useCommands } from "../../keys.tsx"
 import { avatarSeg } from "../../kit/glyphs.ts"
 import type { Seg, Segs } from "../../kit/line.tsx"
+import { suggestKey } from "../../overlays/new-workspace.tsx"
 import type { Theme } from "../../theme/themes.ts"
-import { Form } from "./form.tsx"
+import { Form } from "../../kit/form.tsx"
 import { RowList, START, useRows, type Row } from "./rows.tsx"
 import { TeamPage } from "./team-page.tsx"
 
@@ -18,15 +19,6 @@ export function sortedTeams(ws: Workspace): Team[] {
 }
 
 export const teamIcon = (theme: Theme, team: Team): Seg => ({ text: "■", fg: theme.hues[team.hue] })
-
-/** A key for a team name: "Sensor Hub" gives SEN. */
-export function suggestKey(name: string): string {
-  return name
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, "")
-    .replace(/^\d+/, "")
-    .slice(0, 3)
-}
 
 const AVATARS = 6
 
@@ -118,12 +110,18 @@ function NewTeam({ onCreated }: { onCreated: (teamId: string) => void }) {
       verb="create"
       onSave={save}
       fields={[
-        { label: "Name", value: name, onChange: setName, placeholder: "Design" },
+        {
+          label: "Name",
+          value: name,
+          onChange: setName,
+          placeholder: "Design",
+          problem: !name.trim() && "A team needs a name",
+        },
         {
           label: "Key",
           value: key,
           onChange: setKey,
-          placeholder: name ? suggestKey(name) : "The start of its issue keys, such as DES in DES-12",
+          placeholder: suggestKey(name) || "The start of its issue keys, such as DES in DES-12",
         },
         {
           label: "Description",

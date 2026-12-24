@@ -8,15 +8,16 @@ import type { Workspace } from "../../core/workspace.ts"
 import { useMemory, useNow, useServices, useSize, useTheme, useWorkspace } from "../context.tsx"
 import { IssuePreview } from "../issues/preview.tsx"
 import { useCommands } from "../keys.tsx"
+import { START, useCursor } from "../kit/cursor.ts"
 import { Confirm } from "../kit/dialog.tsx"
 import { projectGlyph, statusSeg } from "../kit/glyphs.ts"
 import { Line, wrapText, type Seg } from "../kit/line.tsx"
 import { Markdown } from "../kit/markdown.tsx"
 import { Empty, Screen } from "../kit/screen.tsx"
+import { Split } from "../kit/split.tsx"
 import { VirtualList } from "../kit/virtual-list.tsx"
 import type { Theme } from "../theme/themes.ts"
 import { DocumentPreview } from "./document/preview.tsx"
-import { WithPreview, useCursor } from "./views/list.tsx"
 
 type TabId = "archived" | "trash"
 
@@ -108,8 +109,8 @@ function Items({ tab, items }: { tab: TabId; items: Item[] }) {
   const [selected, setSelected] = useMemory<ReadonlySet<string>>(`archive.${tab}.selected`, new Set())
   const [preview, setPreview] = useMemory("archive.preview", false)
   const cursor = useCursor(
-    `archive.${tab}`,
     items.map((item) => item.id),
+    useMemory(`archive.${tab}.cursor`, START),
   )
   const current = items.find((item) => item.id === cursor.id)!
   const picked = items.filter((item) => selected.has(item.id))
@@ -200,7 +201,7 @@ function Items({ tab, items }: { tab: TabId; items: Item[] }) {
     { priority: 1 },
   )
   return (
-    <WithPreview preview={preview && <ItemPreview item={current} />}>
+    <Split pane={preview && <ItemPreview item={current} />}>
       <ItemList
         tab={tab}
         items={items}
@@ -210,7 +211,7 @@ function Items({ tab, items }: { tab: TabId; items: Item[] }) {
         onOpen={open}
         onSelect={toggle}
       />
-    </WithPreview>
+    </Split>
   )
 }
 

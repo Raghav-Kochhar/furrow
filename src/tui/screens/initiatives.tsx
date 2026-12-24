@@ -1,10 +1,10 @@
-import { useRef } from "react"
 import { updateInitiative } from "../../core/actions/projects.ts"
 import { initiativeProjects } from "../../core/model.ts"
 import type { Initiative, Project } from "../../core/schema.ts"
-import { clamp, plural } from "../../core/util.ts"
+import { plural } from "../../core/util.ts"
 import { useMemory, useServices, useSize, useTheme, useToday, useWorkspace } from "../context.tsx"
 import { useCommands } from "../keys.tsx"
+import { START, useCursor } from "../kit/cursor.ts"
 import { initiativeGlyph } from "../kit/glyphs.ts"
 import { Line } from "../kit/line.tsx"
 import { Empty, Screen } from "../kit/screen.tsx"
@@ -33,9 +33,7 @@ export function InitiativesScreen() {
   const theme = useTheme()
   const today = useToday()
   const { width, height } = useSize()
-  const [cursorKey, setCursorKey] = useMemory("initiatives.cursor", "")
   const [closed, setClosed] = useMemory<ReadonlySet<string>>("initiatives.closed", new Set())
-  const lastStop = useRef(0)
 
   const initiatives = ws.all("initiatives").toSorted((a, b) => a.position - b.position)
   const rows = initiatives.flatMap((initiative, i): Row[] => {
@@ -50,19 +48,13 @@ export function InitiativesScreen() {
         : projects.map((project) => ({ kind: "project", key: `${id}/${project.id}`, initiative, project }) as const)),
     ]
   })
-  const stops = rows.flatMap((row, i) => (row.kind === "initiative" || row.kind === "project" ? [i] : []))
-  let stop = stops.findIndex((index) => rows[index]!.key === cursorKey)
-  // When the row is gone, the cursor stays at the same height.
-  if (stop < 0) stop = clamp(lastStop.current, 0, Math.max(0, stops.length - 1))
-  lastStop.current = stop
-  const cursor = stops[stop] ?? -1
-  const row = rows[cursor]
+  const cursor = useCursor(
+    rows.flatMap((row) => (row.kind === "initiative" || row.kind === "project" ? [row.key] : [])),
+    useMemory("initiatives.cursor", START),
+  )
+  const row = rows.find((entry) => entry.key === cursor.id)
   const initiative = row?.initiative
 
-  const move = (by: number) => {
-    const next = stops[clamp(stop + by, 0, stops.length - 1)]
-    if (next !== undefined) setCursorKey(rows[next]!.key)
-  }
   const fold = (id: string, close: boolean) => {
     setClosed((current) => {
       const next = new Set(current)
@@ -70,7 +62,7 @@ export function InitiativesScreen() {
       else next.delete(id)
       return next
     })
-    if (close) setCursorKey(id)
+    if (close) cursor.point(id)
   }
   const open = (target: Row | undefined) => {
     if (target?.kind === "project") ui.go({ name: "project", projectId: target.project.id, tab: "overview" })
@@ -80,10 +72,6 @@ export function InitiativesScreen() {
   useInitiativeCommands(initiative)
   useCommands(
     [
-      { id: "initiatives.down", title: "Down", keys: ["j", "down"], hint: "move", hidden: true, run: () => move(1) },
-      { id: "initiatives.up", title: "Up", keys: ["k", "up"], hidden: true, run: () => move(-1) },
-      { id: "initiatives.first", title: "First", keys: ["home", "g g"], hidden: true, run: () => move(-Infinity) },
-      { id: "initiatives.last", title: "Last", keys: ["end", "shift+g"], hidden: true, run: () => move(Infinity) },
       { id: "initiatives.open", title: "Open", keys: ["return"], hint: "open", hidden: true, run: () => open(row) },
       {
         id: "initiatives.collapse",
@@ -140,14 +128,14 @@ export function InitiativesScreen() {
       ) : (
         <VirtualList
           count={rows.length}
-          cursor={cursor}
+          cursor={rows.findIndex((entry) => entry.key === cursor.id)}
           width={width}
           height={height - 1}
           render={(index, inner) => {
             const entry = rows[index]!
-            const chosen = index === cursor
+            const chosen = entry.key === cursor.id
             const press = {
-              onClick: () => setCursorKey(entry.kind === "project" ? entry.key : entry.initiative.id),
+              onClick: () => cursor.point(entry.kind === "project" ? entry.key : entry.initiative.id),
               onDoubleClick: () => open(entry),
             }
             const mark = { text: chosen ? "▸" : " ", fg: theme.accent, bold: true }
