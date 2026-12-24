@@ -501,9 +501,11 @@ test("2000 issues and 15000 activities stay fast", () => {
     activityByDay: () => activityByDay(ws, now, 26, null),
   }
   const slow = Object.entries(calls).flatMap(([name, call]) => {
-    const start = performance.now()
+    // Processor time, because other programs can slow down the clock on the wall.
+    const start = process.cpuUsage()
     call()
-    const took = performance.now() - start
+    const { user, system } = process.cpuUsage(start)
+    const took = (user + system) / 1000
     return took < 150 ? [] : [`${name} took ${took} ms`]
   })
   expect(slow).toEqual([])
