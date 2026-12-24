@@ -34,6 +34,9 @@ function syntaxStyle(renderer: CliRenderer, theme: Theme): SyntaxStyle {
         "markup.heading": ink(theme.text, { bold: true }),
         "markup.heading.1": ink(theme.accent, { bold: true }),
         "markup.heading.2": ink(theme.accent, { bold: true }),
+        ...Object.fromEntries(
+          [3, 4, 5, 6].map((level) => [`markup.heading.${level}`, ink(theme.text, { bold: true })]),
+        ),
         "markup.strong": ink(theme.text, { bold: true }),
         "markup.italic": ink(theme.text, { italic: true }),
         "markup.strikethrough": ink(theme.faint),

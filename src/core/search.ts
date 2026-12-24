@@ -30,19 +30,23 @@ function splitPassage(snippet: string): SearchHit["passage"] {
     .map((part) => (part.startsWith(OPEN) ? { text: part.slice(1, -1), hit: true } : { text: part, hit: false }))
 }
 
-type RawHit = { id: string; score: number; snippet: string }
+type RawHit = { id: string; score: number; title: string; snippet: string }
 
 function searchTable(ws: Workspace, table: SearchedTable, match: string, limit: number): RawHit[] {
   // A match in the first column, the title, counts for much more than one in a long text.
   const weights = SEARCHED[table].map((_, i) => (i === 0 && table !== "comments" ? 10 : 1)).join(", ")
   return ws.db
     .query<RawHit, [string, number]>(
-      `SELECT t.id AS id, bm25(${table}_fts, ${weights}) AS score, snippet(${table}_fts, -1, char(1), char(2), '…', 14) AS snippet
+      `SELECT t.id AS id, bm25(${table}_fts, ${weights}) AS score, highlight(${table}_fts, 0, char(1), char(2)) AS title,
+         snippet(${table}_fts, -1, char(1), char(2), '…', 14) AS snippet
        FROM ${table}_fts JOIN ${table} t ON t.rowid = ${table}_fts.rowid
        WHERE ${table}_fts MATCH ? ORDER BY score LIMIT ?`,
     )
     .all(match, limit)
 }
+
+/** A match in the title says more than one in the text, so it is reported first. */
+const whereFound = (raw: RawHit): SearchHit["source"] => (raw.title.includes(OPEN) ? "title" : "body")
 
 /** Finds issues, projects and documents by their text, and issues by their comments. Best matches come first. */
 export function search(ws: Workspace, text: string, limit = 50): SearchHit[] {
@@ -66,13 +70,7 @@ export function search(ws: Workspace, text: string, limit = 50): SearchHit[] {
   if (match) {
     for (const raw of searchTable(ws, "issues", match, limit)) {
       const issue = ws.get("issues", raw.id)
-      if (issue && isLive(issue))
-        add(
-          "issue",
-          raw.id,
-          raw,
-          raw.snippet.replaceAll(OPEN, "").replaceAll(CLOSE, "") === issue.title ? "title" : "body",
-        )
+      if (issue && isLive(issue)) add("issue", raw.id, raw, whereFound(raw))
     }
     for (const raw of searchTable(ws, "comments", match, limit)) {
       const comment = ws.get("comments", raw.id)
@@ -80,10 +78,10 @@ export function search(ws: Workspace, text: string, limit = 50): SearchHit[] {
       if (issue && isLive(issue)) add("issue", issue.id, raw, "comment")
     }
     for (const raw of searchTable(ws, "projects", match, limit)) {
-      if (ws.get("projects", raw.id)?.archivedAt === null) add("project", raw.id, raw, "title")
+      if (ws.get("projects", raw.id)?.archivedAt === null) add("project", raw.id, raw, whereFound(raw))
     }
     for (const raw of searchTable(ws, "documents", match, limit)) {
-      if (ws.get("documents", raw.id)?.archivedAt === null) add("document", raw.id, raw, "body")
+      if (ws.get("documents", raw.id)?.archivedAt === null) add("document", raw.id, raw, whereFound(raw))
     }
   }
   return [...hits.values()]

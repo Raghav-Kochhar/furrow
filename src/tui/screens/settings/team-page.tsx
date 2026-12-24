@@ -90,7 +90,7 @@ export function TeamPage({ team, onClose }: { team: Team; onClose: () => void })
     ui.perform(() =>
       ws.transact(`Turned cycles ${team.cycles ? "off" : "on"} for ${team.name}`, () => {
         updateTeam(ws, team.id, { cycles: !team.cycles })
-        maintainCycles(ws, ui.wallTime())
+        maintainCycles(ws, ws.now())
       }),
     )
   const newest = ws.where("issues", "teamId", team.id).reduce((max, issue) => Math.max(max, issue.number), 0)

@@ -56,6 +56,23 @@ export function useRoute(): Route {
   return useUi((state) => state.stack.at(-1)!)
 }
 
+/** The team of the current screen, or the last one that had a team. Shortcuts such as g then t use it. */
+export function useCurrentTeamId(): string {
+  const { ws, ui } = useServices()
+  const route = useRoute()
+  const own =
+    "teamId" in route
+      ? route.teamId
+      : route.name === "cycle"
+        ? ws.get("cycles", route.cycleId)?.teamId
+        : route.name === "issue"
+          ? ws.get("issues", route.issueId)?.teamId
+          : undefined
+  if (own) ui.memory.set("team", own)
+  const remembered = ws.get("teams", ui.memory.get("team") as string | undefined)
+  return (remembered ?? ws.all("teams").toSorted((a, b) => a.position - b.position)[0]!).id
+}
+
 /** State that survives leaving the screen and coming back. `key` names it across the whole app. */
 export function useMemory<T>(key: string, initial: T): [T, (value: SetStateAction<T>) => void] {
   const { ui } = useServices()

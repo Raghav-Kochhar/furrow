@@ -23,7 +23,7 @@ export function Welcome() {
       run: async () => {
         // The sample is a lot of text, so it only loads when someone asks for it.
         const { buildSample } = await import("../sample/build.ts")
-        ws.replaceAll("Loaded the sample workspace", buildSample(ui.wallTime()))
+        ws.replaceAll("Loaded the sample workspace", buildSample(ws.now()))
       },
     },
     {

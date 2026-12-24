@@ -90,7 +90,7 @@ export function createIssue(ws: Workspace, input: NewIssue): Issue {
   return ws.transact(
     (issue: Issue) => `Created ${issueKey(ws, issue)}`,
     () => {
-      const now = Date.now()
+      const now = ws.now()
       const status = ws.get("statuses", input.statusId) ?? defaultStatus(ws, input.teamId)
       const milestone = ws.get("milestones", input.milestoneId)
       const lowest = ws
@@ -166,7 +166,7 @@ const TRACKED = [
 ] as const
 
 function patchIssue(ws: Workspace, issue: Issue, patch: IssuePatch): void {
-  const now = Date.now()
+  const now = ws.now()
   const next: Partial<Issue> = { ...patch }
 
   if (patch.teamId && patch.teamId !== issue.teamId) {
@@ -309,14 +309,14 @@ function eachIssue(ws: Workspace, ids: string[], verb: string, change: (issue: I
 
 export function archiveIssues(ws: Workspace, ids: string[]): void {
   eachIssue(ws, ids, "Archived", (issue) => {
-    ws.update("issues", issue.id, { archivedAt: Date.now() })
+    ws.update("issues", issue.id, { archivedAt: ws.now() })
     recordActivity(ws, "issue", issue.id, "archived", null, null)
   })
 }
 
 /** Moves issues to the trash. `restoreIssues` brings them back. */
 export function deleteIssues(ws: Workspace, ids: string[]): void {
-  eachIssue(ws, ids, "Deleted", (issue) => ws.update("issues", issue.id, { deletedAt: Date.now() }))
+  eachIssue(ws, ids, "Deleted", (issue) => ws.update("issues", issue.id, { deletedAt: ws.now() }))
 }
 
 export function restoreIssues(ws: Workspace, ids: string[]): void {
@@ -379,26 +379,12 @@ export function relateIssues(ws: Workspace, issueId: string, side: RelationSide,
         ((relation.issueId === from && relation.otherId === to) ||
           (type === "relates" && relation.issueId === to && relation.otherId === from)),
     )
-  if (existing) return existing
+  // A duplicate can be reopened, so marking it again still has to cancel it.
+  if (existing && type !== "duplicates") return existing
   const key = (id: string) => issueKey(ws, ws.get("issues", id)!)
   const verb = { blocks: "blocks", relates: "relates to", duplicates: "duplicates" }[type]
   return ws.transact(`${key(from)} ${verb} ${key(to)}`, () => {
-    const relation = ws.insert("relations", {
-      id: newId("rel"),
-      issueId: from,
-      otherId: to,
-      type,
-      createdAt: Date.now(),
-    })
-    recordActivity(ws, "issue", from, "relation", type, to)
-    recordActivity(
-      ws,
-      "issue",
-      to,
-      "relation",
-      type === "blocks" ? "blocked_by" : type === "duplicates" ? "duplicated_by" : "relates",
-      from,
-    )
+    const relation = existing ?? addRelation(ws, from, to, type)
     if (type === "duplicates") {
       const duplicate = ws.get("issues", from)!
       const canceled = duplicateStatus(ws, duplicate.teamId)
@@ -407,6 +393,13 @@ export function relateIssues(ws: Workspace, issueId: string, side: RelationSide,
     if (type === "blocks") notifyIssue(ws, ws.get("issues", to)!, "blocked", key(from))
     return relation
   })
+}
+
+function addRelation(ws: Workspace, from: string, to: string, type: RelationType): Relation {
+  const mirrored = type === "blocks" ? "blocked_by" : type === "duplicates" ? "duplicated_by" : "relates"
+  recordActivity(ws, "issue", from, "relation", type, to)
+  recordActivity(ws, "issue", to, "relation", mirrored, from)
+  return ws.insert("relations", { id: newId("rel"), issueId: from, otherId: to, type, createdAt: ws.now() })
 }
 
 function duplicateStatus(ws: Workspace, teamId: string): Status | undefined {

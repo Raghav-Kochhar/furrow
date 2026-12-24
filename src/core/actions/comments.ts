@@ -48,7 +48,7 @@ export function addComment(ws: Workspace, input: NewComment): Comment {
       authorId: ws.actorId,
       body,
       reactions: {},
-      createdAt: Date.now(),
+      createdAt: ws.now(),
       editedAt: null,
       resolvedAt: null,
     })
@@ -58,7 +58,7 @@ export function addComment(ws: Workspace, input: NewComment): Comment {
     if (input.subject === "issue") {
       const issue = ws.get("issues", input.subjectId)!
       const subscriberIds = [...new Set([...issue.subscriberIds, ws.actorId, ...mentioned.map((user) => user.id)])]
-      const saved = ws.update("issues", issue.id, { subscriberIds, updatedAt: Date.now() })
+      const saved = ws.update("issues", issue.id, { subscriberIds, updatedAt: ws.now() })
       notifyIssue(ws, saved, mentionsMe ? "mentioned" : "commented", preview, comment)
     } else if (mentionsMe) {
       notify(ws, {
@@ -75,7 +75,7 @@ export function addComment(ws: Workspace, input: NewComment): Comment {
 export function editComment(ws: Workspace, id: string, body: string): void {
   const text = body.trim()
   if (!text) throw new Error("A comment needs some text")
-  ws.transact("Edited a comment", () => ws.update("comments", id, { body: text, editedAt: Date.now() }))
+  ws.transact("Edited a comment", () => ws.update("comments", id, { body: text, editedAt: ws.now() }))
 }
 
 /** Deletes a comment and its replies. */
@@ -88,7 +88,7 @@ export function deleteComment(ws: Workspace, id: string): void {
 
 export function resolveComment(ws: Workspace, id: string, resolved: boolean): void {
   ws.transact(resolved ? "Resolved a thread" : "Reopened a thread", () =>
-    ws.update("comments", id, { resolvedAt: resolved ? Date.now() : null }),
+    ws.update("comments", id, { resolvedAt: resolved ? ws.now() : null }),
   )
 }
 

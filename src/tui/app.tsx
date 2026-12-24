@@ -12,6 +12,7 @@ import {
   ServicesContext,
   SizeProvider,
   type Services,
+  useCurrentTeamId,
   useRoute,
   useServices,
   useSize,
@@ -41,8 +42,6 @@ const TICK_MS = 15_000
 export interface AppOptions {
   renderer: CliRenderer
   ws: Workspace
-  /** The current time. Tests and the demo recording supply their own. */
-  now?: () => number
   start?: Route
   /** Plays the opening animation. */
   splash?: boolean
@@ -56,20 +55,20 @@ export interface AppOptions {
 
 /** Mounts the app on a renderer and starts watching for changes from other processes. */
 export function mountApp(options: AppOptions): { ui: UiStore; keymap: Keys; unmount: () => void } {
-  const { renderer, ws, now = Date.now, copy, openUrl, editText, quit, onError = () => {} } = options
+  const { renderer, ws, copy, openUrl, editText, quit, onError = () => {} } = options
   const { clock } = renderer
-  maintainCycles(ws, now())
-  const ui = new UiStore(ws, clock, now, options.start ?? { name: "mine", tab: "assigned" })
+  maintainCycles(ws, ws.now())
+  const ui = new UiStore(ws, clock, options.start ?? { name: "mine", tab: "assigned" })
   const keymap = createKeys(renderer)
   const syncScope = () => keymap.setData("scope", ui.scope)
   const stops = [ui.subscribe(syncScope), ws.subscribe((commit) => ui.observe(commit))]
   const syncTimer = clock.setInterval(() => ws.sync(), SYNC_MS)
-  let day = toDate(now())
+  let day = toDate(ws.now())
   const tickTimer = clock.setInterval(() => {
     ui.tick()
-    if (toDate(now()) === day) return
-    day = toDate(now())
-    maintainCycles(ws, now())
+    if (toDate(ws.now()) === day) return
+    day = toDate(ws.now())
+    maintainCycles(ws, ws.now())
   }, TICK_MS)
 
   const root = createRoot(renderer)
@@ -145,25 +144,6 @@ function Shell({ onError }: { onError: (error: unknown) => void }) {
       <StatusBar width={width} />
     </box>
   )
-}
-
-/** The team of the current screen, for shortcuts such as g then t. */
-export function useCurrentTeamId(): string {
-  const { ws, ui } = useServices()
-  const route = useUi((state) => state.stack.at(-1)!)
-  const own =
-    "teamId" in route
-      ? route.teamId
-      : route.name === "cycle"
-        ? ws.get("cycles", route.cycleId)?.teamId
-        : route.name === "issue"
-          ? ws.get("issues", route.issueId)?.teamId
-          : undefined
-  if (own) ui.memory.set("team", own)
-  const remembered = ui.memory.get("team") as string | undefined
-  return remembered && ws.get("teams", remembered)
-    ? remembered
-    : ws.all("teams").toSorted((a, b) => a.position - b.position)[0]!.id
 }
 
 /** Commands that work on every screen. */

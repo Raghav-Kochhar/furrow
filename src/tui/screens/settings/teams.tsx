@@ -107,7 +107,7 @@ function NewTeam({ onCreated }: { onCreated: (teamId: string) => void }) {
     ui.perform(() => {
       const team = ws.transact(`Created the team ${name.trim()}`, () => {
         const created = createTeam(ws, { name: name.trim(), key: key || suggestKey(name), description })
-        maintainCycles(ws, ui.wallTime())
+        maintainCycles(ws, ws.now())
         return created
       })
       onCreated(team.id)

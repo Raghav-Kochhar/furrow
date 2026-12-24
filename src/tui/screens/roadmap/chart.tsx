@@ -1,12 +1,11 @@
 import type { MouseEvent } from "@opentui/core"
-import { useRef, type ReactNode } from "react"
+import { useRef } from "react"
 import { healthOf } from "../../../core/model.ts"
 import type { Hue } from "../../../core/schema.ts"
 import { DAY, clamp, formatDate } from "../../../core/util.ts"
 import { useSize, useTheme, useToday, useWorkspace } from "../../context.tsx"
 import { avatarSeg, healthSegs, projectGlyph } from "../../kit/glyphs.ts"
-import "../../kit/canvas.tsx"
-import type { Draw, Painter } from "../../kit/canvas.tsx"
+import { Canvas, type Painter } from "../../kit/canvas.tsx"
 import { Line, cutText, textWidth, type Seg, type Segs } from "../../kit/line.tsx"
 import { mix } from "../../theme/color.ts"
 import type { Theme } from "../../theme/themes.ts"
@@ -46,18 +45,6 @@ interface ChartProps {
   onRelease?: () => void
   onWheel?: (direction: "up" | "down" | "left" | "right") => void
 }
-
-interface CanvasProps {
-  width: number
-  height: number
-  draw: Draw
-  onMouseDown?: (event: MouseEvent) => void
-  onMouseDrag?: (event: MouseEvent) => void
-  onMouseDragEnd?: () => void
-}
-
-/** The element from kit/canvas.tsx. React's own types claim the name "canvas" for HTML, so it needs a type here. */
-const Canvas = "canvas" as unknown as (props: CanvasProps) => ReactNode
 
 const HEADER = 2
 /** A day number in words: "Jan 17". */

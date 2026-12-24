@@ -185,7 +185,7 @@ export function IssueBrowser({
     ui.perform(() => reorderIssue(ws, issue.id, previous?.id ?? null, next?.id ?? null))
   }
   const create = () => {
-    const team = teamId ?? issue?.teamId ?? ws.all("teams")[0]!.id
+    const team = teamId ?? defaults?.teamId ?? issue?.teamId ?? ws.all("teams")[0]!.id
     const group = row?.kind === "issue" || row?.kind === "group" ? row.group : undefined
     ui.open(
       <CreateIssue teamId={team} defaults={{ ...groupDefaults(ws, display.groupBy, group, team), ...defaults }} />,

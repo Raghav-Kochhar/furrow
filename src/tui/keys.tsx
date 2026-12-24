@@ -121,6 +121,7 @@ const KEY_NAMES: Record<string, string> = {
   pagedown: "pgdn",
   backspace: "bksp",
   delete: "del",
+  meta: "alt",
 }
 
 /** Key names the way the interface writes them: "g i", "shift+↑", "ctrl+k". */

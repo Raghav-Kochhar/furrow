@@ -281,7 +281,7 @@ describe("other issues", () => {
     const issue = await open()
     await app.press("shift+s")
     await app.type("Write the reader")
-    await app.press("return")
+    await app.press("ctrl+s")
     expect(byTitle(app.ws, "Write the reader")).toMatchObject({ parentId: issue.id, projectId: issue.projectId })
     expect(app.frame()).toContain("Write the reader")
   })
@@ -334,7 +334,14 @@ test("a property that another process changes lights up and fades", async () => 
   await app.run(() => {
     updateIssues(ws, [issue.id], { priority: 4 })
     const change = { table: "issues", id: issue.id, before: issue, after: fresh(issue) } as const
-    app.ui.observe({ label: "", actorId: ws.me.id, at: app.now(), changes: [change], origin: "external" })
+    app.ui.observe({
+      label: "",
+      actorId: ws.me.id,
+      at: app.now(),
+      changes: [change],
+      undoable: false,
+      origin: "external",
+    })
   })
   await app.advance(100)
   expect(background("Priority")).not.toBe(quiet)

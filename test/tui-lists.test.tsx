@@ -117,6 +117,24 @@ describe("changing issues", () => {
   })
 })
 
+test("in a multi menu, tab then enter keeps the choice, and typing after tab adds another", async () => {
+  await open()
+  const issue = current()
+  const labels = () => app.ws.get("issues", issue.id)!.labelIds.map((id) => app.ws.get("labels", id)!.name)
+  const before = labels()
+  await app.press("l")
+  await app.type("good first")
+  await app.press("tab", "return")
+  expect(labels()).toEqual([...before, "Good first issue"])
+  await app.press("l")
+  await app.type("good first")
+  await app.press("tab")
+  await app.type("performance")
+  await app.press("return")
+  expect(app.ui.get().overlays).toHaveLength(0)
+  expect(labels()).toEqual([...before, "Performance"])
+})
+
 describe("filters and layouts", () => {
   test("a typed value becomes a filter, and shift+f clears it", async () => {
     await open()
@@ -163,7 +181,7 @@ test("a change by an agent appears with a message, and the row lights up and fad
     updateIssues(ws, [issue.id], { statusId: firstStatus(ws, issue.teamId, "completed")!.id })
     stop()
     const change = { table: "issues", id: issue.id, before: issue, after: ws.get("issues", issue.id)! } as const
-    app.ui.observe({ label, actorId: agentId, at: app.now(), changes: [change], origin: "external" })
+    app.ui.observe({ label, actorId: agentId, at: app.now(), changes: [change], undoable: false, origin: "external" })
   })
   await app.advance(300)
   expect(app.frame()).toContain(`Harbor Bot: ${label}`)

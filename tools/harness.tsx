@@ -78,6 +78,7 @@ export async function openApp(options: HarnessOptions = {}) {
   const clock = new ManualClock()
   const now = () => startTime + clock.now()
   const ws = options.ws ?? new Workspace(":memory:")
+  ws.now = now
   if (!options.ws) ws.replaceAll("Loaded the sample workspace", sampleFor(startTime))
   ws.setSetting("motion", motion)
   if (options.theme) ws.setSetting("theme", options.theme)
@@ -97,7 +98,6 @@ export async function openApp(options: HarnessOptions = {}) {
     app = mountApp({
       renderer,
       ws,
-      now,
       start: options.start?.(ws),
       splash: options.splash,
       copy: async (text) => void copied.push(text),

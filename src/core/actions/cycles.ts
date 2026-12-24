@@ -70,5 +70,10 @@ export function updateCycle(
   if (!cycle) throw new Error(`There is no cycle with id ${id}`)
   if ((patch.startDate ?? cycle.startDate) > (patch.endDate ?? cycle.endDate))
     throw new Error("A cycle cannot end before it starts")
+  const { startDate, endDate } = { ...cycle, ...patch }
+  const clash = teamCycles(ws, cycle.teamId).find(
+    (other) => other.id !== id && other.startDate <= endDate && other.endDate >= startDate,
+  )
+  if (clash) throw new Error(`These dates overlap ${cycleName(clash)}`)
   ws.transact(`Edited ${cycleName(cycle)}`, () => ws.update("cycles", id, patch))
 }

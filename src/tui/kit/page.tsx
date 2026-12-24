@@ -10,6 +10,8 @@ interface PageState {
   current: string
   register: (id: string, box: BoxRenderable) => () => void
   focus: (id: string) => void
+  /** Keeps the part with the cursor in view when it grows, for example when an editor opens in it. */
+  resized: (id: string) => void
 }
 
 const PageContext = createContext<PageState | null>(null)
@@ -32,19 +34,28 @@ export function Page({ id, start, children }: PageProps) {
   const [current, setCurrent] = useMemory(`${id}.stop`, start ?? "")
   const stops = useRef(new Map<string, BoxRenderable>())
   const scroller = useRef<ScrollBoxRenderable>(null)
+  /** The parts from top to bottom, as they were when the page last drew. */
+  const order = useRef<string[]>([])
 
   const ordered = () => [...stops.current].toSorted(([, a], [, b]) => a.y - b.y)
-  const focus = (stop: string) => {
-    setCurrent(stop)
+  const reveal = (stop: string) => {
     const box = stops.current.get(stop)
     if (box) scroller.current?.scrollChildIntoView(box, { inset: 1 })
   }
+  useEffect(() => reveal(current), [current])
   useEffect(() => {
-    // The remembered part can be gone, for example a deleted comment.
-    if (stops.current.has(current))
-      return scroller.current?.scrollChildIntoView(stops.current.get(current)!, { inset: 1 })
-    const first = ordered()[0]
-    if (first) setCurrent(first[0])
+    if (stops.current.has(current)) {
+      order.current = ordered().map(([stop]) => stop)
+      return
+    }
+    // The part with the cursor is gone, for example a deleted comment. The nearest one that is left takes over.
+    const at = order.current.indexOf(current)
+    const left = (stop: string) => stops.current.has(stop)
+    const next =
+      order.current.slice(at + 1).find(left) ??
+      order.current.slice(0, Math.max(0, at)).findLast(left) ??
+      ordered()[0]?.[0]
+    if (next) setCurrent(next)
   })
 
   /** Goes to the next part, or scrolls first while the current part continues beyond the edge of the screen. */
@@ -58,12 +69,12 @@ export function Page({ id, start, children }: PageProps) {
       if (hidden > 0) return scroller.current!.scrollBy(by * Math.min(hidden, Math.max(1, height - 3)))
     }
     const next = list[Math.max(0, index + by)]
-    if (next) focus(next[0])
+    if (next) setCurrent(next[0])
   }
   const page = Math.max(1, Math.floor(height / 2))
   const edge = (index: 0 | -1) => {
     const stop = ordered().at(index)
-    if (stop) focus(stop[0])
+    if (stop) setCurrent(stop[0])
   }
   useCommands([
     { id: "page.down", title: "Down", keys: ["j", "down"], hint: "move", hidden: true, run: () => move(1) },
@@ -91,7 +102,9 @@ export function Page({ id, start, children }: PageProps) {
     return () => void stops.current.delete(stop)
   }
   return (
-    <PageContext.Provider value={{ current, register, focus }}>
+    <PageContext.Provider
+      value={{ current, register, focus: setCurrent, resized: (stop) => stop === current && reveal(stop) }}
+    >
       <scrollbox
         ref={scroller}
         width={width}
@@ -144,6 +157,7 @@ export function Stop({ id, commands = [], children }: StopProps) {
       borderColor={current ? theme.accent : theme.bg}
       paddingLeft={1}
       onMouseDown={() => page.focus(id)}
+      onSizeChange={() => page.resized(id)}
     >
       {typeof children === "function" ? children(current) : children}
     </box>

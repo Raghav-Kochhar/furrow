@@ -71,8 +71,6 @@ export class UiStore {
   constructor(
     private readonly ws: Workspace,
     private readonly clock: Clock,
-    /** The current time. Tests and the demo recording supply their own. */
-    readonly wallTime: () => number,
     start: Route,
     /** Opens the command palette. Set by the app, which knows the current commands. */
     public openPalette: () => void = () => {},
@@ -85,7 +83,7 @@ export class UiStore {
       sidebarFocus: false,
       themeId: ws.setting("theme", "loam"),
       motion: ws.setting("motion", true),
-      now: wallTime(),
+      now: ws.now(),
       touched: new Map(),
     }
   }
@@ -157,8 +155,10 @@ export class UiStore {
 
   /** Runs a change, says what happened and offers to undo it. An error becomes a message, and the result is false. */
   perform(change: () => void): boolean {
-    const labels: string[] = []
-    const stop = this.ws.subscribe((commit) => commit.origin === "local" && labels.push(commit.label))
+    let last: Commit | undefined
+    const stop = this.ws.subscribe((commit) => {
+      if (commit.origin === "local") last = commit
+    })
     try {
       change()
     } catch (error) {
@@ -167,7 +167,7 @@ export class UiStore {
     } finally {
       stop()
     }
-    if (labels.length > 0) this.toast(labels.at(-1)!, { undo: true })
+    if (last) this.toast(last.label, { undo: last.undoable })
     return true
   }
 
@@ -201,13 +201,13 @@ export class UiStore {
   // Time and changes from outside
 
   tick(): void {
-    this.set({ now: this.wallTime() })
+    this.set({ now: this.ws.now() })
   }
 
   /** Reacts to a commit: refreshes the clock, and highlights and reports what others changed. */
   observe(commit: Commit): void {
     if (commit.origin !== "external") return this.tick()
-    const now = this.wallTime()
+    const now = this.ws.now()
     const ids = commit.changes.flatMap((change) => (change.table === "issues" && change.after ? [change.id] : []))
     const touched = new Map([...this.state.touched].filter(([, at]) => now - at < TOUCH_MS))
     for (const id of ids) touched.set(id, now)

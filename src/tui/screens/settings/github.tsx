@@ -105,7 +105,7 @@ export function GitHubSettings({ sync }: { sync: typeof syncTeam }) {
     setSyncing((ids) => new Set([...ids, team.id]))
     const finish = (ok: boolean, text: string) => {
       setSyncing((ids) => new Set([...ids].filter((id) => id !== team.id)))
-      if (team.repo) ws.setSetting(outcomeId(team), { repo: team.repo, at: ui.wallTime(), ok, text } satisfies Outcome)
+      if (team.repo) ws.setSetting(outcomeId(team), { repo: team.repo, at: ws.now(), ok, text } satisfies Outcome)
       ui.toast(ok ? `${team.name} is in sync with GitHub` : `${team.name} could not be synced`, {
         tone: ok ? "plain" : "danger",
       })

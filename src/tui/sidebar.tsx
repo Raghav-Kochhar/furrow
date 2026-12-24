@@ -124,7 +124,7 @@ function buildItems(ws: Workspace, theme: Theme, now: number, closedTeams: Reado
     .flatMap((team): Item[] => {
       const open = !closedTeams.has(team.id)
       const waiting = team.triage ? triageIssues(ws, team.id, now).length : 0
-      const cycle = currentCycle(ws, team.id, toDate(now))
+      const cycle = team.cycles ? currentCycle(ws, team.id, toDate(now)) : undefined
       return [
         {
           kind: "link",

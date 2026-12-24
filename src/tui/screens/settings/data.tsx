@@ -29,7 +29,7 @@ function fileSize(path: string): string {
 
 async function writeExport({ ws, ui }: Services, file: string): Promise<void> {
   try {
-    await exportToFile(ws, file, ui.wallTime())
+    await exportToFile(ws, file, ws.now())
     ui.toast(`Exported ${describeWorkspace(ws)} to ${file}`)
   } catch (error) {
     ui.toast(`The file could not be written: ${(error as Error).message}`, { tone: "danger" })
@@ -47,7 +47,7 @@ function replaceData({ ws, ui }: Services, change: () => void): boolean {
     return false
   }
   ui.memory.clear()
-  maintainCycles(ws, ui.wallTime())
+  maintainCycles(ws, ws.now())
   ui.toast(`This is now the workspace ${ws.setting("workspaceName", "")}`)
   return true
 }
@@ -75,7 +75,7 @@ export function DataSettings() {
     ui.toast("Copied the path of the file")
   }
   const exportAll = () => {
-    const suggested = join(homedir(), `${slugify(name) || "furrow"}-${toDate(ui.wallTime())}.json`)
+    const suggested = join(homedir(), `${slugify(name) || "furrow"}-${toDate(ws.now())}.json`)
     ui.open(
       <Prompt
         title="Export to this file"
@@ -104,7 +104,7 @@ export function DataSettings() {
         text={warning}
         action="Delete and load"
         onConfirm={() =>
-          replaceData(services, () => replaceWorkspace(ws, "Loaded the sample workspace", buildSample(ui.wallTime())))
+          replaceData(services, () => replaceWorkspace(ws, "Loaded the sample workspace", buildSample(ws.now())))
         }
       />,
     )

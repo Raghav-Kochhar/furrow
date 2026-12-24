@@ -360,7 +360,7 @@ describe("the project page", () => {
     const before = new Set(projectIssues(ws, project.id).map((issue) => issue.id))
     await press("c")
     await type("Test on an old phone")
-    await press("return")
+    await press("ctrl+s")
     const added = projectIssues(ws, project.id).filter((issue) => !before.has(issue.id))
     expect(added.map((issue) => issue.title)).toEqual(["Test on an old phone"])
   })

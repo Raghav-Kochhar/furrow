@@ -116,11 +116,11 @@ function groupHeading(
 /** How brightly each row still glows after another process changed it, from 1 down to 0. */
 export function useGlow(): (issueId: string) => number {
   const touched = useUi((state) => state.touched)
-  const { ui } = useServices()
+  const { ws } = useServices()
   const latest = Math.max(0, ...touched.values())
-  const active = latest > 0 && ui.wallTime() - latest < TOUCH_MS
+  const active = latest > 0 && ws.now() - latest < TOUCH_MS
   useFrames(15, active)
-  const now = ui.wallTime()
+  const now = ws.now()
   return (issueId) => {
     const at = touched.get(issueId)
     return at === undefined ? 0 : Math.max(0, 1 - (now - at) / TOUCH_MS)

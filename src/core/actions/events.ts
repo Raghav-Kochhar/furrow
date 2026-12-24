@@ -11,7 +11,7 @@ export function recordActivity(
   field: string,
   from: string | null,
   to: string | null,
-  at = Date.now(),
+  at = ws.now(),
 ): void {
   ws.insert("activities", {
     id: newId("act"),
@@ -40,7 +40,7 @@ export function notify(ws: Workspace, input: NotificationInput): void {
     detail: "",
     snoozedUntil: null,
     ...input,
-    createdAt: Date.now(),
+    createdAt: ws.now(),
     readAt: null,
     archivedAt: null,
   })

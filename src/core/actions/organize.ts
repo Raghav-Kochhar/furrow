@@ -42,7 +42,7 @@ export function createUser(ws: Workspace, input: Pick<User, "name"> & Partial<Us
       kind: "human",
       role: "member",
       active: true,
-      createdAt: Date.now(),
+      createdAt: ws.now(),
       ...input,
       name,
     }),
@@ -123,7 +123,7 @@ export function createTeam(ws: Workspace, input: Pick<Team, "key" | "name"> & Pa
       repo: null,
       repoAutomation: true,
       nextNumber: 1,
-      createdAt: Date.now(),
+      createdAt: ws.now(),
       ...input,
       key,
     })
@@ -244,7 +244,7 @@ export function createView(
 ): View {
   const name = input.name.trim()
   if (!name) throw new Error("A view needs a name")
-  const now = Date.now()
+  const now = ws.now()
   return ws.transact(`Created the view ${name}`, () =>
     ws.insert("views", {
       id: newId("viw"),
@@ -262,7 +262,7 @@ export function createView(
 
 export function updateView(ws: Workspace, id: string, patch: Partial<Omit<View, "id" | "createdAt">>): void {
   ws.transact(`Edited the view ${ws.get("views", id)?.name}`, () =>
-    ws.update("views", id, { ...patch, updatedAt: Date.now() }),
+    ws.update("views", id, { ...patch, updatedAt: ws.now() }),
   )
 }
 
@@ -314,7 +314,7 @@ export function favorites(ws: Workspace): Favorite[] {
 
 export function createDocument(ws: Workspace, input: Pick<Document, "title"> & Partial<Document>): Document {
   const title = input.title.trim() || "Untitled"
-  const now = Date.now()
+  const now = ws.now()
   return ws.transact(`Created the document ${title}`, () =>
     ws.insert("documents", {
       id: newId("doc"),
@@ -340,14 +340,14 @@ export function updateDocument(
   patch: Partial<Pick<Document, "title" | "body" | "hue" | "projectId" | "initiativeId" | "teamId">>,
 ): void {
   ws.transact(`Edited ${ws.get("documents", id)?.title}`, () =>
-    ws.update("documents", id, { ...patch, updatedById: ws.actorId, updatedAt: Date.now() }),
+    ws.update("documents", id, { ...patch, updatedById: ws.actorId, updatedAt: ws.now() }),
   )
 }
 
 export function archiveDocument(ws: Workspace, id: string): void {
   ws.transact(`Archived ${ws.get("documents", id)?.title}`, () => {
     removeFavorites(ws, id)
-    ws.update("documents", id, { archivedAt: Date.now() })
+    ws.update("documents", id, { archivedAt: ws.now() })
   })
 }
 
@@ -371,7 +371,7 @@ export function deleteTemplate(ws: Workspace, id: string): void {
 }
 
 export function saveDraft(ws: Workspace, draft: Omit<Draft, "id" | "updatedAt"> & { id?: string }): Draft {
-  const row = { ...draft, id: draft.id ?? newId("drf"), updatedAt: Date.now() }
+  const row = { ...draft, id: draft.id ?? newId("drf"), updatedAt: ws.now() }
   return ws.transact(
     "Saved a draft",
     () => (ws.get("drafts", row.id) ? ws.update("drafts", row.id, row) : ws.insert("drafts", row)),
@@ -400,8 +400,8 @@ export function addLink(ws: Workspace, issueId: string, url: string, title = "")
       state: null,
       checks: null,
       review: null,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
+      createdAt: ws.now(),
+      updatedAt: ws.now(),
     })
     recordActivity(ws, "issue", issueId, "link", null, link.title)
     return link
@@ -437,7 +437,7 @@ export function linkPullRequest(ws: Workspace, issueId: string, pr: PullRequest)
   ws.transact(
     `Synced pull request #${pr.number}`,
     () => {
-      const now = Date.now()
+      const now = ws.now()
       if (existing) {
         if (ws.update("links", existing.id, pr) !== existing) ws.update("links", existing.id, { updatedAt: now })
       } else {
@@ -487,7 +487,7 @@ export function markRead(ws: Workspace, ids: string[], read: boolean): void {
   ws.transact(
     read ? "Marked as read" : "Marked as unread",
     () => {
-      for (const id of stale) ws.update("notifications", id, { readAt: read ? Date.now() : null })
+      for (const id of stale) ws.update("notifications", id, { readAt: read ? ws.now() : null })
     },
     { undoable: false },
   )
@@ -497,8 +497,8 @@ export function archiveNotifications(ws: Workspace, ids: string[]): void {
   ws.transact(`Cleared ${ids.length === 1 ? "a notification" : `${ids.length} notifications`}`, () => {
     for (const id of ids)
       ws.update("notifications", id, {
-        archivedAt: Date.now(),
-        readAt: ws.get("notifications", id)!.readAt ?? Date.now(),
+        archivedAt: ws.now(),
+        readAt: ws.get("notifications", id)!.readAt ?? ws.now(),
       })
   })
 }
@@ -521,7 +521,7 @@ export function remindAboutIssue(ws: Workspace, issueId: string, at: number): vo
       projectId: null,
       commentId: null,
       detail: "",
-      createdAt: Date.now(),
+      createdAt: ws.now(),
       readAt: null,
       archivedAt: null,
       snoozedUntil: at,

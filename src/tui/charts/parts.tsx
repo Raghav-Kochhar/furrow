@@ -1,12 +1,11 @@
 // What all charts share: the legend that turns into a readout, the table twin, and the marker that reads values.
 
 import type { MouseEvent } from "@opentui/core"
-import { useState, type ReactNode } from "react"
+import { useState } from "react"
 import { clamp, dateMs } from "../../core/util.ts"
 import { useTheme } from "../context.tsx"
 import { useCommands } from "../keys.tsx"
-import type { Draw, Painter } from "../kit/canvas.tsx"
-import "../kit/canvas.tsx"
+import { Canvas, type Draw, type Painter } from "../kit/canvas.tsx"
 import { Line, textWidth, type Seg, type Segs } from "../kit/line.tsx"
 import { VirtualList } from "../kit/virtual-list.tsx"
 import type { Theme } from "../theme/themes.ts"
@@ -133,9 +132,6 @@ export function paintAxis(
     painter.text(left - 1 - textWidth(label), top + row, label, theme.faint)
   }
 }
-
-// React's own types take <canvas> for the HTML element, which has no "draw".
-const Canvas = "canvas" as unknown as (props: { width: number; height: number; draw: Draw }) => ReactNode
 
 interface PlotAreaProps {
   width: number

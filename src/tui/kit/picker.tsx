@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { clamp, fuzzy } from "../../core/util.ts"
 import { useClose, useSize, useTheme } from "../context.tsx"
 import { useCommands } from "../keys.tsx"
@@ -77,6 +77,10 @@ export function Picker(props: PickerProps) {
   const { title, placeholder = "Type to filter", items, checked = [], multi = false, width = 56, maxRows = 12 } = props
   const close = useClose()
   const [query, setQuery] = useState("")
+  /** The field reports a change even when the picker clears it, and that must not count as typing. */
+  const cleared = useRef(false)
+  /** True right after tab toggled the item under the cursor, until the user types or moves. */
+  const [settled, setSettled] = useState(false)
   const rows = buildRows(items, query, props.onCreate !== undefined)
   const selectable = rows.flatMap((row, i) => (row.kind === "heading" ? [] : [i]))
   const [cursor, setCursor] = useState(() => {
@@ -89,15 +93,34 @@ export function Picker(props: PickerProps) {
   const move = (to: number) => {
     const next = clamp(to, 0, Math.max(0, selectable.length - 1))
     setCursor(next)
+    setSettled(false)
     const row = rows[selectable[next] ?? -1]
     if (row?.kind === "item") props.onMove?.(row.item.id)
   }
-  const choose = (row: Row | undefined, keepOpen: boolean) => {
+  const run = (row: Row | undefined) => {
+    if (row?.kind === "item") props.onPick(row.item.id)
+    else if (row?.kind === "create") props.onCreate!(row.name)
+  }
+  const choose = (row: Row | undefined) => {
     if (!row || row.kind === "heading") return
-    if (!keepOpen) close()
-    if (row.kind === "item") props.onPick(row.item.id)
-    else props.onCreate!(row.name)
-    if (keepOpen) setQuery("")
+    close()
+    run(row)
+  }
+  /** Toggles an item and stays open. Enter right after it only closes, so it does not toggle the item back. */
+  const toggle = (row: Row | undefined) => {
+    if (!row || row.kind === "heading") return
+    run(row)
+    setSettled(true)
+    if (!query) return
+    cleared.current = true
+    setQuery("")
+    const all = buildRows(items, "", false).filter((entry) => entry.kind === "item")
+    setCursor(
+      Math.max(
+        0,
+        all.findIndex((entry) => row.kind === "item" && entry.item.id === row.item.id),
+      ),
+    )
   }
   const cancel = () => {
     close()
@@ -109,14 +132,20 @@ export function Picker(props: PickerProps) {
       { id: "picker.down", title: "Down", keys: ["down", "ctrl+n"], hidden: true, run: () => move(position + 1) },
       { id: "picker.pageup", title: "Page up", keys: ["pageup"], hidden: true, run: () => move(position - 10) },
       { id: "picker.pagedown", title: "Page down", keys: ["pagedown"], hidden: true, run: () => move(position + 10) },
-      { id: "picker.choose", title: "Choose", keys: ["return"], hidden: true, run: () => choose(current, false) },
+      {
+        id: "picker.choose",
+        title: "Choose",
+        keys: ["return"],
+        hidden: true,
+        run: () => (settled ? close() : choose(current)),
+      },
       {
         id: "picker.toggle",
         title: "Toggle",
         keys: ["tab"],
         hidden: true,
         when: multi,
-        run: () => choose(current, true),
+        run: () => toggle(current),
       },
     ],
     { typing: true },
@@ -150,10 +179,15 @@ export function Picker(props: PickerProps) {
         placeholder={placeholder}
         createNoun={props.createNoun ?? "item"}
         onQuery={(text) => {
+          if (cleared.current && text === "") {
+            cleared.current = false
+            return
+          }
           setQuery(text)
           setCursor(0)
+          setSettled(false)
         }}
-        onChoose={(row) => choose(row, false)}
+        onChoose={(row) => (multi ? toggle(row) : choose(row))}
         onPoint={(row) => move(selectable.indexOf(row))}
       />
     </Dialog>

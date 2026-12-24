@@ -3,6 +3,7 @@
 import {
   Renderable,
   TextAttributes,
+  type MouseEvent,
   type OptimizedBuffer,
   type RenderableOptions,
   type RenderContext,
@@ -66,7 +67,16 @@ declare module "@opentui/react" {
 
 extend({ "cell-canvas": CanvasRenderable })
 
+interface CanvasProps {
+  width: number
+  height: number
+  draw: Draw
+  onMouseDown?: (event: MouseEvent) => void
+  onMouseDrag?: (event: MouseEvent) => void
+  onMouseDragEnd?: () => void
+}
+
 /** An area that `draw` paints. It paints again whenever the component draws. */
-export function Canvas(props: { width: number; height: number; draw: Draw }) {
+export function Canvas(props: CanvasProps) {
   return <cell-canvas {...props} />
 }

@@ -22,7 +22,7 @@ export function createProject(ws: Workspace, input: ProjectInput): Project {
   if (!name) throw new Error("A project needs a name")
   if (input.teamIds.length === 0) throw new Error("A project needs at least one team")
   return ws.transact(`Created the project ${name}`, () => {
-    const now = Date.now()
+    const now = ws.now()
     const project = ws.insert("projects", {
       id: newId("prj"),
       summary: "",
@@ -57,7 +57,7 @@ export function updateProject(ws: Workspace, id: string, patch: ProjectPatch): v
   const moved = patch.status !== undefined && patch.status !== project.status
   const label = moved ? `Moved ${project.name} to ${projectStatusName(patch.status!)}` : `Edited ${project.name}`
   ws.transact(label, () => {
-    const now = Date.now()
+    const now = ws.now()
     const completedAt = patch.status
       ? patch.status === "completed"
         ? (project.completedAt ?? now)
@@ -87,7 +87,7 @@ export function shiftProject(ws: Workspace, id: string, days: number): void {
 
 /** Archives a project. Its issues stay and keep pointing at it. */
 export function archiveProject(ws: Workspace, id: string): void {
-  ws.transact(`Archived ${ws.get("projects", id)?.name}`, () => updateProject(ws, id, { archivedAt: Date.now() }))
+  ws.transact(`Archived ${ws.get("projects", id)?.name}`, () => updateProject(ws, id, { archivedAt: ws.now() }))
 }
 
 export function restoreProject(ws: Workspace, id: string): void {
@@ -163,7 +163,7 @@ export function postUpdate(
       health,
       body: text,
       reactions: {},
-      createdAt: Date.now(),
+      createdAt: ws.now(),
       editedAt: null,
     })
     if (subject === "project") {
@@ -179,11 +179,17 @@ export function postUpdate(
 export function editUpdate(ws: Workspace, id: string, health: Health, body: string): void {
   const text = body.trim()
   if (!text) throw new Error("An update needs some text")
-  ws.transact("Edited an update", () => ws.update("updates", id, { health, body: text, editedAt: Date.now() }))
+  ws.transact("Edited an update", () => ws.update("updates", id, { health, body: text, editedAt: ws.now() }))
+}
+
+/** Removes an update together with its comments. */
+function removeUpdate(ws: Workspace, id: string): void {
+  for (const comment of ws.where("comments", "subjectId", id)) ws.remove("comments", comment.id)
+  ws.remove("updates", id)
 }
 
 export function deleteUpdate(ws: Workspace, id: string): void {
-  ws.transact("Deleted an update", () => ws.remove("updates", id))
+  ws.transact("Deleted an update", () => removeUpdate(ws, id))
 }
 
 // Initiatives
@@ -195,7 +201,7 @@ export function createInitiative(ws: Workspace, input: InitiativeInput): Initiat
   const name = input.name.trim()
   if (!name) throw new Error("An initiative needs a name")
   return ws.transact(`Created the initiative ${name}`, () => {
-    const now = Date.now()
+    const now = ws.now()
     return ws.insert("initiatives", {
       id: newId("ini"),
       summary: "",
@@ -224,14 +230,14 @@ export function updateInitiative(
   if (patch.name !== undefined && !patch.name.trim()) throw new Error("An initiative needs a name")
   const status = INITIATIVE_STATUSES.find((entry) => entry.value === patch.status)?.name
   ws.transact(status ? `Moved ${initiative.name} to ${status}` : `Edited ${initiative.name}`, () => {
-    if (ws.update("initiatives", id, patch) !== initiative) ws.update("initiatives", id, { updatedAt: Date.now() })
+    if (ws.update("initiatives", id, patch) !== initiative) ws.update("initiatives", id, { updatedAt: ws.now() })
   })
 }
 
 /** Deletes an initiative. Its projects stay. */
 export function deleteInitiative(ws: Workspace, id: string): void {
   ws.transact(`Deleted the initiative ${ws.get("initiatives", id)?.name}`, () => {
-    for (const update of ws.where("updates", "subjectId", id)) ws.remove("updates", update.id)
+    for (const update of ws.where("updates", "subjectId", id)) removeUpdate(ws, update.id)
     removeFavorites(ws, id)
     ws.remove("initiatives", id)
   })

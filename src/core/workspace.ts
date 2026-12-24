@@ -12,6 +12,8 @@ export interface Commit {
   actorId: string
   at: number
   changes: Change[]
+  /** False for commits that undo skips, such as reading a notification. */
+  undoable: boolean
   /** "external" commits come from another process, such as the command line or an agent. */
   origin: "local" | "undo" | "redo" | "external"
 }
@@ -33,6 +35,8 @@ export class Workspace {
   readonly db: Database
   /** Who the changes of this process belong to. */
   actorId = ""
+  /** The current time. Tests and the demo recording replace it. */
+  now: () => number = Date.now
   /** Goes up by one with every commit. */
   version = 0
 
@@ -122,12 +126,18 @@ export class Workspace {
   transact<R>(label: string | ((result: R) => string), fn: () => R, options: { undoable?: boolean } = {}): R {
     if (this.pending) return fn()
     const { result, commit } = this.commit(label, "local", fn)
-    if (commit) {
-      if (options.undoable !== false) {
-        this.undoStack.push(commit)
-        if (this.undoStack.length > 200) this.undoStack.shift()
-        this.redoStack = []
-      }
+    if (!commit) return result
+    if (options.undoable === false) {
+      // Rows that are gone for good cannot take part in an undo any more.
+      const gone = new Set(commit.changes.filter((change) => change.after === null).map((change) => change.id))
+      const intact = (step: Commit) => !step.changes.some((change) => gone.has(change.id))
+      this.undoStack = this.undoStack.filter(intact)
+      this.redoStack = this.redoStack.filter(intact)
+      this.emit({ ...commit, undoable: false })
+    } else {
+      this.undoStack.push(commit)
+      if (this.undoStack.length > 200) this.undoStack.shift()
+      this.redoStack = []
       this.emit(commit)
     }
     return result
@@ -138,7 +148,7 @@ export class Workspace {
     origin: Commit["origin"],
     fn: () => R,
   ): { result: R; commit: Commit | null } {
-    const at = Date.now()
+    const at = this.now()
     const pending: Change[] = []
     let external: Commit[] = []
     this.db.run("BEGIN IMMEDIATE")
@@ -151,7 +161,10 @@ export class Workspace {
       const changes = this.save(pending)
       this.log(label, at, changes)
       this.db.run("COMMIT")
-      return { result, commit: changes.length > 0 ? { label, actorId: this.actorId, at, changes, origin } : null }
+      return {
+        result,
+        commit: changes.length > 0 ? { label, actorId: this.actorId, at, changes, undoable: true, origin } : null,
+      }
     } catch (error) {
       for (const change of pending.toReversed()) this.put(change.table, change.id, change.before)
       this.db.run("ROLLBACK")
@@ -308,7 +321,9 @@ export class Workspace {
     const last = entries.at(-1)!
     if (first.seq > this.seq + 1 || entries.some((entry) => entry.rows === null)) {
       this.reload()
-      return [{ label: last.label, actorId: last.actorId, at: last.at, changes: [], origin: "external" }]
+      return [
+        { label: last.label, actorId: last.actorId, at: last.at, changes: [], undoable: false, origin: "external" },
+      ]
     }
     this.seq = last.seq
     return entries.map((entry) => {
@@ -320,7 +335,7 @@ export class Workspace {
         changes.push({ table, id, before, after } as Change)
         this.put(table, id, after)
       }
-      return { label: entry.label, actorId: entry.actorId, at: entry.at, changes, origin: "external" }
+      return { label: entry.label, actorId: entry.actorId, at: entry.at, changes, undoable: false, origin: "external" }
     })
   }
 
@@ -333,13 +348,13 @@ export class Workspace {
       }
       this.db
         .query("INSERT INTO log (at, actorId, label, rows) VALUES (?, ?, ?, NULL)")
-        .run(Date.now(), this.actorId, label)
+        .run(this.now(), this.actorId, label)
     })()
     this.undoStack = []
     this.redoStack = []
     this.reload()
     this.actorId = this.setting("me", "")
-    this.emit({ label, actorId: this.actorId, at: Date.now(), changes: [], origin: "local" })
+    this.emit({ label, actorId: this.actorId, at: this.now(), changes: [], undoable: false, origin: "local" })
   }
 
   private reload(): void {
