@@ -162,7 +162,13 @@ function TemplateForm({ teamId: startTeam, template }: { teamId: string; templat
     ...(template
       ? []
       : [{ label: "Team", shown: [teamIcon(theme, team), { text: ` ${team.name}` }], onPick: pickTeam }]),
-    { label: "Name", value: name, onChange: setName, placeholder: "Bug report" },
+    {
+      label: "Name",
+      value: name,
+      onChange: setName,
+      placeholder: "Bug report",
+      problem: !name.trim() && "A template needs a name",
+    },
     { label: "Description", value: description, onChange: setDescription, placeholder: "When to use it" },
     {
       label: "Issue title",

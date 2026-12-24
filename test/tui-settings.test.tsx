@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { createWorkspace } from "../src/core/actions/organize.ts"
+import { createWorkspace, deleteLabel } from "../src/core/actions/organize.ts"
 import { isLive, issueKey, teamStatuses } from "../src/core/model.ts"
 import { TABLE_NAMES } from "../src/core/schema.ts"
 import { Workspace } from "../src/core/workspace.ts"
@@ -182,6 +182,14 @@ describe("labels", () => {
     await goTo("Bug")
     await app.press("return")
     expect(app.ui.route).toEqual({ name: "label", labelId: label("Bug").id })
+  })
+
+  test("without any label, the section says how to make one", async () => {
+    await open("labels")
+    for (const { id } of app.ws.all("labels")) await app.run(() => deleteLabel(app.ws, id))
+    expect(app.frame()).toContain("No labels yet")
+    await app.press("z")
+    expect(app.frame()).not.toContain("No labels yet")
   })
 
   test("undo brings a deleted label back to its issues", async () => {

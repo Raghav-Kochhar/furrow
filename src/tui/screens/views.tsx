@@ -97,6 +97,7 @@ export function ViewsScreen() {
         keys: ["space"],
         hint: "preview",
         group,
+        when: some,
         run: () => setPreview(!preview),
       },
       {

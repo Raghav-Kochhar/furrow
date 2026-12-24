@@ -4,6 +4,7 @@ import type { Label } from "../../../core/schema.ts"
 import { useMemory, useServices, useSize, useTheme, useWorkspace } from "../../context.tsx"
 import { useCommands } from "../../keys.tsx"
 import { Prompt } from "../../kit/dialog.tsx"
+import { Empty } from "../../kit/screen.tsx"
 import { Picker } from "../../kit/picker.tsx"
 import { HuePicker } from "../../overlays/hue-picker.tsx"
 import { RowList, START, roomy, useRows, type Row } from "./rows.tsx"
@@ -182,5 +183,13 @@ export function LabelSettings() {
     ],
     { priority: 1 },
   )
+  if (!label)
+    return (
+      <Empty
+        title="No labels yet"
+        text="A label marks issues that have something in common."
+        keys={[["c", "new label"]]}
+      />
+    )
   return <RowList rows={rows} state={state} height={height} onOpen={open} />
 }

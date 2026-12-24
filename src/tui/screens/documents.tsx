@@ -112,6 +112,7 @@ export function DocumentsScreen() {
         keys: ["space"],
         hint: "preview",
         group,
+        when: current !== undefined,
         run: () => setPreview(!preview),
       },
       {
@@ -120,6 +121,7 @@ export function DocumentsScreen() {
         keys: ["v"],
         hint: "grouping",
         group,
+        when: current !== undefined,
         run: nextGrouping,
       },
     ],

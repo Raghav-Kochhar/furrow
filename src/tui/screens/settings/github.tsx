@@ -8,7 +8,7 @@ import { Prompt } from "../../kit/dialog.tsx"
 import { Line, wrapText, type Segs } from "../../kit/line.tsx"
 import { useFrames } from "../../kit/motion.ts"
 import { headingSegs } from "../../kit/screen.tsx"
-import { RowList, START, switchSegs, useRows, type Row } from "./rows.tsx"
+import { RowList, START, switchSegs, useRows, type Hints, type Row } from "./rows.tsx"
 import { sortedTeams, teamIcon } from "./teams.tsx"
 
 /** How the latest sync of a team went. Kept in the workspace, so it is still there after a restart. */
@@ -83,10 +83,7 @@ export function GitHubSettings({ sync }: { sync: typeof syncTeam }) {
         { text: " linked  ", fg: theme.faint },
         ...status(team),
       ],
-      hints: [
-        ["enter", "repository"],
-        ["y", "sync"],
-      ],
+      hints: [["enter", "repository"], ...(team.repo ? ([["y", "sync"]] as Hints) : [])],
     })),
   ]
   const state = useRows(rows, useMemory("settings.github", START))
@@ -133,6 +130,7 @@ export function GitHubSettings({ sync }: { sync: typeof syncTeam }) {
         keys: ["y"],
         group: "GitHub",
         hint: "sync",
+        when: team.repo !== null,
         run: () => void start(),
       },
       {

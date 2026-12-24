@@ -1,7 +1,7 @@
 import { purgeIssues, restoreIssues } from "../../core/actions/issues.ts"
 import { restoreDocument } from "../../core/actions/organize.ts"
 import { restoreProject } from "../../core/actions/projects.ts"
-import { issueKey, statusOf } from "../../core/model.ts"
+import { issueKey, projectIssues, statusOf } from "../../core/model.ts"
 import type { Document, Issue, Project } from "../../core/schema.ts"
 import { formatAge, plural } from "../../core/util.ts"
 import type { Workspace } from "../../core/workspace.ts"
@@ -97,7 +97,7 @@ export function ArchiveScreen() {
       ) : tab === "trash" ? (
         <Empty title="The trash is empty" text="Issues that you delete wait here until you remove them for good." />
       ) : (
-        <Empty title="Nothing is archived" text="Press shift+x on an issue or a document to put it here." />
+        <Empty title="Nothing is archived" text="Press shift+x on an issue, a project or a document to put it here." />
       )}
     </Screen>
   )
@@ -297,7 +297,7 @@ function ProjectPreview({ project }: { project: Project }) {
   const theme = useTheme()
   const { width, height } = useSize()
   const inner = width - 3
-  const issues = ws.where("issues", "projectId", project.id).length
+  const issues = projectIssues(ws, project.id).length
   return (
     <box flexDirection="column" width={width} height={height} paddingLeft={2} overflow="hidden">
       <Line

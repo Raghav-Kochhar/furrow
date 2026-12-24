@@ -9,7 +9,7 @@ import { useRef, useState, type ReactNode, type Ref } from "react"
 import { SizeProvider, useClose, useSize, useTheme } from "../context.tsx"
 import { useCommands } from "../keys.tsx"
 import { keySeg } from "./glyphs.ts"
-import { Line, type Segs } from "./line.tsx"
+import { Line, wrapText, type Segs } from "./line.tsx"
 import { useProgress } from "./motion.ts"
 
 interface DialogProps {
@@ -229,6 +229,8 @@ export function Confirm({
 }) {
   const theme = useTheme()
   const close = useClose()
+  const width = Math.min(64, useSize().width - 4)
+  const lines = wrapText(text, width - 4, 5)
   useCommands([
     {
       id: "confirm.yes",
@@ -244,16 +246,16 @@ export function Confirm({
   return (
     <Dialog
       title={title}
-      width={64}
-      height={2}
+      width={width}
+      height={lines.length}
       hints={[
         ["enter", action.toLowerCase()],
         ["esc", "cancel"],
       ]}
     >
-      <text fg={theme.soft} wrapMode="word">
-        {text}
-      </text>
+      {lines.map((line, i) => (
+        <Line key={i} width={width - 4} segs={[{ text: line, fg: theme.soft }]} />
+      ))}
     </Dialog>
   )
 }

@@ -117,7 +117,7 @@ export function Empty({
     [{ text: "▱▱▱▱▱▱▱", fg: theme.edge }],
     [],
     [{ text: title, bold: true }],
-    [{ text, fg: theme.soft }],
+    ...wrapText(text, inner, 3).map((line): Segs => [{ text: line, fg: theme.soft }]),
     ...(keys.length
       ? [
           [],
@@ -141,7 +141,7 @@ export function Empty({
 export function Calm({ title, text, keys }: { title: string; text: string; keys: [key: string, label: string][] }) {
   const theme = useTheme()
   const { width, height } = useSize()
-  const inner = Math.min(width - 4, 48)
+  const inner = Math.min(width - 4, 56)
   const centered = (content: Segs): Segs => {
     const cells = content.reduce((sum, seg) => sum + (seg ? textWidth(seg.text) : 0), 0)
     return [{ text: " ".repeat(Math.max(0, Math.floor((inner - cells) / 2))) }, ...content]
