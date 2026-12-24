@@ -1,0 +1,195 @@
+// The right side of the inbox: what happened, a place to answer, and the issue or project it is about.
+
+import type { BoxRenderable } from "@opentui/core"
+import { useRef, useState } from "react"
+import { healthOf, issueKey, progressOf, projectIssues, projectStatusName } from "../../../core/model.ts"
+import type { Comment, Notification, Project, Update } from "../../../core/schema.ts"
+import { formatAge, formatDate, plural } from "../../../core/util.ts"
+import type { Workspace } from "../../../core/workspace.ts"
+import {
+  SizeProvider,
+  useMemory,
+  useNow,
+  useServices,
+  useSize,
+  useTheme,
+  useToday,
+  useWorkspace,
+} from "../../context.tsx"
+import { IssuePreview } from "../../issues/preview.tsx"
+import { MarkdownEditor } from "../../kit/editor.tsx"
+import { avatarSeg, healthSegs, percent, progressSegs, projectGlyph } from "../../kit/glyphs.ts"
+import { Line, wrapText, type Segs } from "../../kit/line.tsx"
+import { Markdown } from "../../kit/markdown.tsx"
+import { firstWords } from "./split.tsx"
+import { updateOf } from "./words.ts"
+
+const EDITOR_ROWS = 5
+
+interface ContextProps {
+  item: Notification
+  replying: boolean
+  /** Returns false when the reply could not be saved. */
+  onReply: (text: string) => boolean
+  onCancel: () => void
+}
+
+export function NotificationContext({ item, replying, onReply, onCancel }: ContextProps) {
+  const ws = useWorkspace()
+  const theme = useTheme()
+  const { width, height } = useSize()
+  const [draft, setDraft] = useMemory(`inbox.draft.${item.id}`, "")
+  const [measured, setMeasured] = useState<number | null>(null)
+  const body = useRef<BoxRenderable>(null)
+  const inner = width - 3
+  const comment = ws.get("comments", item.commentId)
+  const cause = comment ?? updateOf(ws, item)
+  const issue = ws.get("issues", item.issueId)
+  const project = ws.get("projects", item.projectId)
+  const answers = comment ? ownAnswers(ws, comment) : []
+
+  const editorRows = replying ? EDITOR_ROWS + 3 : 0
+  const room = height - editorRows - (cause ? 3 + answers.length : 0)
+  // The height of rendered Markdown is only known after it was drawn. The guess keeps the first frame steady.
+  const wanted = cause ? (measured ?? guessRows(cause.body, inner)) : 0
+  const bodyRows = Math.max(1, Math.min(wanted, issue || project ? Math.floor(room * 0.45) : room))
+  const rest = room - (cause ? bodyRows : 0)
+  const target = comment ? ws.get("users", comment.authorId)?.name.split(" ")[0] : null
+
+  return (
+    <box flexDirection="column" width={width} height={height}>
+      {cause && (
+        <box flexDirection="column" paddingLeft={2} flexShrink={0}>
+          <CauseHeading cause={cause} width={inner} />
+          <box width={inner} height={bodyRows} overflow="hidden" flexShrink={0}>
+            <box ref={body} width={inner} flexShrink={0} onSizeChange={() => setMeasured(body.current?.height ?? null)}>
+              <Markdown text={cause.body} width={inner} />
+            </box>
+          </box>
+          {wanted > bodyRows ? (
+            <Line width={inner} segs={[{ text: "… enter shows the rest", fg: theme.faint }]} />
+          ) : (
+            <Line width={inner} segs={[]} />
+          )}
+          {answers.map((answer) => (
+            <Line
+              key={answer.id}
+              width={inner}
+              segs={[
+                { text: "↳ ", fg: theme.faint },
+                { text: "You answered: ", fg: theme.soft },
+                { text: firstWords(answer.body), fg: theme.soft, grow: true },
+              ]}
+            />
+          ))}
+        </box>
+      )}
+      {replying && (
+        <box flexDirection="column" paddingLeft={2} flexShrink={0}>
+          <Line
+            width={inner}
+            segs={[
+              { text: target ? `Reply to ${target}` : "Comment", fg: theme.accent, bold: true },
+              { text: issue ? ` on ${issueKey(ws, issue)}` : "", fg: theme.faint },
+            ]}
+          />
+          <MarkdownEditor
+            initial={draft}
+            placeholder="Write in Markdown. @name mentions someone."
+            width={inner}
+            height={EDITOR_ROWS}
+            fileName="reply.md"
+            onSave={(text) => {
+              if (!onReply(text)) return false
+              setDraft("")
+            }}
+            onCancel={(text) => {
+              setDraft(text)
+              onCancel()
+            }}
+          />
+          <Line width={inner} segs={[]} />
+        </box>
+      )}
+      {(cause || replying) && rest > 0 && (issue || project) && (
+        <Line width={width} segs={[{ text: "─", grow: true, fill: true, fg: theme.line }]} />
+      )}
+      <SizeProvider value={{ width, height: Math.max(0, rest) }}>
+        {rest > 3 && (issue ? <IssuePreview issueId={issue.id} /> : project && <ProjectSummary project={project} />)}
+      </SizeProvider>
+    </box>
+  )
+}
+
+/** What the user wrote in the thread after this comment. */
+function ownAnswers(ws: Workspace, comment: Comment): Comment[] {
+  return ws
+    .where("comments", "parentId", comment.parentId ?? comment.id)
+    .filter((other) => other.authorId === ws.me.id && other.createdAt > comment.createdAt)
+    .slice(-2)
+}
+
+function guessRows(markdown: string, width: number): number {
+  return markdown
+    .trim()
+    .split("\n")
+    .reduce((rows, line) => rows + wrapText(line, width, 99).length, 0)
+}
+
+function CauseHeading({ cause, width }: { cause: Comment | Update; width: number }) {
+  const { ws } = useServices()
+  const theme = useTheme()
+  const now = useNow()
+  const author = ws.get("users", cause.authorId)
+  const update = "health" in cause
+  return (
+    <Line
+      width={width}
+      segs={[
+        avatarSeg(theme, author),
+        { text: ` ${author?.name ?? "Someone"}`, bold: true },
+        { text: update ? " posted an update   " : cause.parentId ? " replied" : " commented", fg: theme.soft, drop: 1 },
+        ...(update ? healthSegs(theme, cause.health) : []),
+        { text: "", grow: true },
+        { text: `${formatAge(cause.createdAt, now)} ago`, fg: theme.faint },
+      ]}
+    />
+  )
+}
+
+/** The gist of a project, in the style of the issue preview. */
+function ProjectSummary({ project }: { project: Project }) {
+  const { ws } = useServices()
+  const theme = useTheme()
+  const today = useToday()
+  const { width, height } = useSize()
+  const inner = width - 3
+  const lead = ws.get("users", project.leadId)
+  const issues = projectIssues(ws, project.id)
+  const progress = progressOf(ws, issues)
+  const facts: Segs[] = [
+    [projectGlyph(theme, project), { text: ` ${project.name}`, bold: true }],
+    ...wrapText(project.summary, inner, 2).map((line): Segs => [{ text: line, fg: theme.soft }]),
+    [],
+    [
+      { text: `${projectStatusName(project.status)}    ` },
+      ...healthSegs(theme, healthOf(ws, project.id)),
+      project.targetDate !== null && { text: `    due ${formatDate(project.targetDate, today)}`, fg: theme.soft },
+    ],
+    [avatarSeg(theme, lead), { text: ` ${lead?.name ?? "No lead"}`, fg: lead ? theme.text : theme.faint }],
+    [
+      ...progressSegs(theme, progress, 20),
+      { text: `  ${percent(progress)}  ` },
+      { text: plural(issues.length, "issue"), fg: theme.faint },
+    ],
+    [],
+  ]
+  return (
+    <box flexDirection="column" width={width} height={height} paddingLeft={2} overflow="hidden">
+      {facts.map((segs, i) => (
+        <Line key={i} width={inner} segs={segs} />
+      ))}
+      <Markdown text={project.description} width={inner} />
+    </box>
+  )
+}

@@ -422,6 +422,14 @@ export function inbox(ws: Workspace, now: number): Notification[] {
     .toSorted((a, b) => (b.snoozedUntil ?? b.createdAt) - (a.snoozedUntil ?? a.createdAt))
 }
 
+/** Notifications that wait for their time, the next one first. */
+export function snoozedNotifications(ws: Workspace, now: number): Notification[] {
+  return ws
+    .all("notifications")
+    .filter((item) => item.archivedAt === null && (item.snoozedUntil ?? 0) > now)
+    .toSorted((a, b) => a.snoozedUntil! - b.snoozedUntil!)
+}
+
 export function unreadCount(ws: Workspace, now: number): number {
   return inbox(ws, now).filter((item) => item.readAt === null).length
 }
@@ -448,8 +456,9 @@ export function archiveNotifications(ws: Workspace, ids: string[]): void {
   })
 }
 
-export function snoozeNotifications(ws: Workspace, ids: string[], until: number): void {
-  ws.transact("Snoozed a notification", () => {
+/** Hides notifications until a time. Null brings them back now. */
+export function snoozeNotifications(ws: Workspace, ids: string[], until: number | null): void {
+  ws.transact(until ? "Snoozed a notification" : "Brought back a notification", () => {
     for (const id of ids) ws.update("notifications", id, { snoozedUntil: until, readAt: null })
   })
 }
