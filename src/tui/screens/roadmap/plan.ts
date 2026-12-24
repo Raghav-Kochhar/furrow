@@ -3,6 +3,7 @@ import type { Project } from "../../../core/schema.ts"
 import { toDate } from "../../../core/util.ts"
 import type { Workspace } from "../../../core/workspace.ts"
 import { percent } from "../../kit/glyphs.ts"
+import { milestoneTally } from "../projects/facts.ts"
 import { dayNumber } from "./scale.ts"
 
 export interface PlanMilestone {
@@ -48,8 +49,8 @@ export function planOf(ws: Workspace, project: Project, today: string, shift?: S
     milestones: projectMilestones(ws, project.id)
       .flatMap((milestone) => {
         if (!milestone.targetDate) return []
-        const work = progressOf(ws, ws.where("issues", "milestoneId", milestone.id))
-        const reached = work.total === 0 ? project.status === "completed" : work.done === work.total
+        const work = milestoneTally(ws, milestone)
+        const reached = work.progress.issues === 0 ? project.status === "completed" : work.open === 0
         return [{ id: milestone.id, name: milestone.name, day: dayNumber(milestone.targetDate) + moved, reached }]
       })
       .toSorted((a, b) => a.day - b.day),

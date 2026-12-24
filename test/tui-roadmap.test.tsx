@@ -1,6 +1,9 @@
 // The timeline as plain numbers, and the roadmap and initiative screens in the real app.
 
 import { afterEach, describe, expect, test } from "bun:test"
+import { deleteIssues } from "../src/core/actions/issues.ts"
+import { updateDocument } from "../src/core/actions/organize.ts"
+import { updateProject } from "../src/core/actions/projects.ts"
 import { healthOf, projectMilestones, projectedEnd, updatesOf } from "../src/core/model.ts"
 import type { Workspace } from "../src/core/workspace.ts"
 import { barCells, dayNumber, headerOf, type Scale, type Zoom, ZOOMS } from "../src/tui/screens/roadmap/scale.ts"
@@ -170,6 +173,32 @@ describe("the roadmap", () => {
     expect(frame()).toContain("Beta with 40 boats")
   })
 
+  test("the cursor stays in place when its project goes to the archive", async () => {
+    const { ws, press, run, frame, ui } = await open({ name: "roadmap" })
+    await press("j", "j", "return", "shift+x")
+    expect(ui.route).toEqual({ name: "roadmap" })
+    expect(frame()).toContain("▸ ■ Tide gates")
+    // A project of a single day is not "0 weeks" long.
+    const dates = { startDate: "2026-12-24", targetDate: "2026-12-24" }
+    await run(() => updateProject(ws, project(ws, "Tide gates").id, dates))
+    expect(frame()).toContain("Dec 24 → Dec 24  1 day")
+  })
+
+  test("milestones do not count issues in the trash", async () => {
+    const { ws, press, run, frame } = await open({ name: "roadmap" })
+    await press("space")
+    const beta = projectMilestones(ws, project(ws).id).find((entry) => entry.name === "Beta with 40 boats")!
+    const unfinished = ws.where("issues", "milestoneId", beta.id).filter((issue) => issue.completedAt === null)
+    await run(() =>
+      deleteIssues(
+        ws,
+        unfinished.map((issue) => issue.id),
+      ),
+    )
+    expect(frame()).toContain("◆ Beta with 40 boats")
+    expect(frame()).not.toContain("◇ Beta with 40 boats")
+  })
+
   test("the pace of a project gives its end, unless there is too little to go by", async () => {
     const { ws } = await open({ name: "roadmap" })
     // 76 of 124 points in 52 days make 85 days.
@@ -210,12 +239,23 @@ describe("initiatives", () => {
     expect(frame()).not.toContain("Offline routing")
   })
 
-  test("deleting an initiative asks first", async () => {
-    const { ws, press } = await open({ name: "initiatives" })
+  test("saving the form under a new name does not claim that the status changed", async () => {
+    const { press, type, frame } = await open({ name: "initiatives" })
+    await press("e")
+    await type("!")
+    await press("ctrl+s")
+    expect(frame()).toContain("Edited Trust the route offshore")
+  })
+
+  test("deleting an initiative asks first, and its documents stay", async () => {
+    const { ws, press, run } = await open({ name: "initiatives" })
     await press("delete", "escape")
     expect(initiative(ws)).toBeDefined()
+    const document = ws.all("documents")[0]!
+    await run(() => updateDocument(ws, document.id, { projectId: null, initiativeId: initiative(ws).id }))
     await press("delete", "return")
     expect(initiative(ws)).toBeUndefined()
+    expect(ws.get("documents", document.id)!.initiativeId).toBeNull()
   })
 
   test("the page removes and adds projects", async () => {

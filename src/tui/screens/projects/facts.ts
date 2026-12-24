@@ -1,4 +1,4 @@
-// What the project list, the board, the preview and the project page all show about a project.
+// What the project list, the board, the previews and the project page all show about a project.
 
 import {
   HEALTH,
@@ -12,10 +12,11 @@ import {
   projectMilestones,
   type Progress,
 } from "../../../core/model.ts"
-import type { Health, Issue, Milestone, Project, ProjectStatus } from "../../../core/schema.ts"
+import type { Health, Hue, Issue, Milestone, Project, ProjectStatus } from "../../../core/schema.ts"
+import { formatDate } from "../../../core/util.ts"
 import type { Workspace } from "../../../core/workspace.ts"
-import { avatarSeg, healthSegs, initiativeGlyph, projectGlyph } from "../../kit/glyphs.ts"
-import type { Seg } from "../../kit/line.tsx"
+import { avatarSeg, healthSegs, initiativeGlyph, percent, progressSegs, projectGlyph } from "../../kit/glyphs.ts"
+import type { Seg, Segs } from "../../kit/line.tsx"
 import type { Theme } from "../../theme/themes.ts"
 
 export function projectIsOpen(project: Pick<Project, "status">): boolean {
@@ -37,6 +38,25 @@ function tally(ws: Workspace, issues: readonly Issue[]): Tally {
 
 export function milestoneTally(ws: Workspace, milestone: Milestone): Tally {
   return tally(ws, ws.where("issues", "milestoneId", milestone.id).filter(isLive))
+}
+
+/** A milestone as one row, for the panes next to a list. */
+export function milestoneRow(ws: Workspace, theme: Theme, today: string, hue: Hue, milestone: Milestone): Segs {
+  const { progress, open } = milestoneTally(ws, milestone)
+  const reached = progress.issues > 0 && open === 0
+  return [
+    { text: reached ? "◆ " : "◇ ", fg: theme.hues[hue] },
+    { text: milestone.name, grow: true, min: 20, fg: reached ? theme.soft : theme.text },
+    { text: " " },
+    ...progressSegs(theme, progress, 8, theme.hues[hue]).map((seg) => ({ ...seg, drop: 1 })),
+    { text: percent(progress), width: 5, align: "right", fg: theme.soft },
+    {
+      text: milestone.targetDate ? formatDate(milestone.targetDate, today) : "",
+      width: 8,
+      align: "right",
+      fg: theme.faint,
+    },
+  ]
 }
 
 export interface ProjectFacts extends Tally {

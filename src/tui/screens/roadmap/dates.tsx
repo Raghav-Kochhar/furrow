@@ -19,7 +19,7 @@ export function DatePicker({ title, value, from, onPick }: DatePickerProps) {
   const today = useToday()
   const items = (query: string) => {
     const offered = dateItems(theme, today, query, value !== null).filter((item) => !from || item.id >= from)
-    if (!value || query.trim()) return offered
+    if (!value || query.trim() || (from && value < from)) return offered
     const keep = { id: value, name: "Keep the date", aside: [{ text: formatDate(value, today), fg: theme.faint }] }
     return [keep, ...offered.filter((item) => item.id !== value)]
   }

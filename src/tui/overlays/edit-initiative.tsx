@@ -38,7 +38,7 @@ export function EditInitiative({ initiative }: { initiative?: Initiative }) {
   const none = (text: string): Segs => [{ text, fg: theme.faint }]
   const save = () =>
     ui.perform(() => {
-      if (initiative) updateInitiative(ws, initiative.id, draft)
+      if (initiative) updateInitiative(ws, initiative.id, { ...draft, name: draft.name.trim() })
       else ui.go({ name: "initiative", initiativeId: createInitiative(ws, draft).id })
     })
   return (

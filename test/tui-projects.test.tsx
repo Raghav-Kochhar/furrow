@@ -65,9 +65,19 @@ describe("the project list", () => {
         .find((span) => span.text.includes(date))!
         .fg.toInts()
         .join()
-    await app!.run(() => updateProject(ws, named(ws, "Night watch").id, { targetDate: "2026-11-21" }))
+    await app!.run(() => updateProject(ws, named(ws, "Night watch").id, { startDate: null, targetDate: "2026-11-21" }))
     expect(color("Nov 21")).not.toBe(color("Nov 20"))
     expect(color("Nov 21")).not.toBe(color("Feb 7"))
+  })
+
+  test("a project cannot end before it starts", async () => {
+    const { ws, press, type, frame } = await open()
+    const before = named(ws, "Offline routing").targetDate
+    await press("d")
+    await type("2026-10-01")
+    await press("return")
+    expect(frame()).toContain("cannot end before it starts")
+    expect(named(ws, "Offline routing").targetDate).toBe(before)
   })
 
   test("space shows the milestones and the latest update", async () => {

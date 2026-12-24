@@ -3,6 +3,7 @@ import { shiftProject, updateProject } from "../../core/actions/projects.ts"
 import { addDays, clamp, daysBetween, plural, weekStart } from "../../core/util.ts"
 import { SizeProvider, useMemory, useServices, useSize, useTheme, useToday, useWorkspace } from "../context.tsx"
 import { useCommands } from "../keys.tsx"
+import { START, useCursor } from "../kit/cursor.ts"
 import type { Segs } from "../kit/line.tsx"
 import { useTween } from "../kit/motion.ts"
 import { Empty, Screen } from "../kit/screen.tsx"
@@ -38,7 +39,6 @@ export function RoadmapScreen() {
   const [grouping, setGrouping] = useMemory<Grouping>("roadmap.grouping", "initiative")
   // The Monday that stands a third into the chart. Null follows today.
   const [focus, setFocus] = useMemory<number | null>("roadmap.focus", null)
-  const [cursorId, setCursorId] = useMemory("roadmap.cursor", "")
   const [pane, setPane] = useMemory("roadmap.pane", false)
   const [drag, setDrag] = useState<Drag | null>(null)
   const grab = useRef<Grab | null>(null)
@@ -47,11 +47,11 @@ export function RoadmapScreen() {
 
   const groups = groupProjects(ws, theme, grouping)
   const projects = groups.flatMap((group) => group.projects)
-  const cursor = Math.max(
-    0,
-    projects.findIndex((project) => project.id === cursorId),
+  const { index, point, move } = useCursor(
+    projects.map((entry) => entry.id),
+    useMemory("roadmap.cursor", START),
   )
-  const project = projects[cursor]
+  const project = projects[index]
   const rows = groups.flatMap(({ projects: own, ...group }): ChartRow[] => {
     const plans = own.map((entry) => planOf(ws, entry, today, drag?.projectId === entry.id ? drag : undefined))
     return [
@@ -77,18 +77,12 @@ export function RoadmapScreen() {
   const zoomIndex = ZOOM_IDS.indexOf(zoom)
   const nextGrouping = GROUPINGS[(GROUPINGS.indexOf(grouping) + 1) % GROUPINGS.length]!
   const pan = (by: number) => setFocus((focus ?? home) + by * step)
-  const move = (by: number) => {
-    const next = projects[clamp(cursor + by, 0, projects.length - 1)]
-    if (next) setCursorId(next.id)
-  }
   const open = (projectId: string) => ui.go({ name: "project", projectId, tab: "overview" })
   const dated = project !== undefined && project.targetDate !== null
   const shiftBar = (projectId: string, days: number) => ui.perform(() => shiftProject(ws, projectId, days))
   const shiftTarget = (projectId: string, days: number) => {
-    const entry = ws.get("projects", projectId)!
-    const target = addDays(entry.targetDate!, days)
-    if (entry.startDate && target < entry.startDate) return ui.toast("A project cannot end before it starts")
-    ui.perform(() => updateProject(ws, projectId, { targetDate: target }))
+    const targetDate = addDays(ws.get("projects", projectId)!.targetDate!, days)
+    ui.perform(() => updateProject(ws, projectId, { targetDate }))
   }
 
   const release = () => {
@@ -112,20 +106,13 @@ export function RoadmapScreen() {
 
   const days = zoom === "weeks" ? 1 : 7
   const amount = days === 1 ? "a day" : "a week"
-  const group = "Roadmap"
   useCommands(
     [
-      { id: "roadmap.down", title: "Down", keys: ["j", "down"], hint: "move", hidden: true, run: () => move(1) },
-      { id: "roadmap.up", title: "Up", keys: ["k", "up"], hidden: true, run: () => move(-1) },
-      { id: "roadmap.first", title: "First", keys: ["home", "g g"], hidden: true, run: () => move(-Infinity) },
-      { id: "roadmap.last", title: "Last", keys: ["end", "shift+g"], hidden: true, run: () => move(Infinity) },
       {
         id: "roadmap.open",
         title: "Open the project",
         keys: ["return"],
         hint: "open",
-        group,
-        when: project !== undefined,
         run: () => open(project!.id),
       },
       {
@@ -133,8 +120,6 @@ export function RoadmapScreen() {
         title: "Set the project dates",
         keys: ["d"],
         hint: "dates",
-        group,
-        when: project !== undefined,
         run: () => openProjectDates(services, project!),
       },
       {
@@ -142,7 +127,6 @@ export function RoadmapScreen() {
         title: "Project a week later",
         keys: ["shift+right"],
         hint: "reschedule",
-        group,
         when: dated,
         run: () => shiftBar(project!.id, 7),
       },
@@ -150,7 +134,6 @@ export function RoadmapScreen() {
         id: "roadmap.earlier",
         title: "Project a week earlier",
         keys: ["shift+left"],
-        group,
         when: dated,
         run: () => shiftBar(project!.id, -7),
       },
@@ -158,7 +141,6 @@ export function RoadmapScreen() {
         id: "roadmap.target-later",
         title: `Target ${amount} later`,
         keys: ["alt+right"],
-        group,
         when: dated,
         run: () => shiftTarget(project!.id, days),
       },
@@ -166,7 +148,6 @@ export function RoadmapScreen() {
         id: "roadmap.target-earlier",
         title: `Target ${amount} earlier`,
         keys: ["alt+left"],
-        group,
         when: dated,
         run: () => shiftTarget(project!.id, -days),
       },
@@ -175,7 +156,6 @@ export function RoadmapScreen() {
         title: pane ? "Hide the project details" : "Show the project details",
         keys: ["space"],
         hint: "details",
-        group,
         run: () => setPane(!pane),
       },
       {
@@ -183,7 +163,6 @@ export function RoadmapScreen() {
         title: "Zoom in",
         keys: ["+", "="],
         hint: "zoom",
-        group,
         when: zoomIndex > 0,
         run: () => setZoom(ZOOM_IDS[zoomIndex - 1]!),
       },
@@ -191,30 +170,33 @@ export function RoadmapScreen() {
         id: "roadmap.zoom-out",
         title: "Zoom out",
         keys: ["-"],
-        group,
         when: zoomIndex < ZOOM_IDS.length - 1,
         run: () => setZoom(ZOOM_IDS[zoomIndex + 1]!),
       },
-      { id: "roadmap.pan-left", title: `Show ${span} earlier`, keys: ["left"], group, run: () => pan(-1) },
-      { id: "roadmap.pan-right", title: `Show ${span} later`, keys: ["right"], group, run: () => pan(1) },
-      { id: "roadmap.today", title: "Back to today", keys: ["0"], group, run: () => setFocus(null) },
+      { id: "roadmap.pan-left", title: `Show ${span} earlier`, keys: ["left"], run: () => pan(-1) },
+      { id: "roadmap.pan-right", title: `Show ${span} later`, keys: ["right"], run: () => pan(1) },
+      { id: "roadmap.today", title: "Back to today", keys: ["0"], run: () => setFocus(null) },
       {
         id: "roadmap.group",
         title: `Group by ${nextGrouping}`,
         keys: ["v"],
         hint: "group",
-        group,
         run: () => setGrouping(nextGrouping),
       },
-    ],
+    ].map((command) => ({ ...command, group: "Roadmap", when: project !== undefined && command.when !== false })),
     { priority: 1 },
   )
 
+  const length = plan?.span ? plan.span.end - plan.span.start : 0
   const meta: Segs = plan?.span
     ? [
         { text: `  ${plan.project.name}  `, fg: theme.faint, drop: 2 },
         { text: `${dateText(plan.span.start, today)} → ${dateText(plan.span.end - 1, today)}`, fg: theme.soft },
-        { text: `  ${plural(Math.round((plan.span.end - plan.span.start) / 7), "week")}`, fg: theme.faint, drop: 1 },
+        {
+          text: `  ${length < 14 ? plural(length, "day") : plural(Math.round(length / 7), "week")}`,
+          fg: theme.faint,
+          drop: 1,
+        },
       ]
     : []
   return (
@@ -239,11 +221,11 @@ export function RoadmapScreen() {
               ]}
               detail={grouping === "lead" ? "team" : "lead"}
               current={project.id}
-              onPoint={setCursorId}
+              onPoint={point}
               onOpen={open}
               onGrab={(pressed) => {
                 grab.current = pressed
-                setCursorId(pressed.projectId)
+                point(pressed.projectId)
               }}
               onDrag={dragTo}
               onRelease={release}

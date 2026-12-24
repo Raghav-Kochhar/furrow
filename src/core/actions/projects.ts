@@ -18,10 +18,15 @@ export type ProjectInput = Pick<Project, "name" | "teamIds"> &
 
 export type ProjectPatch = Partial<Omit<Project, "id" | "createdAt" | "updatedAt" | "completedAt">>
 
+function checkDates({ startDate, targetDate }: Partial<Pick<Project, "startDate" | "targetDate">>): void {
+  if (startDate && targetDate && targetDate < startDate) throw new Error("A project cannot end before it starts")
+}
+
 export function createProject(ws: Workspace, input: ProjectInput): Project {
   const name = input.name.trim()
   if (!name) throw new Error("A project needs a name")
   if (input.teamIds.length === 0) throw new Error("A project needs at least one team")
+  checkDates(input)
   return ws.transact(`Created the project ${name}`, () => {
     const now = ws.now()
     const project = ws.insert("projects", {
@@ -55,6 +60,7 @@ export function updateProject(ws: Workspace, id: string, patch: ProjectPatch): v
   if (!project) throw new Error(`There is no project with id ${id}`)
   if (patch.name !== undefined && !patch.name.trim()) throw new Error("A project needs a name")
   if (patch.teamIds?.length === 0) throw new Error("A project needs at least one team")
+  if (patch.startDate !== undefined || patch.targetDate !== undefined) checkDates({ ...project, ...patch })
   const moved = patch.status !== undefined && patch.status !== project.status
   const label = moved ? `Moved ${project.name} to ${projectStatusName(patch.status!)}` : `Edited ${project.name}`
   ws.transact(label, () => {
@@ -230,8 +236,8 @@ export function updateInitiative(
   const initiative = ws.get("initiatives", id)
   if (!initiative) throw new Error(`There is no initiative with id ${id}`)
   if (patch.name !== undefined && !patch.name.trim()) throw new Error("An initiative needs a name")
-  const status = INITIATIVE_STATUSES.find((entry) => entry.value === patch.status)?.name
-  ws.transact(status ? `Moved ${initiative.name} to ${status}` : `Edited ${initiative.name}`, () => {
+  const status = patch.status !== initiative.status && INITIATIVE_STATUSES.find(({ value }) => value === patch.status)
+  ws.transact(status ? `Moved ${initiative.name} to ${status.name}` : `Edited ${initiative.name}`, () => {
     if (ws.update("initiatives", id, patch) !== initiative) ws.update("initiatives", id, { updatedAt: ws.now() })
   })
 }

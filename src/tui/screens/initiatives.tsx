@@ -64,15 +64,23 @@ export function InitiativesScreen() {
     })
     if (close) cursor.point(id)
   }
-  const open = (target: Row | undefined) => {
-    if (target?.kind === "project") ui.go({ name: "project", projectId: target.project.id, tab: "overview" })
-    else if (target) ui.go({ name: "initiative", initiativeId: target.initiative.id })
+  const open = (target: Row) => {
+    if (target.kind === "project") ui.go({ name: "project", projectId: target.project.id, tab: "overview" })
+    else ui.go({ name: "initiative", initiativeId: target.initiative.id })
   }
 
   useInitiativeCommands(initiative)
   useCommands(
     [
-      { id: "initiatives.open", title: "Open", keys: ["return"], hint: "open", hidden: true, run: () => open(row) },
+      {
+        id: "initiatives.open",
+        title: "Open",
+        keys: ["return"],
+        hint: "open",
+        hidden: true,
+        when: row !== undefined,
+        run: () => open(row!),
+      },
       {
         id: "initiatives.collapse",
         title: "Hide the projects",
