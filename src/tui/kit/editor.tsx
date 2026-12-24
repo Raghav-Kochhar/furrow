@@ -15,7 +15,8 @@ import { Line, textWidth, wrapText, type Segs } from "./line.tsx"
 import { Markdown } from "./markdown.tsx"
 import { Stop } from "./page.tsx"
 
-const draftKey = (name: string) => `draft.${name}`
+/** Where a text is in memory while it is not saved. It is also there after a restart. */
+export const draftKey = (name: string) => `draft.${name}`
 
 /** The unsaved text with this name, outside of a component. */
 export function draftOf(ui: UiStore, name: string): string | null {
@@ -30,13 +31,24 @@ export function keepDrafts(ws: Workspace, ui: UiStore): void {
   const earlier = ws.setting<Record<string, string>>(UNSAVED, {})
   for (const [name, text] of Object.entries(earlier)) ui.memory.set(draftKey(name), text)
   ui.onQuit.add(() => {
-    const stored = ws.setting<Record<string, string>>(UNSAVED, {})
-    // Another window of the app may have stored texts since then. They stay.
-    const texts = Object.fromEntries(Object.entries(stored).filter(([name]) => !(name in earlier)))
-    const prefix = draftKey("")
-    for (const [key, text] of ui.memory)
-      if (key.startsWith(prefix) && typeof text === "string") texts[key.slice(prefix.length)] = text
-    if (!Bun.deepEquals(texts, stored)) ws.setSetting(UNSAVED, texts)
+    // Another window may have stored texts since then, so only what changed in this one is written. The transaction
+    // also reads what a window stored that closed at the same moment.
+    ws.transact(
+      "Kept unsaved texts",
+      () => {
+        const stored = ws.setting<Record<string, string>>(UNSAVED, {})
+        const texts = { ...stored }
+        for (const [name, text] of Object.entries(earlier))
+          if (draftOf(ui, name) === null && stored[name] === text) delete texts[name]
+        const prefix = draftKey("")
+        for (const [key, text] of ui.memory) {
+          const name = key.slice(prefix.length)
+          if (key.startsWith(prefix) && typeof text === "string" && text !== earlier[name]) texts[name] = text
+        }
+        if (!Bun.deepEquals(texts, stored)) ws.setSetting(UNSAVED, texts)
+      },
+      { undoable: false },
+    )
   })
 }
 

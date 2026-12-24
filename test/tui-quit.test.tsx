@@ -51,3 +51,45 @@ test("an open form for a new issue becomes a draft", async () => {
   expect(second.ws.all("drafts").map((draft) => draft.fields.title)).toContain("Half a title")
   await second.close()
 })
+
+test("a window that did not touch a text leaves the newer one of another window alone", async () => {
+  const first = await start()
+  await first.press("n")
+  await first.type("Old")
+  await first.close()
+
+  const [writer, idle] = [await start(), await start()]
+  await writer.press("n")
+  await writer.type("Newer ")
+  await writer.close()
+  idle.ws.sync()
+  await idle.close()
+
+  const last = await start()
+  await last.press("end")
+  expect(last.frame()).toContain("Newer Old")
+  await last.close()
+})
+
+test("an unfinished update keeps its health", async () => {
+  const update = async () => {
+    const app = await openApp({
+      ws: new Workspace(file()),
+      start: (ws) => ({ name: "project", projectId: ws.all("projects").find(isActive)!.id, tab: "updates" }),
+    })
+    await app.press("u")
+    return app
+  }
+  const isActive = (project: { status: string }) => project.status === "active"
+  const first = await update()
+  await first.type("off track")
+  await first.press("return")
+  await first.type("Half an update")
+  await first.close()
+
+  const second = await update()
+  await second.press("ctrl+s")
+  expect(second.ws.all("updates").at(-1)).toMatchObject({ health: "off_track" })
+  expect(second.ws.all("updates").at(-1)!.body).toStartWith("Half an update")
+  await second.close()
+})

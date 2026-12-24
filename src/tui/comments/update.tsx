@@ -12,6 +12,7 @@ import {
   PROSE_WIDTH,
   UnsavedLine,
   UnsavedText,
+  draftKey,
   draftOf,
   useDraft,
   type PageEditor,
@@ -168,11 +169,16 @@ interface UpdateEditorProps {
 export function UpdateEditor({ name, health: start, saved, width, height, onSave, onClose }: UpdateEditorProps) {
   const { ui } = useServices()
   const theme = useTheme()
-  const memoryKey = `${name}.health`
+  const memoryKey = draftKey(`${name}.health`)
   const [health, setHealth] = useState(
     () => (draftOf(ui, name) === null ? undefined : (ui.memory.get(memoryKey) as Health | undefined)) ?? start,
   )
-  useEffect(() => void ui.memory.set(memoryKey, health), [ui, memoryKey, health])
+  useEffect(() => {
+    ui.memory.set(memoryKey, health)
+    return () => {
+      if (draftOf(ui, name) === null) ui.memory.delete(memoryKey)
+    }
+  }, [ui, name, memoryKey, health])
   const step = (by: number) => {
     const at = HEALTH.findIndex((entry) => entry.value === health)
     setHealth(HEALTH[(at + by + HEALTH.length) % HEALTH.length]!.value)
