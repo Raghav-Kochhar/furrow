@@ -17,6 +17,7 @@ import {
 import { createMilestone, createProject } from "../src/core/actions/projects.ts"
 import {
   currentCycle,
+  everyRow,
   findIssue,
   firstStatus,
   isBlocked,
@@ -133,6 +134,21 @@ describe("two processes on one file", () => {
         .map((item) => item.kind)
         .toSorted(),
     ).toEqual(["assigned", "mentioned"])
+  })
+  test("when the other side replaces the workspace, undo ends and changes belong to the new user", () => {
+    const [app, other] = pair()
+    make(app, "Before")
+    const fresh = new Workspace(":memory:")
+    cleanups.push(() => fresh.close())
+    createWorkspace(fresh, { name: "New", userName: "Ada Moss", teamName: "Boats", teamKey: "BOA" })
+    other.replaceAll("Imported a workspace", everyRow(fresh))
+    const seen: (true | undefined)[] = []
+    app.subscribe((commit) => seen.push(commit.replaced))
+    app.sync()
+    expect(seen).toEqual([true])
+    expect(app.canUndo).toBe(false)
+    expect(app.me.name).toBe("Ada Moss")
+    expect(make(app, "After").creatorId).toBe(app.me.id)
   })
 })
 

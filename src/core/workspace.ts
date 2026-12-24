@@ -9,6 +9,8 @@ export type Change = {
 export interface Commit {
   /** What happened, in the past tense: "Moved NAV-12 to Done". */
   label: string
+  /** The whole workspace was replaced. `changes` is empty then, and any id may be gone. */
+  replaced?: true
   actorId: string
   at: number
   changes: Change[]
@@ -56,7 +58,6 @@ export class Workspace {
     this.db = openDb(path)
     this.dataVersion = this.readDataVersion()
     this.reload()
-    this.actorId = this.setting("me", "")
   }
 
   close(): void {
@@ -322,7 +323,15 @@ export class Workspace {
     if (first.seq > this.seq + 1 || entries.some((entry) => entry.rows === null)) {
       this.reload()
       return [
-        { label: last.label, actorId: last.actorId, at: last.at, changes: [], undoable: false, origin: "external" },
+        {
+          label: last.label,
+          actorId: last.actorId,
+          at: last.at,
+          changes: [],
+          replaced: true,
+          undoable: false,
+          origin: "external",
+        },
       ]
     }
     this.seq = last.seq
@@ -350,14 +359,22 @@ export class Workspace {
         .query("INSERT INTO log (at, actorId, label, rows) VALUES (?, ?, ?, NULL)")
         .run(this.now(), this.actorId, label)
     })()
-    this.undoStack = []
-    this.redoStack = []
     this.reload()
-    this.actorId = this.setting("me", "")
-    this.emit({ label, actorId: this.actorId, at: this.now(), changes: [], undoable: false, origin: "local" })
+    this.emit({
+      label,
+      actorId: this.actorId,
+      at: this.now(),
+      changes: [],
+      replaced: true,
+      undoable: false,
+      origin: "local",
+    })
   }
 
+  /** Reads everything again. Undo steps belong to the rows that were there before, so they end here. */
   private reload(): void {
+    this.undoStack = []
+    this.redoStack = []
     for (const table of TABLE_NAMES) {
       const map = this.rows[table] as Map<string, unknown>
       map.clear()
@@ -365,6 +382,7 @@ export class Workspace {
       this.tableVersions[table]++
     }
     this.seq = this.db.query<{ seq: number | null }, []>("SELECT MAX(seq) AS seq FROM log").get()?.seq ?? 0
+    if (!this.rows.users.has(this.actorId)) this.actorId = this.setting("me", "")
   }
 
   private readDataVersion(): number {

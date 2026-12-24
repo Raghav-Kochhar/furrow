@@ -29,7 +29,7 @@ import { ThemePicker } from "./overlays/theme-picker.tsx"
 import { syncPullRequests } from "./pull-requests.ts"
 import { ScreenFor } from "./screens/index.tsx"
 import { SIDEBAR_WIDTH, Sidebar } from "./sidebar.tsx"
-import { UiStore, type Route } from "./state.ts"
+import { HOME, UiStore, type Route } from "./state.ts"
 import { Splash } from "./splash.tsx"
 import { StatusBar, Toasts } from "./status-bar.tsx"
 import { Welcome } from "./welcome.tsx"
@@ -58,7 +58,7 @@ export function mountApp(options: AppOptions): { ui: UiStore; keymap: Keys; unmo
   const { renderer, ws, copy, openUrl, editText, quit, onError = () => {} } = options
   const { clock } = renderer
   maintainCycles(ws, ws.now())
-  const ui = new UiStore(ws, clock, options.start ?? { name: "mine", tab: "assigned" })
+  const ui = new UiStore(ws, clock, options.start ?? HOME)
   const keymap = createKeys(renderer)
   const syncScope = () => keymap.setData("scope", ui.scope)
   const stops = [ui.subscribe(syncScope), ws.subscribe((commit) => ui.observe(commit))]

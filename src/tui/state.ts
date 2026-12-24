@@ -57,6 +57,9 @@ export interface UiState {
   touched: ReadonlyMap<string, number>
 }
 
+/** Where the app starts. */
+export const HOME: Route = { name: "mine", tab: "assigned" }
+
 const TOAST_MS = 4200
 export const TOUCH_MS = 1600
 
@@ -208,6 +211,12 @@ export class UiStore {
   observe(commit: Commit): void {
     if (commit.origin !== "external") return this.tick()
     const now = this.ws.now()
+    if (commit.replaced) {
+      // Nothing that was open or remembered is sure to exist any more.
+      this.memory.clear()
+      this.set({ now, stack: [HOME], overlays: [], touched: new Map(), sidebarFocus: false })
+      return this.toast(commit.label)
+    }
     const ids = commit.changes.flatMap((change) => (change.table === "issues" && change.after ? [change.id] : []))
     const touched = new Map([...this.state.touched].filter(([, at]) => now - at < TOUCH_MS))
     for (const id of ids) touched.set(id, now)
