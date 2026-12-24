@@ -38,6 +38,12 @@ It is made for one person on one computer: there are no accounts, no server and 
 a workspace are names to give work to. Files and pictures are linked, not stored. Furrow talks to GitHub through `gh`,
 and to nothing else.
 
+![An issue with sub-issues, relations and comments](docs/issue.png)
+
+![The roadmap, here in the theme Estuary](docs/roadmap.png)
+
+![Insights in the light theme Parchment](docs/insights.png)
+
 ## Keys to know first
 
 | Key | What it does |
