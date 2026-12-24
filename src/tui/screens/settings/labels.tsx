@@ -32,28 +32,31 @@ export function LabelSettings() {
       ...labels
         .filter((label) => label.group === group)
         .toSorted((a, b) => a.name.localeCompare(b.name))
-        .map((label): Row<Label> => ({
-          kind: "item",
-          id: label.id,
-          data: label,
-          icon: [{ text: "•", fg: theme.hues[label.hue] }],
-          name: label.name,
-          value: [
-            {
-              text: String(ws.where("issues", "labelIds", label.id).filter(isLive).length),
-              width: 4,
-              align: "right",
-              fg: theme.soft,
-            },
-            { text: " issues  ", fg: theme.faint },
-            { text: label.description, fg: theme.soft, grow: true, min: 8 },
-          ],
-          hints: [
-            ["enter", "issues"],
-            ["r", "rename"],
-            ["m", "group"],
-          ],
-        })),
+        .map((label): Row<Label> => {
+          const count = ws.where("issues", "labelIds", label.id).filter(isLive).length
+          return {
+            kind: "item",
+            id: label.id,
+            data: label,
+            icon: [{ text: "•", fg: theme.hues[label.hue] }],
+            name: label.name,
+            value: [
+              {
+                text: String(count),
+                width: 4,
+                align: "right",
+                fg: theme.soft,
+              },
+              { text: count === 1 ? " issue   " : " issues  ", fg: theme.faint },
+              { text: label.description, fg: theme.soft, grow: true, min: 8 },
+            ],
+            hints: [
+              ["enter", "issues"],
+              ["r", "rename"],
+              ["m", "group"],
+            ],
+          }
+        }),
     ])
   })
   const rows = roomy(list, height)

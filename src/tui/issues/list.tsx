@@ -1,6 +1,7 @@
 import { useMemo } from "react"
 import type { IssueGroup } from "../../core/query.ts"
 import type { Display, Issue } from "../../core/schema.ts"
+import { plural } from "../../core/util.ts"
 import { useNow, useServices, useSize, useTheme, useUi } from "../context.tsx"
 import { Line, type Segs } from "../kit/line.tsx"
 import { useFrames } from "../kit/motion.ts"
@@ -110,7 +111,7 @@ function groupHeading(
     { text: ` ${group.name}`, bold: true, fg: depth === 0 ? theme.text : theme.soft },
     { text: `  ${group.issues.length} `, fg: theme.faint },
     { text: depth === 0 ? "─" : " ", grow: true, fill: true, fg: theme.line },
-    { text: ` ${group.points} pts `, fg: theme.faint, drop: 1 },
+    { text: ` ${plural(group.points, "pt")} `, fg: theme.faint, drop: 1 },
   ]
 }
 

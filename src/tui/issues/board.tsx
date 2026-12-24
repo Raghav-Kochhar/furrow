@@ -1,7 +1,7 @@
 import { isOpen, issueKey, issueLabels, statusOf } from "../../core/model.ts"
 import type { IssueGroup } from "../../core/query.ts"
 import type { Display, Issue, IssueProp } from "../../core/schema.ts"
-import { toDate } from "../../core/util.ts"
+import { plural, toDate } from "../../core/util.ts"
 import { useNow, useServices, useTheme } from "../context.tsx"
 import { Columns, type CardProps } from "../kit/columns.tsx"
 import { avatarSeg, dueSeg, labelSegs, priorityBar, projectGlyph, statusSeg } from "../kit/glyphs.ts"
@@ -34,7 +34,7 @@ export function Board({ groups, display, column, row, selected, onPoint, onOpen,
         icon: groupIcon(ws, theme, display.groupBy, group),
         name: group.name,
         cards: group.issues,
-        ...(group.points > 0 ? { note: `${group.points} pts` } : {}),
+        ...(group.points > 0 ? { note: plural(group.points, "pt") } : {}),
       }))}
       column={column}
       row={row}

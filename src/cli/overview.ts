@@ -201,10 +201,10 @@ const cycle = command({
     found.forEach(({ team, current, progress, open }, i) => {
       if (i > 0) ui.line()
       if (!current) return ui.paragraph(`${team.name} has no current cycle`)
-      const left = daysBetween(today, current.endDate)
+      const left = daysBetween(today, current.endDate) + 1
       const dates = `${formatDate(current.startDate, today)} to ${formatDate(current.endDate, today)}`
       ui.paragraph(`${team.name}, ${cycleName(current)}`, { style: "bold" })
-      ui.paragraph(`${dates}, ${left === 0 ? "last day" : `${plural(left, "day")} left`}`, { style: "dim" })
+      ui.paragraph(`${dates}, ${plural(left, "day")} left`, { style: "dim" })
       ui.row(ui.progress(progress))
       if (open.length) ui.printTable(open, issueColumns(ws))
       else if (progress.total) ui.line("No open issues")

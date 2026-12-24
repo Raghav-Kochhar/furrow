@@ -137,18 +137,24 @@ describe("changing projects", () => {
     expect(named(ws, "Harbor guide")).toBeUndefined()
   })
 
-  test("a project without a name or a team is refused, and the form stays open", async () => {
+  test("a project without a name is refused, and the form stays open", async () => {
     const { ws, ui, press, type, frame } = await open()
     const count = ws.all("projects").length
     await press("c", "ctrl+s")
     expect(frame()).toContain("A project needs a name")
     await type("Harbor guide")
-    await press("tab", "tab", "return")
-    await type("navigation")
-    await press("return", "ctrl+s")
-    expect(frame()).toContain("A project needs at least one team")
     expect(ui.get().overlays).toHaveLength(1)
     expect(ws.all("projects")).toHaveLength(count)
+  })
+
+  test("enter on the only team of a new project does not take it away", async () => {
+    const { ws, press, type, frame } = await open()
+    await press("c")
+    await type("Harbor guide")
+    await press("tab", "tab", "return", "return")
+    expect(frame()).toContain("A project needs at least one team")
+    await press("ctrl+s")
+    expect(named(ws, "Harbor guide").teamIds).toEqual([ws.all("teams")[0]!.id])
   })
 
   test("e edits an existing project, and only what changed", async () => {

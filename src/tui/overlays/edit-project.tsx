@@ -49,6 +49,14 @@ export function EditProject({ project, defaults, onCreated }: EditProjectProps) 
     return { name, summary, teamIds, status, priority, leadId, memberIds, startDate, targetDate, hue }
   })
   const change = (patch: Partial<Values>) => setValues((current) => ({ ...current, ...patch }))
+  const pick = (patch: Partial<Values>) => {
+    // Enter on the only team would turn it off, and people press enter to go through the form.
+    if (patch.teamIds?.length === 0) {
+      ui.toast("A project needs at least one team", { tone: "danger" })
+      return false
+    }
+    change(patch)
+  }
   const save = () =>
     ui.perform(() => {
       if (project) updateProject(ws, project.id, { ...values, name: values.name.trim() })
@@ -79,7 +87,7 @@ export function EditProject({ project, defaults, onCreated }: EditProjectProps) 
           shown: fieldSegs(ws, theme, today, field, values),
           onPick: () =>
             ui.open(
-              <FieldMenu field={field} name={values.name.trim() || "the project"} values={values} onChange={change} />,
+              <FieldMenu field={field} name={values.name.trim() || "the project"} values={values} onChange={pick} />,
             ),
         })),
       ]}

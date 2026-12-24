@@ -50,7 +50,7 @@ function TeamList({ onOpen }: { onOpen: (teamId: string) => void }) {
         value: [
           { text: team.key, width: 7, fg: theme.soft },
           { text: String(issues.length), width: 5, align: "right" },
-          { text: " issues  ", fg: theme.faint },
+          { text: issues.length === 1 ? " issue   " : " issues  ", fg: theme.faint },
           { text: String(open.length), width: 4, align: "right" },
           { text: " open   ", fg: theme.faint },
           { text: String(people.length), width: 2, align: "right" },

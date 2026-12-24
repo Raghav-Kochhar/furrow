@@ -159,7 +159,7 @@ export function DataSettings() {
       id: "export",
       data: { run: exportAll, title: "Export everything to a file", hint: "export" },
       name: "Export",
-      value: [{ text: "Write everything to a JSON file", fg: theme.soft, grow: true }],
+      value: [{ text: "Write everything to a JSON file. furrow import reads it back", fg: theme.soft, grow: true }],
       hints: [["enter", "export"]],
     },
     { kind: "heading", name: "Start over", note: "Deletes what is here now" },

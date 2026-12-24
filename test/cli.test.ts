@@ -326,6 +326,13 @@ describe("output", () => {
     expect((await run(["cycle"])).out).toContain("1 of 3 points done")
   })
 
+  test("the last day of a cycle counts, as it does in the app", async () => {
+    const today = toDate(Date.now())
+    const { id } = currentCycle(ws, ws.all("teams")[0]!.id, today)!
+    ws.transact("Shortened the cycle", () => ws.update("cycles", id, { endDate: today }))
+    expect((await run(["cycle"])).out).toContain("1 day left")
+  })
+
   test("help and version do not open the workspace", async () => {
     const ui = new Ui(() => {}, 80, false)
     const io = { ui, errors: ui, readInput: async () => "" }
