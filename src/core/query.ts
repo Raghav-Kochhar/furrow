@@ -585,9 +585,11 @@ export function describeRule(
 ): { field: string; op: string; value: string } {
   const definition = FILTER_FIELDS.find((entry) => entry.field === rule.field)!
   const options = filterOptions(ws, rule.field, null)
+  const deletable = ["status", "label", "milestone"].includes(rule.field)
   const names = rule.values.map((value) => {
-    const deleted = /^[a-z]{3}_/.test(value) ? `a deleted ${definition.name.toLowerCase()}` : value
-    const name = options.find((option) => option.value === value)?.name ?? deleted
+    const name =
+      options.find((option) => option.value === value)?.name ??
+      (deletable ? `a deleted ${definition.name.toLowerCase()}` : value)
     if (definition.kind === "date") return isDate(value) ? formatDate(value, today) : name.toLowerCase()
     return rule.field === "status" ? name.replace(/ · .*$/, "") : name
   })

@@ -8,6 +8,7 @@ import {
   archiveDocument,
   createDocument,
   createView,
+  deleteLabel,
   favorites,
   isFavorite,
   remindAboutIssue,
@@ -79,6 +80,14 @@ describe("views", () => {
     expect(isFavorite(ws, view.id)).toBe(true)
     await app.press("z", "z")
     expect(ws.get("views", view.id)!.name).toBe("Zebra crossing")
+  })
+
+  test("a filter by a deleted label says so instead of showing an id", async () => {
+    const app = await open({ name: "views" })
+    const view = app.ws.all("views").find((entry) => entry.name === "Bugs that customers reported")!
+    await app.run(() => deleteLabel(app.ws, view.filter.rules[0]!.values[0]!))
+    await app.run(() => app.ui.go({ name: "view", viewId: view.id }))
+    expect(app.frame()).toContain("Label is a deleted label")
   })
 
   test("a favorite leaves the sidebar while it is in the archive or the trash", async () => {

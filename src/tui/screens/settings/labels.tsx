@@ -69,7 +69,7 @@ export function LabelSettings() {
     ui.open(
       <Prompt
         title={`New label for ${where}${group ? `, in the group ${group}` : ""}`}
-        onSubmit={(name) => ui.perform(() => createLabel(ws, { name, teamId, group }))}
+        onSubmit={(name) => ui.perform(() => state.point(createLabel(ws, { name, teamId, group }).id))}
       />,
     )
   }

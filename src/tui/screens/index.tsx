@@ -1,4 +1,5 @@
-import { useRoute } from "../context.tsx"
+import { useRoute, useWorkspace } from "../context.tsx"
+import { Empty } from "../kit/screen.tsx"
 import { ArchiveScreen } from "./archive.tsx"
 import { CycleScreen } from "./cycle.tsx"
 import { CyclesScreen } from "./cycles.tsx"
@@ -20,7 +21,10 @@ import { ViewsScreen } from "./views.tsx"
 
 /** The screen for the current route. The keys give every issue, project and so on a fresh screen. */
 export function ScreenFor() {
+  const ws = useWorkspace()
   const route = useRoute()
+  if ("teamId" in route && route.teamId !== null && !ws.get("teams", route.teamId))
+    return <Empty title="This team is gone" text="It was taken back with undo." keys={[["esc", "go back"]]} />
   switch (route.name) {
     case "inbox":
       return <InboxScreen />

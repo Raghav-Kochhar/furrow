@@ -81,7 +81,7 @@ export function PeopleSettings() {
         keys: ["c"],
         group: "People",
         hint: "add",
-        run: () => ui.open(<PersonForm />),
+        run: () => ui.open(<PersonForm onSaved={state.point} />),
       },
       {
         id: "people.edit",
@@ -89,7 +89,7 @@ export function PeopleSettings() {
         keys: ["e"],
         group: "People",
         hint: "edit",
-        run: () => ui.open(<PersonForm user={user} />),
+        run: () => ui.open(<PersonForm user={user} onSaved={state.point} />),
       },
       {
         id: "people.color",
@@ -125,7 +125,7 @@ export function PeopleSettings() {
   return <RowList rows={rows} state={state} height={height} onOpen={open} />
 }
 
-function PersonForm({ user }: { user?: User }) {
+function PersonForm({ user, onSaved }: { user?: User; onSaved: (userId: string) => void }) {
   const { ws, ui } = useServices()
   const theme = useTheme()
   const [name, setName] = useState(user?.name ?? "")
@@ -149,7 +149,9 @@ function PersonForm({ user }: { user?: User }) {
       title={user ? `Edit ${user.name}` : "Add a person"}
       verb="save"
       onSave={() =>
-        ui.perform(() => savePerson(ws, { id: user?.id, name, handle: handle || suggested, title, email, role, hue }))
+        ui.perform(() =>
+          onSaved(savePerson(ws, { id: user?.id, name, handle: handle || suggested, title, email, role, hue }).id),
+        )
       }
       fields={[
         {

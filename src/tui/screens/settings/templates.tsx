@@ -52,7 +52,7 @@ export function TemplateSettings() {
   const rows = roomy(list, height)
   const state = useRows(rows, useMemory("settings.templates", START))
   const { team, template } = state.data!
-  const open = () => ui.open(<TemplateForm teamId={team.id} template={template} />)
+  const open = () => ui.open(<TemplateForm teamId={team.id} template={template} onSaved={state.point} />)
   useCommands(
     [
       {
@@ -69,7 +69,7 @@ export function TemplateSettings() {
         keys: ["c"],
         group: "Templates",
         hint: "new",
-        run: () => ui.open(<TemplateForm teamId={team.id} />),
+        run: () => ui.open(<TemplateForm teamId={team.id} onSaved={state.point} />),
       },
       {
         id: "templates.delete",
@@ -98,7 +98,13 @@ const EMPTY: TemplateFields = {
 }
 const EDITOR_HEIGHT = 8
 
-function TemplateForm({ teamId: startTeam, template }: { teamId: string; template?: Template }) {
+interface TemplateFormProps {
+  teamId: string
+  template?: Template
+  onSaved: (templateId: string) => void
+}
+
+function TemplateForm({ teamId: startTeam, template, onSaved }: TemplateFormProps) {
   const { ws, ui } = useServices()
   const theme = useTheme()
   const [teamId, setTeamId] = useState(startTeam)
@@ -116,13 +122,14 @@ function TemplateForm({ teamId: startTeam, template }: { teamId: string; templat
   const save = (text = draft.text ?? fields.description) =>
     ui.perform(() => {
       const labelIds = labels.map((label) => label.id)
-      saveTemplate(ws, {
+      const saved = saveTemplate(ws, {
         id: template?.id,
         teamId,
         name: name.trim(),
         description: description.trim(),
         fields: { ...fields, labelIds, description: text },
       })
+      onSaved(saved.id)
     })
   const pickTeam = () =>
     ui.open(

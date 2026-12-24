@@ -55,7 +55,7 @@ export function TeamPage({ team, onClose }: { team: Team; onClose: () => void })
   const addTo = (category: StatusCategory) =>
     ask(`New status of the type ${CATEGORY_NAMES[category]}`, "", (name) => {
       const [, , hue] = DEFAULT_STATUSES.find(([, type]) => type === category)!
-      return ui.perform(() => createStatus(ws, team.id, name, category, hue))
+      return ui.perform(() => ui.memory.set(`${id}.stop`, createStatus(ws, team.id, name, category, hue).id))
     })
   const addStatus = () => {
     // The page keeps its cursor here. Moving it does not draw this component again, so read it when it is needed.

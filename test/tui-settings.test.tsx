@@ -116,8 +116,11 @@ describe("teams", () => {
     expect(team.key).toBe("DES")
     expect(app.ws.where("cycles", "teamId", team.id).length).toBeGreaterThan(0)
     expect(app.frame()).toContain("How the team works")
+    // Taking it back while one of its screens is open.
+    await app.run(() => app.ui.go({ name: "triage", teamId: team.id }))
     await app.press("z")
     expect(app.ws.get("teams", team.id)).toBeUndefined()
+    expect(app.frame()).toContain("This team is gone")
   })
 
   test("statuses can be added, moved within their type and deleted, but the last one of a type stays", async () => {
@@ -179,6 +182,7 @@ describe("labels", () => {
     await app.type("Research")
     await app.press("return")
     expect(label("Research")).toMatchObject({ teamId: null, group: "Type" })
+    expect(row()).toContain("Research")
     await goTo("Bug")
     await app.press("return")
     expect(app.ui.route).toEqual({ name: "label", labelId: label("Bug").id })
