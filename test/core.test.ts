@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdtempSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { addComment, deleteComment } from "../src/core/actions/comments.ts"
@@ -102,6 +102,21 @@ describe("transactions", () => {
     ws.undo()
     expect(ws.get("issues", issue.id)).toMatchObject({ priority: 0, title: "Renamed since" })
   })
+})
+
+test("a workspace opens by a bare file name and in a folder that does not exist yet", () => {
+  const folder = mkdtempSync(join(tmpdir(), "furrow-test-"))
+  const before = process.cwd()
+  try {
+    process.chdir(folder)
+    for (const path of ["bare.db", "new/folder/deep.db"]) {
+      new Workspace(path).close()
+      expect(existsSync(join(folder, path))).toBe(true)
+    }
+  } finally {
+    process.chdir(before)
+    rmSync(folder, { recursive: true, force: true })
+  }
 })
 
 describe("two processes on one file", () => {

@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite"
 import { mkdirSync } from "node:fs"
 import { homedir } from "node:os"
-import { dirname, join } from "node:path"
+import { dirname, join, resolve } from "node:path"
 import { TABLES, TABLE_NAMES, type ColumnKind, type TableName, type Tables } from "./schema.ts"
 
 const SQL_TYPES: Record<ColumnKind, string> = {
@@ -37,7 +37,8 @@ export function defaultDbPath(): string {
 
 /** Opens the database file, creating it and adding any missing tables or columns. */
 export function openDb(path: string): Database {
-  if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true })
+  // A bare file name has the folder ".", which mkdir refuses on Windows. The full path works everywhere.
+  if (path !== ":memory:") mkdirSync(dirname(resolve(path)), { recursive: true })
   const db = new Database(path, { create: true })
   const tables = db.query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'table'").all()
   if (tables.length > 0 && !tables.some(({ name }) => name === "issues_fts")) {
