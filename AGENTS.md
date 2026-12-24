@@ -76,7 +76,8 @@ action of a stop the key `return` and a hint. `useSize()` inside a page is the r
 `PAGE_EDGES`.
 
 **Writing.** Text that people write in Markdown is edited in place with `<MarkdownEditor name saved onSave onClose>` from
-`kit/editor.tsx`. It keeps what is not saved in memory under its name, however the user leaves. `useDraft(name)` tells a screen
+`kit/editor.tsx`. It keeps what is not saved in memory under its name, however the user leaves, and in the workspace while the
+app is closed. A form that holds other text saves it in `ui.onQuit`. `useDraft(name)` tells a screen
 about such text and has the command that discards it, and `<UnsavedLine>` shows it. On a page, `usePageEditor(pageId)` says which
 editor is open and moves the cursor, and `<DescriptionStop>` is a whole description. `src/tui/comments/` has `<Thread>` and
 `<CommentField>` for anything with comments, and `<UpdateStop>` and `<UpdateEditor>` for status updates.

@@ -34,6 +34,10 @@ that runs without Bun.
 - **Pull requests** from GitHub next to their issues, read through your own `gh` login. Opening one starts the issue, and
   merging it finishes the issue.
 
+It is made for one person on one computer: there are no accounts, no server and no sync between computers. The people in
+a workspace are names to give work to. Files and pictures are linked, not stored. Furrow talks to GitHub through `gh`,
+and to nothing else.
+
 ## Keys to know first
 
 | Key | What it does |
