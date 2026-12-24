@@ -7,6 +7,7 @@ import { dateMs, plural } from "../../core/util.ts"
 import { useServices, useTheme, useToday, type Services } from "../context.tsx"
 import { useCommands, type Command } from "../keys.tsx"
 import { Prompt } from "../kit/dialog.tsx"
+import { cutText } from "../kit/line.tsx"
 import { Picker } from "../kit/picker.tsx"
 import {
   AssigneePicker,
@@ -57,7 +58,7 @@ function CopyMenu({ ids }: { ids: string[] }) {
       items={choices.map(({ id, name, text }) => ({
         id,
         name,
-        aside: [{ text: text.split("\n")[0]!.slice(0, 44), fg: theme.faint }],
+        aside: [{ text: cutText(text.split("\n")[0]!, 40), fg: theme.faint }],
       }))}
       onPick={(id) => {
         const choice = choices.find((entry) => entry.id === id)!

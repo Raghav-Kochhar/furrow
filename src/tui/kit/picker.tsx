@@ -188,7 +188,8 @@ export function Picker(props: PickerProps) {
           setSettled(false)
         }}
         onChoose={(row) => (multi ? toggle(row) : choose(row))}
-        onPoint={(row) => move(selectable.indexOf(row))}
+        // The pointer can report the row that it is on after a click there, and that is no move.
+        onPoint={(row) => row !== selectable[position] && move(selectable.indexOf(row))}
       />
     </Dialog>
   )
@@ -234,7 +235,13 @@ function PickerBody({
           if (row.kind === "heading") return <Line width={inner} segs={[{ text: row.name, fg: theme.faint }]} />
           const on = index === cursor
           const background = on ? theme.cursor : undefined
-          const press = { onClick: () => onChoose(row), onHover: (over: boolean) => over && onPoint(index) }
+          const press = {
+            onClick: () => {
+              onPoint(index)
+              onChoose(row)
+            },
+            onHover: (over: boolean) => over && onPoint(index),
+          }
           if (row.kind === "create") {
             return (
               <Line

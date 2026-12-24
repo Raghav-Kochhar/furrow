@@ -2,7 +2,7 @@ import { useState } from "react"
 import { useSize, useTheme } from "../context.tsx"
 import type { ListedCommand } from "../keys.tsx"
 import { Dialog, Field } from "../kit/dialog.tsx"
-import { Line, Rule, type Segs } from "../kit/line.tsx"
+import { Line, Rule, textWidth, type Segs } from "../kit/line.tsx"
 import { VirtualList } from "../kit/virtual-list.tsx"
 import { useCommands } from "../keys.tsx"
 
@@ -82,10 +82,13 @@ function HelpBody({ columns, rows, top, query, onQuery }: HelpBodyProps) {
   const cell = (row: Row | undefined): Segs => {
     if (!row) return [{ text: "", width: half }]
     if ("heading" in row) return [{ text: row.heading, width: half, fg: theme.accent, bold: true }]
-    const keys = row.command.keys.slice(0, 2).join("  ")
+    const { title, keys } = row.command
+    const both = `  ${keys.slice(0, 2).join("  ")}`
+    // The second key only shows where it does not cut the title.
+    const shown = textWidth(title) + textWidth(both) <= half ? both : `  ${keys[0]}`
     return [
-      { text: row.command.title, width: half - 16, fg: theme.soft },
-      { text: keys, width: 16, align: "right", fg: theme.text },
+      { text: title, width: half - textWidth(shown), fg: theme.soft },
+      { text: shown, fg: theme.text },
     ]
   }
   return (

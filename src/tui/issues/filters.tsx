@@ -239,6 +239,8 @@ export function saveAsView(ws: Workspace, ui: UiStore, teamId: string | null, li
 
 interface FilterBarProps extends FilterProps {
   display: Display
+  /** How many issues the next change applies to, also those in collapsed groups. Zero without a selection. */
+  selected: number
   shown: number
   total: number
   /** The quick text filter, or null while it is closed. */
@@ -266,8 +268,21 @@ const GROUP_NAMES = {
 
 /** The row above a list: active filters on the left, how the list is arranged on the right. */
 export function FilterBar(props: FilterBarProps) {
-  const { teamId, filter, onChange, display, shown, total, find, finding, onFind, onFindDone, onOpenDisplay, changed } =
-    props
+  const {
+    teamId,
+    filter,
+    onChange,
+    display,
+    selected,
+    shown,
+    total,
+    find,
+    finding,
+    onFind,
+    onFindDone,
+    onOpenDisplay,
+    changed,
+  } = props
   const { ws, ui } = useServices()
   const theme = useTheme()
   const today = useToday()
@@ -296,6 +311,7 @@ export function FilterBar(props: FilterBarProps) {
   const right: Segs = [
     changed && { text: " save ", fg: theme.onAccent, bg: theme.accent, onClick: changed.onSave },
     changed && { text: " reset ", fg: theme.soft, onClick: changed.onReset },
+    selected > 0 && { text: ` ✓ ${selected} selected `, fg: theme.accent },
     { text: ` ${arranged.filter(Boolean).join(" · ")} `, fg: theme.faint, drop: 1, onClick: onOpenDisplay },
     { text: display.layout === "board" ? "▥ " : "☰ ", fg: theme.soft, onClick: onOpenDisplay },
   ]

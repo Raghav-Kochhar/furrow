@@ -427,6 +427,7 @@ export function IssueBrowser({
         filter={filter}
         onChange={setFilter}
         display={display}
+        selected={liveSelection.length}
         shown={result.issues.length}
         total={result.unfiltered}
         find={find}

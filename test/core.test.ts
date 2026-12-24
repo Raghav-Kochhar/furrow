@@ -606,14 +606,30 @@ describe("text helpers", () => {
   test("an issue that is moved in the manual order never shares a place with another one", () => {
     const ws = workspace()
     const issues = ["A", "B", "C", "D"].map((title) => make(ws, title))
-    const [a, b, c, d] = issues.map((issue) => issue.id) as [string, string, string, string]
-    // New issues go to the top, so D comes first. A list that hides C puts D right after B.
-    reorderIssue(ws, d, b, a)
-    reorderIssue(ws, c, a, null)
-    reorderIssue(ws, b, c, null)
+    const [a, , c, d] = issues.map((issue) => issue.id) as [string, string, string, string]
+    // New issues go to the top, so D comes first. The list hides B, which lies between C and A.
+    reorderIssue(ws, d, c, a)
     const places = ws.all("issues").toSorted((x, y) => x.sortOrder - y.sortOrder)
-    expect(places.map(({ title }) => title)).toEqual(["D", "A", "C", "B"])
+    expect(places.map(({ title }) => title)).toEqual(["C", "D", "B", "A"])
     expect(new Set(places.map(({ sortOrder }) => sortOrder)).size).toBe(4)
+  })
+
+  test("an issue blocks others only until one of the two is finished", () => {
+    const ws = workspace()
+    const [first, second] = [make(ws, "First"), make(ws, "Second")]
+    relateIssues(ws, first.id, "blocks", second.id)
+    const rules = [{ field: "relation" as const, op: "is" as const, values: ["blocking"] }]
+    const blocking = () => {
+      const display = { ...DEFAULT_DISPLAY, completed: "all" } as const
+      const query = { base: () => true, filter: { match: "all" as const, rules }, display, now: ws.now() }
+      return queryIssues(ws, query).issues.map((issue) => issue.title)
+    }
+    expect(blocking()).toEqual(["First"])
+    updateIssues(ws, [second.id], { statusId: to(ws, "completed") })
+    expect(blocking()).toEqual([])
+    updateIssues(ws, [second.id], { statusId: to(ws, "started") })
+    updateIssues(ws, [first.id], { statusId: to(ws, "completed") })
+    expect(blocking()).toEqual([])
   })
 
   test("a cycle takes only the issues of its team, and the message counts only those", () => {

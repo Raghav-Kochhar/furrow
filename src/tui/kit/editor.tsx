@@ -171,7 +171,7 @@ export function mentionSegs(theme: Theme, people: User[]): Segs {
   return [
     { text: "tab ", fg: theme.accent, bold: true },
     ...people.flatMap((user, i) => [
-      avatarSeg(theme, user),
+      { ...avatarSeg(theme, user), drop: i },
       { text: ` ${user.handle}   `, fg: i === 0 ? theme.text : theme.faint, drop: i },
     ]),
   ]

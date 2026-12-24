@@ -136,6 +136,19 @@ test("in a multi menu, tab then enter keeps the choice, and typing after tab add
   expect(labels()).toEqual([...before, "Performance"])
 })
 
+test("in a multi menu, enter after a click keeps the choice", async () => {
+  await open()
+  const issue = current()
+  await app.press("l")
+  const lines = app.frame().split("\n")
+  const y = lines.findIndex((line) => line.includes("Performance"))
+  await app.click(lines[y]!.indexOf("Performance"), y)
+  await app.press("return")
+  expect(app.ui.get().overlays).toHaveLength(0)
+  const names = app.ws.get("issues", issue.id)!.labelIds.map((id) => app.ws.get("labels", id)!.name)
+  expect(names).toContain("Performance")
+})
+
 describe("filters and layouts", () => {
   test("a typed value becomes a filter, and shift+f clears it", async () => {
     await open()
@@ -324,7 +337,7 @@ test("words to find narrow down a filter that matches any condition", async () =
   await choose("urgent")
   await choose("bug")
   await choose("match any")
-  expect(app.frame()).toContain(" or ")
+  expect(app.frame()).toContain("Urgent ✗  or  Label")
   const shown = () => Number(/(\d+) of \d+ · by/.exec(app.frame())![1])
   const before = shown()
   await app.press("ctrl+f")
@@ -349,6 +362,16 @@ test("space shows the preview next to a list with little room, or below it", asy
   expect(app.frame()).toContain("updated ")
   await app.resize(80, 24)
   expect(app.frame()).toContain("updated ")
+})
+
+test("the bar counts the selected issues, also when their group is folded", async () => {
+  await open()
+  await app.press("x", "j", "x")
+  expect(app.frame()).toContain("2 selected")
+  await app.press("left")
+  expect(app.frame()).toContain("2 selected")
+  await app.press("escape")
+  expect(app.frame()).not.toContain("selected")
 })
 
 test("a move that a board cannot make says so", async () => {
