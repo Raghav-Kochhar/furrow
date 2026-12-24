@@ -4,7 +4,14 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { addComment } from "../src/core/actions/comments.ts"
 import { maintainCycles } from "../src/core/actions/cycles.ts"
-import { archiveIssues, createIssue, relateIssues, toggleLabel, updateIssues } from "../src/core/actions/issues.ts"
+import {
+  archiveIssues,
+  createIssue,
+  deleteIssues,
+  relateIssues,
+  toggleLabel,
+  updateIssues,
+} from "../src/core/actions/issues.ts"
 import {
   createLabel,
   createStatus,
@@ -29,7 +36,7 @@ import {
   subIssues,
   teamCycles,
 } from "../src/core/model.ts"
-import { DEFAULT_DISPLAY, NO_FILTER, queryIssues } from "../src/core/query.ts"
+import { DEFAULT_DISPLAY, NO_FILTER, filterOptions, queryIssues } from "../src/core/query.ts"
 import type { Display, Filter, Issue } from "../src/core/schema.ts"
 import { search } from "../src/core/search.ts"
 import { DAY, dateMs, formatAge, formatDue, fuzzy, parseDate, slugify, toDate } from "../src/core/util.ts"
@@ -359,6 +366,43 @@ describe("queries", () => {
     expect(list("all", rule("due", "before", "+7d"))).toEqual(["Mine"])
     expect(list("all", rule("text", "is", "nobody"))).toEqual(["Nobody's"])
     expect(list("all", rule("status", "is"))).toHaveLength(3)
+  })
+
+  test("a reversed order keeps issues without a value at the end", () => {
+    const ws = workspace()
+    make(ws, "None")
+    make(ws, "Soon", { dueDate: "2026-06-12", priority: 1 })
+    make(ws, "Later", { dueDate: "2026-07-20", priority: 4 })
+    for (const orderBy of ["due", "priority"] as const) {
+      expect(titles(run(ws, NO_FILTER, { orderBy }).issues)).toEqual(["Soon", "Later", "None"])
+      expect(titles(run(ws, NO_FILTER, { orderBy, descending: true }).issues)).toEqual(["Later", "Soon", "None"])
+    }
+  })
+
+  test("only what is still there makes an issue a sub-issue or a blocker", () => {
+    const ws = workspace()
+    const parent = make(ws, "Parent")
+    const child = make(ws, "Child", { parentId: parent.id })
+    relateIssues(ws, child.id, "blocks", parent.id)
+    const relation = (value: string): Filter => ({
+      match: "all",
+      rules: [{ field: "relation", op: "is", values: [value] }],
+    })
+    expect(titles(run(ws, NO_FILTER, { subIssues: false }).issues)).toEqual(["Parent"])
+    expect(titles(run(ws, relation("blocking")).issues)).toEqual(["Child"])
+    deleteIssues(ws, [parent.id])
+    expect(titles(run(ws, NO_FILTER, { subIssues: false }).issues)).toEqual(["Child"])
+    expect(titles(run(ws, relation("blocking")).issues)).toEqual([])
+    expect(titles(run(ws, relation("sub")).issues)).toEqual([])
+  })
+
+  test("the estimate filter offers the scale of the team", () => {
+    const ws = workspace()
+    const shirts = createTeam(ws, { key: "APP", name: "Apps", estimates: "shirt" })
+    const powers = createTeam(ws, { key: "OPS", name: "Operations", estimates: "exponential" })
+    const names = (teamId: string) => filterOptions(ws, "estimate", teamId).map((option) => option.name)
+    expect(names(shirts.id)).toEqual(["No estimate", "XS", "S", "M", "L", "XL"])
+    expect(names(powers.id)).toEqual(["No estimate", "1 point", "2 points", "4 points", "8 points", "16 points"])
   })
 
   test("old finished issues and archived issues stay out of the list", () => {

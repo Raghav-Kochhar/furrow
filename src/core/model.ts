@@ -245,12 +245,28 @@ export function relationsOf(
 export function isBlocked(ws: Workspace, issue: Issue): boolean {
   return ws
     .where("relations", "otherId", issue.id)
-    .some((relation) => relation.type === "blocks" && blockerIsOpen(ws, relation.issueId))
+    .some((relation) => relation.type === "blocks" && isActive(ws, relation.issueId))
 }
 
-function blockerIsOpen(ws: Workspace, id: string): boolean {
-  const blocker = ws.get("issues", id)
-  return blocker !== undefined && isLive(blocker) && isOpen(ws, blocker)
+/** True while this open issue blocks another open one. */
+export function isBlocking(ws: Workspace, issue: Issue): boolean {
+  return (
+    isActive(ws, issue.id) &&
+    ws
+      .where("relations", "issueId", issue.id)
+      .some((relation) => relation.type === "blocks" && isActive(ws, relation.otherId))
+  )
+}
+
+function isActive(ws: Workspace, id: string): boolean {
+  const issue = ws.get("issues", id)
+  return issue !== undefined && isLive(issue) && isOpen(ws, issue)
+}
+
+/** True when the issue has a parent that is still there. Without it, the issue stands on its own. */
+export function isSubIssue(ws: Workspace, issue: Issue): boolean {
+  const parent = ws.get("issues", issue.parentId)
+  return parent !== undefined && isLive(parent)
 }
 
 export function branchName(ws: Workspace, issue: Issue): string {

@@ -6,7 +6,10 @@ import {
   compareStatus,
   cycleName,
   cyclePhase,
+  estimateOptions,
   isBlocked,
+  isBlocking,
+  isSubIssue,
   isLive,
   issueKey,
   issueLabels,
@@ -26,7 +29,7 @@ import type {
   Status,
   StatusCategory,
 } from "./schema.ts"
-import { DAY, addDays, toDate } from "./util.ts"
+import { DAY, addDays, plural, toDate } from "./util.ts"
 import type { Workspace } from "./workspace.ts"
 
 export const NO_FILTER: Filter = { match: "all", rules: [] }
@@ -95,9 +98,8 @@ function fieldValues(ws: Workspace, issue: Issue, field: FilterField, today: str
     case "relation": {
       const values: string[] = []
       if (isBlocked(ws, issue)) values.push("blocked")
-      if (ws.where("relations", "issueId", issue.id).some((relation) => relation.type === "blocks"))
-        values.push("blocking")
-      if (issue.parentId) values.push("sub")
+      if (isBlocking(ws, issue)) values.push("blocking")
+      if (isSubIssue(ws, issue)) values.push("sub")
       if (ws.where("issues", "parentId", issue.id).some(isLive)) values.push("parent")
       if (ws.where("links", "issueId", issue.id).some((link) => link.kind === "pr")) values.push("pr")
       return values
@@ -378,12 +380,17 @@ export function queryIssues(ws: Workspace, query: IssueQuery): IssueResult {
     )
   const found = base.filter(
     (issue) =>
-      (display.subIssues || issue.parentId === null) &&
+      (display.subIssues || !isSubIssue(ws, issue)) &&
       withinCompletedWindow(ws, issue, display.completed, now) &&
       matchesFilter(ws, issue, filter, today),
   )
   const compare = compareIssues(ws, display.orderBy)
-  found.sort(display.descending ? (a, b) => -compare(a, b) : compare)
+  // Issues without a value stay at the end in both directions.
+  const lacksValue = (issue: Issue) =>
+    (display.orderBy === "due" && issue.dueDate === null) ||
+    (display.orderBy === "estimate" && issue.estimate === null) ||
+    (display.orderBy === "priority" && issue.priority === 0)
+  found.sort(display.descending ? (a, b) => Number(lacksValue(a)) - Number(lacksValue(b)) || -compare(a, b) : compare)
 
   const teamIds = new Set(base.map((issue) => issue.teamId))
   // A status board always shows its columns, because an empty column is a place to move cards to.
@@ -517,11 +524,19 @@ export function filterOptions(ws: Workspace, field: FilterField, teamId: string 
       ]
     case "team":
       return ws.all("teams").map(row)
-    case "estimate":
+    case "estimate": {
+      const teams = teamId === null ? ws.all("teams") : ws.where("teams", "id", teamId)
+      const scales = [...new Set(teams.map((team) => team.estimates))]
+      const names = new Map(scales.flatMap(estimateOptions).map(({ value, name }) => [value, name]))
+      // Letters only fit when every team uses them. A mix of teams shows plain numbers.
+      const letters = scales.length === 1 && scales[0] === "shirt"
       return [
         plain("none", "No estimate"),
-        ...["1", "2", "3", "5", "8", "13"].map((value) => plain(value, `${value} points`)),
+        ...[...names]
+          .toSorted(([a], [b]) => a - b)
+          .map(([value, name]) => plain(String(value), letters ? name : plural(value, "point"))),
       ]
+    }
     case "relation":
       return RELATION_FILTERS.map(([value, name]) => plain(value, name))
     case "due":
@@ -554,7 +569,8 @@ export function describeRule(ws: Workspace, rule: FilterRule): { field: string; 
   const definition = FILTER_FIELDS.find((entry) => entry.field === rule.field)!
   const options = filterOptions(ws, rule.field, null)
   const names = rule.values.map((value) => {
-    const name = options.find((option) => option.value === value)?.name ?? value
+    const deleted = /^[a-z]{3}_/.test(value) ? `a deleted ${definition.name.toLowerCase()}` : value
+    const name = options.find((option) => option.value === value)?.name ?? deleted
     return rule.field === "status" ? name.replace(/ · .*$/, "") : name
   })
   const unique = [...new Set(names)]
