@@ -326,17 +326,17 @@ describe("speed", () => {
   test("velocity compares the first day's scope with the result", () => {
     const { ws, teamId, now } = history()
     const rows = (count: number) =>
-      velocity(ws, teamId, now, count).map(({ cycle, planned, done }) => [cycle.id, planned, done])
+      velocity(ws, teamId, now, count).map(({ cycle, planned, total, done }) => [cycle.id, planned, total, done])
     expect(rows(5)).toEqual([
-      ["oldest", 0, 0],
-      ["previous", 7, 5],
-      ["current", 16, 4],
+      ["oldest", 0, 0, 0],
+      ["previous", 7, 7, 5],
+      ["current", 16, 11, 4],
     ])
     expect(rows(1)).toEqual([
-      ["previous", 7, 5],
-      ["current", 16, 4],
+      ["previous", 7, 7, 5],
+      ["current", 16, 11, 4],
     ])
-    expect(rows(0)).toEqual([["current", 16, 4]])
+    expect(rows(0)).toEqual([["current", 16, 11, 4]])
   })
 })
 

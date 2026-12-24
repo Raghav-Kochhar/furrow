@@ -305,6 +305,8 @@ export interface CycleVelocity {
   cycle: Cycle
   /** The scope at the end of the first day. */
   planned: number
+  /** The scope at the end of the last day, or so far. Unfinished issues of a past cycle have moved on since. */
+  total: number
   /** The work done by the end of the last day, or so far. */
   done: number
 }
@@ -318,7 +320,7 @@ export function velocity(ws: Workspace, teamId: string, now: number, count: numb
   const spans = membership(ws, "cycleId", now, "points")
   return [...past.slice(Math.max(0, past.length - count)), ...current].map((cycle) => {
     const { scope, done } = levels(spans.get(cycle.id) ?? [], [dayEnd(cycle.startDate), dayEnd(cycle.endDate)], now)
-    return { cycle, planned: scope[0]!, done: done[1]! }
+    return { cycle, planned: scope[0]!, total: scope[1]!, done: done[1]! }
   })
 }
 

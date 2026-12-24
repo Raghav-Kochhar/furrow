@@ -5,6 +5,7 @@ import { updateIssues } from "../src/core/actions/issues.ts"
 import { breakdown, cycleBurnup } from "../src/core/insights.ts"
 import { categoryOf, currentCycle, cycleIssues, cycleName, teamCycles } from "../src/core/model.ts"
 import type { Cycle } from "../src/core/schema.ts"
+import { DEFAULT_DISPLAY } from "../src/core/query.ts"
 import { toDate } from "../src/core/util.ts"
 import type { Workspace } from "../src/core/workspace.ts"
 import { cyclePace } from "../src/tui/charts/pace.ts"
@@ -262,6 +263,9 @@ describe("insights", () => {
 
   test("a number opens exactly as many issues as it says", async () => {
     await open("insights")
+    // Also when the list hid something before.
+    const apps = app.ws.all("teams").find((team) => team.key === "APP")!
+    app.ui.memory.set(`issues.${apps.id}.all.display`, { ...DEFAULT_DISPLAY, subIssues: false })
     await app.press("a")
     await app.type("apps")
     await app.press("return")

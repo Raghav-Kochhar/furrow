@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { updateCycle } from "../../core/actions/cycles.ts"
 import { cycleBurnup, velocity } from "../../core/insights.ts"
 import {
@@ -91,7 +91,7 @@ export function CyclesScreen({ teamId }: { teamId: string }) {
         keys: ["t"],
         hint: table ? "chart" : "table",
         group: "Cycles",
-        when: charted,
+        when: charted && current !== undefined,
         run: () => setTable(!table),
       },
     ],
@@ -102,11 +102,6 @@ export function CyclesScreen({ teamId }: { teamId: string }) {
   const finished = speeds.filter(({ cycle }) => cyclePhase(cycle, today) === "past").slice(-CHART_CYCLES)
   const average = finished.reduce((sum, speed) => sum + speed.done, 0) / Math.max(1, finished.length)
   const chartHeight = charted ? Math.max(8, Math.round((height - 1) / 3)) : 0
-  // The work that a finished cycle held on its last day. Unfinished issues have moved on since.
-  const held = useMemo(
-    () => new Map(finished.map(({ cycle }) => [cycle.id, cycleBurnup(ws, cycle, now, "points").scope.at(-1)!])),
-    [ws, ws.version, teamId, today],
-  )
 
   const datesOf = (cycle: Cycle) => `${formatDate(cycle.startDate, today)} to ${formatDate(cycle.endDate, today)}`
   const names = Math.max(8, ...cycles.map((cycle) => Math.min(24, textWidth(cycleName(cycle))))) + 2
@@ -119,8 +114,7 @@ export function CyclesScreen({ teamId }: { teamId: string }) {
     const phase = cyclePhase(cycle, today)
     const speed = speeds.find((entry) => entry.cycle.id === cycle.id)
     const progress = progressOf(ws, cycleIssues(ws, cycle.id))
-    const before = held.get(cycle.id)
-    const total = before ?? progress.total
+    const total = speed?.total ?? progress.total
     return (
       <Line
         width={inner}

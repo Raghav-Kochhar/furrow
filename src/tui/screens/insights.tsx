@@ -59,10 +59,10 @@ function showIssues(ui: UiStore, teamId: string, rules: FilterRule[]): void {
   const list = `issues.${teamId}.all`
   ui.memory.set(`${list}.filter`, { match: "all", rules })
   ui.memory.delete(`${list}.find`)
-  if (rules.some((rule) => rule.field === "completed")) {
-    const display = (ui.memory.get(`${list}.display`) as Display | undefined) ?? DEFAULT_DISPLAY
-    ui.memory.set(`${list}.display`, { ...display, completed: "all" })
-  }
+  // The list must not hide any of the issues that the number counts.
+  const display = (ui.memory.get(`${list}.display`) as Display | undefined) ?? DEFAULT_DISPLAY
+  const completed = rules.some((rule) => rule.field === "completed") ? "all" : display.completed
+  ui.memory.set(`${list}.display`, { ...display, subIssues: true, completed })
   ui.go({ name: "issues", teamId, tab: "all" })
 }
 

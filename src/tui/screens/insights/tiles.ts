@@ -41,12 +41,17 @@ export function insightTiles(ws: Workspace, issues: readonly Issue[], now: numbe
       [{ field: "completed", op: "after", values: ["30d"] }],
       (time) => percentiles(cycleTimes(ws, issues, time, 30).map((entry) => entry.days))?.p50 ?? 0,
     ),
-    tile(
-      "Open bugs",
-      false,
-      [open, { field: "label", op: "is", values: bugs.map((label) => label.id) }],
-      (time) => openAt(time).filter(isBug).length,
-    ),
+    // Without such a label there is nothing to count.
+    ...(bugs.length > 0
+      ? [
+          tile(
+            "Open bugs",
+            false,
+            [open, { field: "label", op: "is", values: bugs.map((label) => label.id) }],
+            (time) => openAt(time).filter(isBug).length,
+          ),
+        ]
+      : []),
     tile(
       "Overdue",
       false,
