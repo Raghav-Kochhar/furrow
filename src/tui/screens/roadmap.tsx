@@ -62,7 +62,8 @@ export function RoadmapScreen() {
   const plan = rows.flatMap((row) => (row.kind === "project" && row.id === project?.id ? row.plan : []))[0]
 
   const side = clamp(Math.floor(width * 0.32), 26, 36)
-  const chartHeight = height - 1 - (pane ? PANE_HEIGHT : 0)
+  const paneHeight = pane ? Math.min(PANE_HEIGHT, Math.floor(height / 2)) : 0
+  const chartHeight = height - 1 - paneHeight
   const taken = (lines: number) => 3 + groups.length + projects.length * lines
   const lines = taken(3) <= chartHeight ? 3 : chartHeight >= 26 || taken(2) <= chartHeight ? 2 : 1
 
@@ -254,7 +255,7 @@ export function RoadmapScreen() {
             />
           </SizeProvider>
           {pane && (
-            <SizeProvider value={{ width, height: PANE_HEIGHT }}>
+            <SizeProvider value={{ width, height: paneHeight }}>
               <ProjectPane project={project} />
             </SizeProvider>
           )}

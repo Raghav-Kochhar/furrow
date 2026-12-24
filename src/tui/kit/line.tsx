@@ -35,19 +35,23 @@ export const textWidth = (text: string): number => Bun.stringWidth(text)
 
 const graphemes = new Intl.Segmenter()
 
+/** As much of the beginning of a text as fits into a number of cells. */
+function beginning(text: string, width: number): string {
+  let out = ""
+  let used = 0
+  for (const { segment } of graphemes.segment(text)) {
+    used += textWidth(segment)
+    if (used > width) break
+    out += segment
+  }
+  return out
+}
+
 /** Shortens text to a number of cells and marks the cut with "…". */
 export function cutText(text: string, width: number): string {
   if (width <= 0) return ""
   if (textWidth(text) <= width) return text
-  let out = ""
-  let used = 0
-  for (const { segment } of graphemes.segment(text)) {
-    const cells = textWidth(segment)
-    if (used + cells > width - 1) break
-    out += segment
-    used += cells
-  }
-  return `${out.trimEnd()}…`
+  return `${beginning(text, width - 1).trimEnd()}…`
 }
 
 /** Cuts or pads text to exactly `width` cells. */
@@ -66,29 +70,39 @@ export interface Placed {
 
 const MIN_GROW = 16
 
-/** Breaks text into at most `lines` lines at spaces. The last line is cut when the text is longer. */
+/**
+ * Breaks text into at most `lines` lines. It breaks at spaces, and inside of a word that is longer than a line, which
+ * is how text in scripts without spaces wraps. The last line is cut when the text is longer.
+ */
 export function wrapText(text: string, width: number, lines: number): string[] {
   const out: string[] = []
-  let line = ""
-  const words = text.split(/\s+/).filter(Boolean)
-  for (const [i, word] of words.entries()) {
-    const longer = line ? `${line} ${word}` : word
-    if (textWidth(longer) <= width) line = longer
-    else if (out.length === lines - 1)
-      return [...out, cutText([line, ...words.slice(i)].filter(Boolean).join(" "), width)]
-    else {
-      if (line) out.push(line)
-      line = word
-    }
+  let rest = text.trim().replace(/\s+/g, " ")
+  while (out.length < lines - 1 && textWidth(rest) > width) {
+    const line = beginning(rest, width)
+    const space = rest[line.length] === " " ? line.length : line.lastIndexOf(" ")
+    const [word = ""] = rest.slice(space + 1).split(" ", 1)
+    const end = space > 0 && textWidth(word) <= width ? space : line.length
+    out.push(rest.slice(0, end).trimEnd())
+    rest = rest.slice(end).trimStart()
   }
-  return [...out, cutText(line, width)]
+  return [...out, cutText(rest, width)]
+}
+
+const natural = (seg: Seg) => seg.width ?? textWidth(seg.text)
+
+/** The cells that segments take when nothing is dropped or cut. */
+export const segsWidth = (segs: Segs): number => segs.reduce((sum, seg) => sum + (seg ? natural(seg) : 0), 0)
+
+/** Drops and cuts segments to at most `width` cells, for the part of a line that gives way to the rest. */
+export function cutSegs(segs: Segs, width: number): Segs {
+  if (segsWidth(segs) <= width) return segs
+  return placeSegs(segs, width).map(({ seg, text, width: cells }) => ({ ...seg, text, width: cells, drop: 0 }))
 }
 
 /** Fits segments into `width` cells: drops, cuts and pads them. The result always fills the width. */
 export function placeSegs(segs: Segs, width: number): Placed[] {
   let list = segs.filter((seg): seg is Seg => Boolean(seg))
-  const natural = (seg: Seg) => seg.width ?? textWidth(seg.text)
-  const fixedWidth = () => list.reduce((sum, seg) => (seg.grow ? sum : sum + natural(seg)), 0)
+  const fixedWidth = () => segsWidth(list.filter((seg) => !seg.grow))
   const growing = list.find((seg) => seg.grow)
   const wanted = growing && !growing.fill ? Math.min(textWidth(growing.text), growing.min ?? MIN_GROW) : 0
   while (fixedWidth() + wanted > width) {

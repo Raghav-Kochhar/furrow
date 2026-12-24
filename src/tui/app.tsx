@@ -22,6 +22,7 @@ import {
   useWorkspace,
 } from "./context.tsx"
 import { ScopeContext, createKeys, listCommands, useCommands, type Keys } from "./keys.tsx"
+import { Line, wrapText } from "./kit/line.tsx"
 import { CreateIssue } from "./overlays/create-issue.tsx"
 import { Help } from "./overlays/help.tsx"
 import { Palette } from "./overlays/palette.tsx"
@@ -36,6 +37,9 @@ import { Welcome } from "./welcome.tsx"
 
 /** Below this width the sidebar only shows while it has the keyboard. */
 const SIDEBAR_MIN_WIDTH = 96
+/** The smallest window that every screen fits in. */
+const MIN_WIDTH = 40
+const MIN_HEIGHT = 12
 const SYNC_MS = 400
 const TICK_MS = 15_000
 
@@ -95,7 +99,9 @@ export function mountApp(options: AppOptions): { ui: UiStore; keymap: Keys; unmo
 function Root({ splash, onError }: { splash: boolean; onError: (error: unknown) => void }) {
   const ws = useWorkspace()
   const theme = useTheme()
-  const { width, height } = useTerminalDimensions()
+  const terminal = useTerminalDimensions()
+  const width = Math.max(terminal.width, MIN_WIDTH)
+  const height = Math.max(terminal.height, MIN_HEIGHT)
   const [ready] = useState(() => ws.setting("me", "") !== "")
   return (
     <SizeProvider value={{ width, height }}>
@@ -104,8 +110,22 @@ function Root({ splash, onError }: { splash: boolean; onError: (error: unknown) 
         <Overlays />
         <Toasts width={width} bottom={1} />
         {splash && ready && <Splash />}
+        {(width > terminal.width || height > terminal.height) && <TooSmall {...terminal} />}
       </box>
     </SizeProvider>
+  )
+}
+
+/** Covers a window that is too small. Everything stays open below, so making it larger brings it back. */
+function TooSmall({ width, height }: { width: number; height: number }) {
+  const theme = useTheme()
+  const text = `Furrow needs ${MIN_WIDTH} columns and ${MIN_HEIGHT} rows. Please make this window larger.`
+  return (
+    <box position="absolute" left={0} top={0} width={width} height={height} zIndex={1000} backgroundColor={theme.bg}>
+      {wrapText(text, width, height).map((line, i) => (
+        <Line key={i} width={width} segs={[{ text: line }]} />
+      ))}
+    </box>
   )
 }
 

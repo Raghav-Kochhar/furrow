@@ -4,7 +4,7 @@ import { useCommands } from "../keys.tsx"
 import { mix } from "../theme/color.ts"
 import type { Theme } from "../theme/themes.ts"
 import { keySeg } from "./glyphs.ts"
-import { Line, textWidth, wrapText, type Seg, type Segs } from "./line.tsx"
+import { Line, cutSegs, segsWidth, textWidth, wrapText, type Seg, type Segs } from "./line.tsx"
 
 export interface Tab {
   id: string
@@ -24,6 +24,9 @@ interface ScreenProps {
   toolbar?: ReactNode
   children: ReactNode
 }
+
+/** Cells that the title keeps on a narrow screen. */
+const MIN_TITLE = 16
 
 /** The frame of every screen: a title row with tabs, an optional toolbar, and the content below. */
 export function Screen({ title, tabs = [], tab, onTab, meta = [], toolbar, children }: ScreenProps) {
@@ -64,12 +67,15 @@ export function Screen({ title, tabs = [], tab, onTab, meta = [], toolbar, child
     ]
   })
   const rows = toolbar ? 2 : 1
+  // A long title gives way to the tabs and to the facts on the right that always show.
+  const beside = segsWidth(tabSegs) + segsWidth(meta.filter((seg) => seg && !seg.drop))
+  const head = cutSegs(title, Math.max(MIN_TITLE, width - beside - 4))
   return (
     <box width={width} height={height} flexDirection="column">
       <Line
         width={width}
         bg={theme.side}
-        segs={[{ text: " " }, ...title, { text: "  " }, ...tabSegs, { text: "", grow: true }, ...meta, { text: " " }]}
+        segs={[{ text: " " }, ...head, { text: "  " }, ...tabSegs, { text: "", grow: true }, ...meta, { text: " " }]}
       />
       {toolbar}
       <SizeProvider value={{ width, height: height - rows }}>
