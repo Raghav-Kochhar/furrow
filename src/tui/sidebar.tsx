@@ -205,11 +205,12 @@ export function Sidebar({ height, focused }: { height: number; focused: boolean 
         .map((team) => team.id),
     ),
   )
-  const [cursor, setCursor] = useState(0)
+  // Null until the user moves: the keyboard enters the sidebar at the current screen.
+  const [cursor, setCursor] = useState<number | null>(null)
   const items = buildItems(ws, theme, now, closedTeams)
   const links = items.flatMap((item, i) => (item.kind === "link" ? [i] : []))
   const activeIndex = items.findIndex((item) => item.kind === "link" && !item.teamId && sameRoute(item.route, route))
-  const position = clamp(cursor, 0, links.length - 1)
+  const position = clamp(cursor ?? links.indexOf(activeIndex), 0, links.length - 1)
   const current = items[links[position]!]
 
   const toggle = (teamId: string) =>
@@ -218,10 +219,14 @@ export function Sidebar({ height, focused }: { height: number; focused: boolean 
       if (!next.delete(teamId)) next.add(teamId)
       return next
     })
+  const leave = () => {
+    setCursor(null)
+    ui.focusSidebar(false)
+  }
   const activate = (item: Item | undefined) => {
     if (item?.kind !== "link") return
     if (item.teamId) return toggle(item.teamId)
-    ui.focusSidebar(false)
+    leave()
     ui.go(item.route)
   }
   return (
@@ -229,7 +234,7 @@ export function Sidebar({ height, focused }: { height: number; focused: boolean 
       <SidebarKeys
         onMove={(by) => setCursor(clamp(position + by, 0, links.length - 1))}
         onOpen={() => activate(current)}
-        onLeave={() => ui.focusSidebar(false)}
+        onLeave={leave}
       />
       <box flexDirection="column" width={SIDEBAR_WIDTH} height={height} backgroundColor={theme.side}>
         <Line

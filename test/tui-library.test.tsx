@@ -8,8 +8,10 @@ import {
   archiveDocument,
   createDocument,
   createView,
+  favorites,
   isFavorite,
   remindAboutIssue,
+  restoreDocument,
   saveDraft,
   toggleFavorite,
 } from "../src/core/actions/organize.ts"
@@ -77,6 +79,21 @@ describe("views", () => {
     expect(isFavorite(ws, view.id)).toBe(true)
     await app.press("z", "z")
     expect(ws.get("views", view.id)!.name).toBe("Zebra crossing")
+  })
+
+  test("a favorite leaves the sidebar while it is in the archive or the trash", async () => {
+    const app = await open({ name: "views" })
+    const { ws } = app
+    const issue = ws.all("issues").find(isLive)!
+    const document = ws.all("documents")[0]!
+    const kept = favorites(ws).filter((entry) => entry.targetId !== document.id)
+    if (!isFavorite(ws, document.id)) toggleFavorite(ws, "document", document.id)
+    toggleFavorite(ws, "issue", issue.id)
+    deleteIssues(ws, [issue.id])
+    archiveDocument(ws, document.id)
+    expect(favorites(ws)).toEqual(kept)
+    restoreDocument(ws, document.id)
+    expect(favorites(ws).map((entry) => entry.targetId)).toContain(document.id)
   })
 
   test("a view needs a name", async () => {

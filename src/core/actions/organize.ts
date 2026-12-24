@@ -297,7 +297,7 @@ export function removeFavorites(ws: Workspace, targetId: string): void {
   for (const favorite of ws.where("favorites", "targetId", targetId)) ws.remove("favorites", favorite.id)
 }
 
-/** Favorites whose target still exists, in sidebar order. */
+/** Favorites in sidebar order. One in the archive or the trash is left out until it is restored. */
 export function favorites(ws: Workspace): Favorite[] {
   const tables = {
     view: "views",
@@ -308,9 +308,14 @@ export function favorites(ws: Workspace): Favorite[] {
     initiative: "initiatives",
     label: "labels",
   } as const
+  const shown = ({ kind, targetId }: Favorite) => {
+    const target = ws.get(tables[kind], targetId)
+    if (!target || ("archivedAt" in target && target.archivedAt !== null)) return false
+    return !("deletedAt" in target && target.deletedAt !== null)
+  }
   return ws
     .all("favorites")
-    .filter((favorite) => ws.get(tables[favorite.kind], favorite.targetId))
+    .filter(shown)
     .toSorted((a, b) => a.position - b.position)
 }
 
@@ -349,10 +354,7 @@ export function updateDocument(
 }
 
 export function archiveDocument(ws: Workspace, id: string): void {
-  ws.transact(`Archived ${ws.get("documents", id)?.title}`, () => {
-    removeFavorites(ws, id)
-    ws.update("documents", id, { archivedAt: ws.now() })
-  })
+  ws.transact(`Archived ${ws.get("documents", id)?.title}`, () => ws.update("documents", id, { archivedAt: ws.now() }))
 }
 
 export function restoreDocument(ws: Workspace, id: string): void {

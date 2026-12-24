@@ -3,11 +3,13 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { createView, ensureAgent } from "../src/core/actions/organize.ts"
 import { updateIssues } from "../src/core/actions/issues.ts"
-import { findIssue, findTeam, firstStatus, issueKey, statusOf } from "../src/core/model.ts"
+import { currentCycle, findIssue, findTeam, firstStatus, issueKey, statusOf } from "../src/core/model.ts"
 import { DEFAULT_DISPLAY, NO_FILTER } from "../src/core/query.ts"
 import type { Display, Issue } from "../src/core/schema.ts"
+import { toDate } from "../src/core/util.ts"
 import type { Workspace } from "../src/core/workspace.ts"
-import { openApp, type Harness, type HarnessOptions } from "../tools/harness.tsx"
+import type { Route } from "../src/tui/state.ts"
+import { SAMPLE_NOW, openApp, type Harness, type HarnessOptions } from "../tools/harness.tsx"
 
 let app: Harness
 afterEach(() => app.close())
@@ -71,8 +73,10 @@ describe("getting around", () => {
 
   test("the sidebar can be used with the keyboard", async () => {
     await open()
+    const { teamId } = app.ui.route as Extract<Route, { name: "issues" }>
+    // The keyboard enters at the current screen, and the cycle is below it.
     await app.press("b", "j", "return")
-    expect(app.ui.route).toEqual({ name: "mine", tab: "assigned" })
+    expect(app.ui.route).toEqual({ name: "cycle", cycleId: currentCycle(app.ws, teamId, toDate(SAMPLE_NOW))!.id })
     await app.press("j")
     expect(app.ui.get().sidebarFocus).toBe(false)
   })
