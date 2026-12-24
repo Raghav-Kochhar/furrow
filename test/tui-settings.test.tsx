@@ -369,6 +369,19 @@ describe("data", () => {
     expect(app.frame()).toContain("Trees")
   })
 
+  test("a workspace made on the first screen has its first cycle at once", async () => {
+    app = await openApp({ ws: new Workspace(":memory:") })
+    await app.press("j", "return")
+    for (const answer of ["Acme", "Bo Li", "Web"]) {
+      await app.type(answer)
+      await app.press("return")
+    }
+    await app.press("return")
+    expect(app.frame()).toContain("Created the workspace Acme")
+    await app.press("g", "c")
+    expect(app.frame()).toContain("Cycle 1")
+  })
+
   test("the sample workspace can be loaded over an empty one", async () => {
     await open("data", { ws: seeded(":memory:") })
     await goTo("Sample")

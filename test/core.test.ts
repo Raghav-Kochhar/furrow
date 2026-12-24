@@ -420,16 +420,14 @@ describe("cycles", () => {
     expect(ws.version).toBe(version)
   })
 
-  test("work waits in the last cycle during a pause and moves on when the next cycle begins", () => {
+  test("in a break between two cycles, open issues wait in the next one", () => {
     const ws = workspace()
     maintainCycles(ws, dateMs("2026-03-04"))
     const [first, second] = teamCycles(ws, team(ws).id)
-    const { id } = make(ws, "Open", { cycleId: first!.id })
-    updateCycle(ws, second!.id, { startDate: "2026-03-18" })
-    maintainCycles(ws, dateMs("2026-03-16"))
-    expect(ws.get("issues", id)!.cycleId).toBe(first!.id)
-    maintainCycles(ws, dateMs("2026-03-18"))
-    expect(ws.get("issues", id)!.cycleId).toBe(second!.id)
+    const open = make(ws, "Open", { cycleId: first!.id })
+    updateCycle(ws, second!.id, { startDate: "2026-03-23" })
+    maintainCycles(ws, dateMs("2026-03-17"))
+    expect(ws.get("issues", open.id)!.cycleId).toBe(second!.id)
   })
 
   test("a team that was away for months gets a cycle for this week", () => {

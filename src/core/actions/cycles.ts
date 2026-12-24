@@ -1,4 +1,4 @@
-import { cycleIssues, cycleName, cyclePhase, isOpen, teamCycles } from "../model.ts"
+import { currentCycle, cycleIssues, cycleName, cyclePhase, isOpen, nextCycle, teamCycles } from "../model.ts"
 import type { Cycle, Team } from "../schema.ts"
 import { addDays, dateMs, newId, toDate, weekStart } from "../util.ts"
 import type { Workspace } from "../workspace.ts"
@@ -24,7 +24,8 @@ function addCycle(ws: Workspace, team: Team, today: string): Cycle {
 }
 
 /**
- * Closes cycles that ended, moves their unfinished issues to the current cycle, and keeps upcoming cycles ready.
+ * Closes cycles that ended, moves their unfinished issues to the current cycle or, in a break between two cycles, to
+ * the next one, and keeps upcoming cycles ready.
  * Runs at startup and at midnight.
  */
 export function maintainCycles(ws: Workspace, now: number): void {
@@ -43,17 +44,15 @@ export function maintainCycles(ws: Workspace, now: number): void {
       for (const team of teams) {
         while (teamCycles(ws, team.id).filter((cycle) => cyclePhase(cycle, today) === "upcoming").length < UPCOMING)
           addCycle(ws, team, today)
-        const current = teamCycles(ws, team.id).find((cycle) => cyclePhase(cycle, today) === "current")
-        // In a pause between two cycles the last one stays open, so that its work moves on when the next one begins.
-        if (!current) continue
+        const open = currentCycle(ws, team.id, today) ?? nextCycle(ws, team.id, today)!
         for (const cycle of teamCycles(ws, team.id)) {
           if (cycle.completedAt !== null || cycle.endDate >= today) continue
           for (const issue of cycleIssues(ws, cycle.id)) {
             if (!isOpen(ws, issue)) continue
-            ws.update("issues", issue.id, { cycleId: current.id })
-            // The issue moved when the new cycle began, even if nobody opened the app that day.
-            const movedAt = Math.max(issue.createdAt, dateMs(current.startDate))
-            recordActivity(ws, "issue", issue.id, "cycleId", cycle.id, current.id, movedAt)
+            ws.update("issues", issue.id, { cycleId: open.id })
+            // The issue moved when its cycle ended, even if nobody opened the app that day.
+            const movedAt = Math.max(issue.createdAt, dateMs(addDays(cycle.endDate, 1)))
+            recordActivity(ws, "issue", issue.id, "cycleId", cycle.id, open.id, movedAt)
           }
           ws.update("cycles", cycle.id, { completedAt: now })
         }
