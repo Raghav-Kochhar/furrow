@@ -3,9 +3,10 @@ import { restoreDocument } from "../../core/actions/organize.ts"
 import { restoreProject } from "../../core/actions/projects.ts"
 import { issueKey, projectIssues, statusOf } from "../../core/model.ts"
 import type { Document, Issue, Project } from "../../core/schema.ts"
-import { formatAge, plural } from "../../core/util.ts"
+import { plural } from "../../core/util.ts"
 import type { Workspace } from "../../core/workspace.ts"
 import { useMemory, useNow, useServices, useSize, useTheme, useWorkspace } from "../context.tsx"
+import { ago } from "../issues/activity.tsx"
 import { IssuePreview } from "../issues/preview.tsx"
 import { useCommands } from "../keys.tsx"
 import { START, useCursor } from "../kit/cursor.ts"
@@ -251,7 +252,6 @@ function ItemList({ tab, items, cursor, selected, onPoint, onOpen, onSelect }: I
         }
         const on = row.id === cursor
         const picked = selected.has(row.id)
-        const age = formatAge(row.at, now)
         return (
           <Line
             width={inner}
@@ -263,7 +263,7 @@ function ItemList({ tab, items, cursor, selected, onPoint, onOpen, onSelect }: I
               ...itemSegs(ws, theme, row, keyWidth, on),
               { text: "  " },
               { text: `${verb} `, fg: theme.faint, drop: 1 },
-              { text: age === "now" ? "just now" : `${age} ago`, width: 9, align: "right", fg: theme.soft },
+              { text: ago(row.at, now), width: 9, align: "right", fg: theme.soft },
               { text: " " },
             ]}
           />

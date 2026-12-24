@@ -1,6 +1,6 @@
 import type { Document } from "../../../core/schema.ts"
-import { formatAge } from "../../../core/util.ts"
 import { useNow, useServices, useSize, useTheme } from "../../context.tsx"
+import { ago } from "../../issues/activity.tsx"
 import { avatarSeg } from "../../kit/glyphs.ts"
 import { Line, Rule, wrapText } from "../../kit/line.tsx"
 import { Markdown } from "../../kit/markdown.tsx"
@@ -25,7 +25,7 @@ export function DocumentPreview({ document }: { document: Document }) {
           avatarSeg(theme, author),
           { text: ` ${author?.name ?? "Someone"}`, fg: theme.soft },
           { text: "", grow: true },
-          { text: `edited ${formatAge(document.updatedAt, now)} ago`, fg: theme.faint, drop: 1 },
+          { text: `edited ${ago(document.updatedAt, now)}`, fg: theme.faint, drop: 1 },
           { text: ` · ${readingMinutes(document.body)} min read`, fg: theme.faint, drop: 2 },
         ]}
       />

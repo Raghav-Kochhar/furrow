@@ -1,8 +1,9 @@
 import { updateTeam } from "../../../core/actions/organize.ts"
 import type { Team } from "../../../core/schema.ts"
-import { formatAge, plural } from "../../../core/util.ts"
+import { plural } from "../../../core/util.ts"
 import type { SyncResult, syncTeam } from "../../../github/sync.ts"
 import { useMemory, useNow, useServices, useSize, useTheme, useWorkspace } from "../../context.tsx"
+import { ago } from "../../issues/activity.tsx"
 import { useCommands } from "../../keys.tsx"
 import { Prompt } from "../../kit/dialog.tsx"
 import { Line, wrapText, type Segs } from "../../kit/line.tsx"
@@ -44,10 +45,6 @@ export function GitHubSettings({ sync }: { sync: typeof syncTeam }) {
     const outcome = ws.setting<Outcome | null>(outcomeId(team), null)
     return outcome?.repo === team.repo ? outcome : null
   }
-  const age = (at: number) => {
-    const text = formatAge(at, now)
-    return text === "now" ? "just now" : `${text} ago`
-  }
   const status = (team: Team): Segs => {
     if (syncing.has(team.id)) return [{ text: `${spinner} reading`, fg: theme.accent }]
     const outcome = outcomeOf(team)
@@ -55,11 +52,11 @@ export function GitHubSettings({ sync }: { sync: typeof syncTeam }) {
     return outcome.ok
       ? [
           { text: "✓", fg: theme.ok },
-          { text: ` ${age(outcome.at)}`, fg: theme.soft },
+          { text: ` ${ago(outcome.at, now)}`, fg: theme.soft },
         ]
       : [
           { text: "✗", fg: theme.danger },
-          { text: ` failed ${age(outcome.at)}`, fg: theme.soft },
+          { text: ` failed ${ago(outcome.at, now)}`, fg: theme.soft },
         ]
   }
   const linked = (team: Team) =>

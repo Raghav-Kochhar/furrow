@@ -10,10 +10,11 @@ import { projectBurnup } from "../../../core/insights.ts"
 import { healthOf, projectMilestones, updatesOf } from "../../../core/model.ts"
 import { NO_FILTER } from "../../../core/query.ts"
 import type { Milestone, Project } from "../../../core/schema.ts"
-import { clamp, formatAge, formatDate, plural } from "../../../core/util.ts"
+import { clamp, formatDate, plural } from "../../../core/util.ts"
 import { BurnChart } from "../../charts/burn-chart.tsx"
 import { UpdateView } from "../../comments/update.tsx"
 import { SizeProvider, useNow, useServices, useSize, useTheme, useToday, useWorkspace } from "../../context.tsx"
+import { ago } from "../../issues/activity.tsx"
 import { dateItems } from "../../issues/pickers.tsx"
 import { useCommands } from "../../keys.tsx"
 import { Prompt } from "../../kit/dialog.tsx"
@@ -116,11 +117,11 @@ function PropertyStrip({ project, width }: { project: Project; width: number }) 
   const properties = useProperties(project)
   const cell = Math.floor(width / 3)
   return [0, 3, 6].map((start) => (
-    <box key={start} flexDirection="row" width={width} height={1} flexShrink={0}>
+    <box key={start} flexDirection="row" columnGap={1} width={width} height={1} flexShrink={0}>
       {properties.slice(start, start + 3).map((property) => (
         <Line
           key={property.name}
-          width={cell}
+          width={cell - 1}
           onClick={property.open}
           segs={[{ text: property.name, width: 11, fg: theme.faint }, ...property.value]}
         />
@@ -303,7 +304,7 @@ function Overview({ project, strip }: { project: Project; strip: boolean }) {
                 segs={[
                   { text: "≡ ", fg: theme.hues[document.hue] },
                   { text: document.title, grow: true, bold: on },
-                  { text: `  changed ${formatAge(document.updatedAt, now)} ago`, fg: theme.faint, drop: 1 },
+                  { text: `  changed ${ago(document.updatedAt, now)}`, fg: theme.faint, drop: 1 },
                 ]}
               />
             )}
@@ -418,7 +419,7 @@ function MilestoneStop({ milestone, project, pageId, width }: MilestoneStopProps
               },
               {
                 text: milestone.targetDate ? formatDate(milestone.targetDate, today) : "no date",
-                width: 9,
+                width: 12,
                 align: "right",
                 fg: late ? theme.danger : milestone.targetDate ? theme.soft : theme.faint,
               },

@@ -2,9 +2,10 @@ import type { ReactNode } from "react"
 import { updateInitiative } from "../../core/actions/projects.ts"
 import { INITIATIVE_STATUSES, healthOf, initiativeProjects, updatesOf } from "../../core/model.ts"
 import type { Initiative, Project } from "../../core/schema.ts"
-import { formatAge, plural } from "../../core/util.ts"
+import { plural } from "../../core/util.ts"
 import { NewUpdate, UpdateStop } from "../comments/update.tsx"
 import { SizeProvider, useNow, useServices, useSize, useTheme, useToday, useWorkspace } from "../context.tsx"
+import { ago } from "../issues/activity.tsx"
 import { DescriptionStop, usePageEditor, type PageEditor } from "../kit/editor.tsx"
 import { avatarSeg, dueSeg, healthSegs, initiativeGlyph, percent, progressSegs } from "../kit/glyphs.ts"
 import { Line, wrapText, type Segs } from "../kit/line.tsx"
@@ -94,10 +95,7 @@ function Facts({ initiative, inline = false }: { initiative: Initiative; inline?
         ? [dueSeg(theme, initiative.targetDate, today, initiative.status !== "completed")]
         : [{ text: "No date", fg: theme.faint }],
     ],
-    [
-      "Changed",
-      [{ text: inline ? `changed ${formatAge(updated, now)} ago` : `${formatAge(updated, now)} ago`, fg: theme.soft }],
-    ],
+    ["Changed", [{ text: `${inline ? "changed " : ""}${ago(updated, now)}`, fg: theme.soft }]],
   ]
   if (inline)
     return (

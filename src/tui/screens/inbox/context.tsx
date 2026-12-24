@@ -4,11 +4,12 @@ import type { BoxRenderable } from "@opentui/core"
 import { useRef, useState } from "react"
 import { healthOf, issueKey, progressOf, projectIssues, projectStatusName } from "../../../core/model.ts"
 import type { Comment, Notification, Project, Update } from "../../../core/schema.ts"
-import { formatAge, formatDate, plural } from "../../../core/util.ts"
+import { formatDate, plural } from "../../../core/util.ts"
 import type { Workspace } from "../../../core/workspace.ts"
 import { shortName } from "../../comments/entry.tsx"
 import { commentName } from "../../comments/thread.tsx"
 import { SizeProvider, useNow, useServices, useSize, useTheme, useToday, useWorkspace } from "../../context.tsx"
+import { ago } from "../../issues/activity.tsx"
 import { IssuePreview } from "../../issues/preview.tsx"
 import { MarkdownEditor, UnsavedLine, useDraft } from "../../kit/editor.tsx"
 import { useCommands } from "../../keys.tsx"
@@ -152,7 +153,7 @@ function CauseHeading({ cause, width }: { cause: Comment | Update; width: number
         { text: update ? " posted an update   " : cause.parentId ? " replied" : " commented", fg: theme.soft, drop: 1 },
         ...(update ? healthSegs(theme, cause.health) : []),
         { text: "", grow: true },
-        { text: `${formatAge(cause.createdAt, now)} ago`, fg: theme.faint },
+        { text: ago(cause.createdAt, now), fg: theme.faint },
       ]}
     />
   )

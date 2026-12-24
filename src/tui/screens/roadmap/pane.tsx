@@ -1,7 +1,7 @@
 import { projectMilestones, updatesOf } from "../../../core/model.ts"
 import type { Project } from "../../../core/schema.ts"
-import { formatAge } from "../../../core/util.ts"
 import { useNow, useSize, useTheme, useToday, useWorkspace } from "../../context.tsx"
+import { ago } from "../../issues/activity.tsx"
 import { avatarSeg, healthSegs } from "../../kit/glyphs.ts"
 import { Line, type Segs } from "../../kit/line.tsx"
 import { Markdown } from "../../kit/markdown.tsx"
@@ -53,7 +53,7 @@ export function ProjectPane({ project }: { project: Project }) {
                   { text: "   " },
                   avatarSeg(theme, author),
                   { text: ` ${author?.name ?? ""}`, fg: theme.soft, grow: true },
-                  { text: ` ${formatAge(update.createdAt, now)} ago`, fg: theme.faint },
+                  { text: ` ${ago(update.createdAt, now)}`, fg: theme.faint },
                 ]}
               />
               <Markdown text={update.body} width={right} />

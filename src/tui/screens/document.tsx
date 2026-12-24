@@ -2,9 +2,9 @@ import type { BoxRenderable, ScrollBoxRenderable } from "@opentui/core"
 import { useRef } from "react"
 import { updateDocument } from "../../core/actions/organize.ts"
 import type { Document } from "../../core/schema.ts"
-import { formatAge } from "../../core/util.ts"
 import { CommentField, Thread, newComment, threadsOf } from "../comments/thread.tsx"
 import { SizeProvider, useMemory, useNow, useServices, useSize, useTheme, useWorkspace } from "../context.tsx"
+import { ago } from "../issues/activity.tsx"
 import { useCommands } from "../keys.tsx"
 import { MarkdownEditor, UnsavedLine, useDraft, usePageEditor, type PageEditor } from "../kit/editor.tsx"
 import { avatarSeg, initiativeGlyph, projectGlyph } from "../kit/glyphs.ts"
@@ -249,7 +249,7 @@ function Head({ document, home }: { document: Document; home: Seg[] }) {
     { text: "   " },
     ...home,
     { text: home.length > 0 ? "   " : "" },
-    { text: `edited ${formatAge(document.updatedAt, now)} ago${by}`, fg: theme.faint, drop: 2 },
+    { text: `edited ${ago(document.updatedAt, now)}${by}`, fg: theme.faint, drop: 2 },
     { text: "", grow: true },
     { text: `${readingMinutes(document.body)} min read`, fg: theme.faint, drop: 1 },
   ]
