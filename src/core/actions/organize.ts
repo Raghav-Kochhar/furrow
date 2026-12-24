@@ -308,6 +308,10 @@ export function archiveDocument(ws: Workspace, id: string): void {
   })
 }
 
+export function restoreDocument(ws: Workspace, id: string): void {
+  ws.transact(`Restored ${ws.get("documents", id)?.title}`, () => ws.update("documents", id, { archivedAt: null }))
+}
+
 // Templates and drafts
 
 export function saveTemplate(ws: Workspace, input: Omit<Template, "id" | "position"> & { id?: string }): Template {

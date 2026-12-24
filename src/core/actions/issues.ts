@@ -326,6 +326,34 @@ export function restoreIssues(ws: Workspace, ids: string[]): void {
   })
 }
 
+/** Deletes issues for good, with everything that belongs to them or points at them. This cannot be undone. */
+export function purgeIssues(ws: Workspace, ids: string[]): void {
+  const issues = ids.flatMap((id) => ws.get("issues", id) ?? [])
+  const subject = issues.length === 1 ? issueKey(ws, issues[0]!) : plural(issues.length, "issue")
+  ws.transact(
+    `Deleted ${subject} for good`,
+    () => {
+      for (const { id } of issues) {
+        for (const comment of ws.where("comments", "subjectId", id)) ws.remove("comments", comment.id)
+        for (const field of ["issueId", "otherId"] as const)
+          for (const relation of ws.where("relations", field, id)) ws.remove("relations", relation.id)
+        for (const link of ws.where("links", "issueId", id)) ws.remove("links", link.id)
+        // Other issues mention this one in their history as a parent or a relation.
+        for (const field of ["subjectId", "from", "to"] as const)
+          for (const activity of ws.where("activities", field, id)) ws.remove("activities", activity.id)
+        for (const item of ws.where("notifications", "issueId", id)) ws.remove("notifications", item.id)
+        for (const favorite of ws.where("favorites", "targetId", id)) ws.remove("favorites", favorite.id)
+        for (const child of ws.where("issues", "parentId", id)) ws.update("issues", child.id, { parentId: null })
+        for (const draft of ws.all("drafts"))
+          if (draft.fields.parentId === id)
+            ws.update("drafts", draft.id, { fields: { ...draft.fields, parentId: null } })
+        ws.remove("issues", id)
+      }
+    },
+    { undoable: false },
+  )
+}
+
 export function setSubscribed(ws: Workspace, ids: string[], subscribed: boolean): void {
   const me = ws.actorId
   eachIssue(ws, ids, subscribed ? "Subscribed to" : "Unsubscribed from", (issue) => {

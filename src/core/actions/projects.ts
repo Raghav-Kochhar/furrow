@@ -90,6 +90,10 @@ export function archiveProject(ws: Workspace, id: string): void {
   ws.transact(`Archived ${ws.get("projects", id)?.name}`, () => updateProject(ws, id, { archivedAt: Date.now() }))
 }
 
+export function restoreProject(ws: Workspace, id: string): void {
+  ws.transact(`Restored ${ws.get("projects", id)?.name}`, () => updateProject(ws, id, { archivedAt: null }))
+}
+
 // Milestones
 
 export function createMilestone(
