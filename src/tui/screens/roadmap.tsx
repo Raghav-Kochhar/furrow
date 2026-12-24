@@ -1,12 +1,22 @@
 import { useRef, useState } from "react"
 import { shiftProject, updateProject } from "../../core/actions/projects.ts"
 import { addDays, clamp, daysBetween, plural, weekStart } from "../../core/util.ts"
-import { SizeProvider, useMemory, useServices, useSize, useTheme, useToday, useWorkspace } from "../context.tsx"
+import {
+  SizeProvider,
+  useCurrentTeamId,
+  useMemory,
+  useServices,
+  useSize,
+  useTheme,
+  useToday,
+  useWorkspace,
+} from "../context.tsx"
 import { useCommands } from "../keys.tsx"
 import { START, useCursor } from "../kit/cursor.ts"
 import type { Segs } from "../kit/line.tsx"
 import { useTween } from "../kit/motion.ts"
 import { Empty, Screen } from "../kit/screen.tsx"
+import { EditProject } from "../overlays/edit-project.tsx"
 import { RoadmapChart, dateText, type ChartRow, type Grab } from "./roadmap/chart.tsx"
 import { openProjectDates } from "./roadmap/dates.tsx"
 import { GROUPINGS, groupProjects, type Grouping } from "./roadmap/groups.ts"
@@ -20,7 +30,7 @@ const PANE_HEIGHT = 9
 const EMPTY = {
   title: "Nothing to plan yet",
   text: "Projects show up here as bars on a timeline.",
-  keys: [["g p", "projects"]] as [string, string][],
+  keys: [["c", "new project"]] as [string, string][],
 }
 
 interface Drag extends Shift {
@@ -34,6 +44,7 @@ export function RoadmapScreen() {
   const { ui } = services
   const theme = useTheme()
   const today = useToday()
+  const teamId = useCurrentTeamId()
   const { width, height } = useSize()
   const [zoom, setZoom] = useMemory<Zoom>("roadmap.zoom", "months")
   const [grouping, setGrouping] = useMemory<Grouping>("roadmap.grouping", "initiative")
@@ -184,6 +195,13 @@ export function RoadmapScreen() {
         run: () => setGrouping(nextGrouping),
       },
     ].map((command) => ({ ...command, group: "Roadmap", when: project !== undefined && command.when !== false })),
+    { priority: 1 },
+  )
+
+  const create = () =>
+    ui.open(<EditProject defaults={{ teamIds: [teamId] }} onCreated={(created) => point(created.id)} />)
+  useCommands(
+    [{ id: "roadmap.create", title: "New project", keys: ["c"], hint: "new", group: "Roadmap", run: create }],
     { priority: 1 },
   )
 

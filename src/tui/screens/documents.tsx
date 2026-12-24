@@ -1,19 +1,18 @@
-import { createDocument, isFavorite } from "../../core/actions/organize.ts"
+import { isFavorite } from "../../core/actions/organize.ts"
 import type { Document } from "../../core/schema.ts"
 import { formatAge, plural } from "../../core/util.ts"
 import type { Workspace } from "../../core/workspace.ts"
 import { useMemory, useNow, useServices, useSize, useTheme, useWorkspace } from "../context.tsx"
 import { useCommands } from "../keys.tsx"
 import { START, useCursor } from "../kit/cursor.ts"
-import { Prompt } from "../kit/dialog.tsx"
 import { avatarSeg, initiativeGlyph, projectGlyph } from "../kit/glyphs.ts"
 import { Line, textWidth, type Seg } from "../kit/line.tsx"
 import { Empty, Screen, headingSegs } from "../kit/screen.tsx"
 import { Split } from "../kit/split.tsx"
 import { VirtualList } from "../kit/virtual-list.tsx"
+import { NewDocument } from "../overlays/new-document.tsx"
 import type { Theme } from "../theme/themes.ts"
 import { useDocumentCommands } from "./document/commands.tsx"
-import { EDITING } from "./document.tsx"
 import { DocumentPreview } from "./document/preview.tsx"
 import { excerpt } from "./document/text.ts"
 
@@ -76,22 +75,7 @@ export function DocumentsScreen() {
   const create = () => {
     // A new document joins the group around the cursor.
     const home = current && homeOf(ws, current, by)
-    ui.open(
-      <Prompt
-        title="New document"
-        placeholder="Title"
-        onSubmit={(title) => {
-          let id = ""
-          const created = ui.perform(() => {
-            id = createDocument(ws, { title, [`${by}Id`]: home ?? null }).id
-          })
-          if (!created) return false
-          ui.memory.set(EDITING(id), true)
-          cursor.point(id)
-          open(id)
-        }}
-      />,
-    )
+    ui.open(<NewDocument home={{ [`${by}Id`]: home ?? null }} onCreated={cursor.point} />)
   }
   const group = "Documents"
   useCommands(

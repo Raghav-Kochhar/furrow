@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from "react"
-import { acceptIssues, snoozeIssues, triageIssues } from "../../core/actions/issues.ts"
+import { triageIssues } from "../../core/actions/issues.ts"
 import { categoryOf, defaultStatus, isLive, issueKey, issueLabels, statusOf } from "../../core/model.ts"
 import type { Issue } from "../../core/schema.ts"
 import { formatAge, plural, toDate } from "../../core/util.ts"
@@ -15,9 +15,8 @@ import { Calm, Screen, headingSegs } from "../kit/screen.tsx"
 import { Split } from "../kit/split.tsx"
 import { VirtualList } from "../kit/virtual-list.tsx"
 import type { Theme } from "../theme/themes.ts"
-import { SnoozeMenu } from "./inbox/snooze.tsx"
 import { firstWords } from "./inbox/words.ts"
-import { AcceptSteps, DeclineDialog, DuplicateSearch, nameOf } from "./triage/dialogs.tsx"
+import { useDecisions, type Decision } from "./triage/decisions.tsx"
 import { similarIssues } from "./triage/similar.ts"
 
 export function TriageScreen({ teamId }: { teamId: string }) {
@@ -44,14 +43,7 @@ export function TriageScreen({ teamId }: { teamId: string }) {
   )
 }
 
-interface Decision {
-  key: string
-  name: string
-  run: () => void
-}
-
 function Waiting({ teamId, issues }: { teamId: string; issues: Issue[] }) {
-  const ws = useWorkspace()
   const { ui } = useServices()
   const { width, height } = useSize()
   const wide = width >= WIDE
@@ -70,38 +62,10 @@ function Waiting({ teamId, issues }: { teamId: string; issues: Issue[] }) {
       if (!next.delete(id)) next.add(id)
       return next
     })
-  const accept = () => ui.perform(() => acceptIssues(ws, targets))
-  const acceptWith = () => ui.open(<AcceptSteps teamId={teamId} ids={targets} />)
-  const duplicate = () => ui.open(<DuplicateSearch ids={targets} />)
-  const decline = () => ui.open(<DeclineDialog ids={targets} />)
-  const snooze = () =>
-    ui.open(
-      <SnoozeMenu
-        title={`Snooze ${nameOf(ws, targets)} until`}
-        onPick={(until) => ui.perform(() => snoozeIssues(ws, targets, until))}
-      />,
-    )
-  const decisions: Decision[] = [
-    { key: "1", name: "Accept", run: accept },
-    { key: "2", name: "Accept…", run: acceptWith },
-    { key: "3", name: "Duplicate", run: duplicate },
-    { key: "4", name: "Decline", run: decline },
-    { key: "5", name: "Snooze", run: snooze },
-  ]
-
+  const decisions = useDecisions(teamId, targets)
   useIssueCommands(targets)
   useCommands(
     [
-      { id: "triage.accept", title: "Accept", keys: ["1"], run: accept },
-      {
-        id: "triage.accept-with",
-        title: "Accept with details",
-        keys: ["2"],
-        run: acceptWith,
-      },
-      { id: "triage.duplicate", title: "Mark as a duplicate", keys: ["3"], run: duplicate },
-      { id: "triage.decline", title: "Decline", keys: ["4"], run: decline },
-      { id: "triage.snooze", title: "Snooze", keys: ["5"], run: snooze },
       { id: "triage.select", title: "Select", keys: ["x"], hint: "select", run: () => toggle(issue!.id) },
       {
         id: "triage.select-all",

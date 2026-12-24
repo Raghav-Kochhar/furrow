@@ -30,7 +30,8 @@ import type {
   Status,
   StatusCategory,
 } from "./schema.ts"
-import { DAY, addDays, formatDate, isDate, plural, toDate } from "./util.ts"
+import { DAY, addDays, formatDate, isDate, plural, toDate, weekStart } from "./util.ts"
+import { STATUS_CATEGORIES } from "./schema.ts"
 import type { Workspace } from "./workspace.ts"
 
 export const NO_FILTER: Filter = { match: "all", rules: [] }
@@ -61,9 +62,10 @@ export const DEFAULT_DISPLAY: Display = {
 
 // Filtering
 
-/** Resolves "today", "7d" (7 days ago), "+7d" (in 7 days) or a plain date. */
+/** Resolves "today", "next-week" (its Monday), "7d" (7 days ago), "+7d" (in 7 days) or a plain date. */
 export function resolveDate(value: string, today: string): string {
   if (value === "today") return today
+  if (value === "next-week") return addDays(weekStart(today), 7)
   const span = /^(\+?)(\d+)d$/.exec(value)
   return span ? addDays(today, (span[1] ? 1 : -1) * Number(span[2])) : value
 }
@@ -416,6 +418,11 @@ export function queryIssues(ws: Workspace, query: IssueQuery): IssueResult {
         )
       : [],
   )
+  // A list starts with the work that is furthest along. A board runs from left to right, the way the work goes.
+  if (display.layout === "board" && display.groupBy === "status") {
+    const stage = (group: IssueGroup) => STATUS_CATEGORIES.indexOf(group.category!)
+    groups.sort((a, b) => stage(a) - stage(b) || (a.rank < b.rank ? 1 : -1))
+  }
   // A column of a board has no groups inside.
   if (display.layout === "list" && display.subGroupBy !== "none" && display.subGroupBy !== display.groupBy) {
     for (const group of groups) group.groups = groupIssues(ws, group.issues, display.subGroupBy, [])
@@ -558,6 +565,7 @@ export function filterOptions(ws: Workspace, field: FilterField, teamId: string 
       return [
         plain("today", "Today"),
         plain("+1d", "Tomorrow"),
+        plain("next-week", "Next week"),
         plain("+7d", "In 1 week"),
         plain("+14d", "In 2 weeks"),
         plain("+30d", "In 1 month"),

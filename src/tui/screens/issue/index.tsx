@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 import { restoreIssues, updateIssues } from "../../../core/actions/issues.ts"
 import { isFavorite } from "../../../core/actions/organize.ts"
-import { issueKey } from "../../../core/model.ts"
+import { categoryOf, issueKey } from "../../../core/model.ts"
 import type { Issue } from "../../../core/schema.ts"
 import type { Workspace } from "../../../core/workspace.ts"
 import { newComment } from "../../comments/thread.tsx"
@@ -17,6 +17,7 @@ import { Empty, Screen } from "../../kit/screen.tsx"
 import { CreateIssue } from "../../overlays/create-issue.tsx"
 import type { UiStore } from "../../state.ts"
 import type { Theme } from "../../theme/themes.ts"
+import { useDecisions, type Decision } from "../triage/decisions.tsx"
 import { PANEL_WIDTH, PropertyPanel } from "./properties.tsx"
 import { Links, Relations, SubIssues } from "./related.tsx"
 import { Stream } from "./stream.tsx"
@@ -56,6 +57,8 @@ function IssueContent({ issue }: { issue: Issue }) {
     ui.replace(next)
   }
   const gone = issue.deletedAt !== null || issue.archivedAt !== null
+  const waiting = !gone && categoryOf(ws, issue) === "triage"
+  const decisions = useDecisions(issue.teamId, waiting ? [issue.id] : [])
   const restore = () => ui.perform(() => restoreIssues(ws, [issue.id]))
   useCommands(
     [
@@ -118,6 +121,7 @@ function IssueContent({ issue }: { issue: Issue }) {
         <Page id={pageId} start="title">
           <Readable>
             {gone && <GoneLine deleted={issue.deletedAt !== null} onRestore={restore} />}
+            {waiting && <WaitingLine decisions={decisions} />}
             <Gap />
             <Title issue={issue} properties={!panel} />
             <Gap />
@@ -203,6 +207,27 @@ function Readable({ children }: { children: ReactNode }) {
 }
 
 const Gap = () => <Line width={1} segs={[]} />
+
+/** Says that the issue waits in triage, with the keys that decide about it. */
+function WaitingLine({ decisions }: { decisions: Decision[] }) {
+  const theme = useTheme()
+  const { width } = useSize()
+  return (
+    <Aside>
+      <Gap />
+      <Line
+        width={width}
+        segs={[
+          { text: "Waiting in triage", fg: theme.warn },
+          ...decisions.flatMap(({ key, name, run }, i): Segs => [
+            { text: `   ${key}`, fg: theme.accent, bold: true, onClick: run, drop: i },
+            { text: ` ${name.toLowerCase()}`, fg: theme.soft, onClick: run, drop: i },
+          ]),
+        ]}
+      />
+    </Aside>
+  )
+}
 
 function GoneLine({ deleted, onRestore }: { deleted: boolean; onRestore: () => void }) {
   const theme = useTheme()

@@ -65,28 +65,24 @@ export function LabelSettings() {
   const open = () => label && ui.go({ name: "label", labelId: label.id })
   const change = (id: string, patch: Partial<Omit<Label, "id">>) => ui.perform(() => updateLabel(ws, id, patch))
 
-  const nameNew = (teamId: string | null) => {
+  const add = (name: string, teamId: string | null) => {
     // A label next to the cursor's joins its group.
     const group = label?.teamId === teamId ? label.group : null
-    const where = teamId ? ws.get("teams", teamId)!.name : "every team"
-    ui.open(
-      <Prompt
-        title={`New label for ${where}${group ? `, in the group ${group}` : ""}`}
-        onSubmit={(name) => ui.perform(() => state.point(createLabel(ws, { name, teamId, group }).id))}
-      />,
-    )
+    ui.perform(() => state.point(createLabel(ws, { name, teamId, group }).id))
   }
   const create = () =>
+    ui.open(<Prompt title="New label" onSubmit={(name) => (name.trim() ? askOwner(name.trim()) : false)} />)
+  const askOwner = (name: string) =>
     ui.open(
       <Picker
-        title="Who can use the new label?"
+        title={`Who can use the label ${name}?`}
         items={owners.map((owner) => ({
           id: owner.id ?? NONE,
           name: owner.name,
           icon: ["hue" in owner ? teamIcon(theme, owner) : { text: "•", fg: theme.soft }],
         }))}
         checked={[label?.teamId ?? NONE]}
-        onPick={(id) => nameNew(id === NONE ? null : id)}
+        onPick={(id) => add(name, id === NONE ? null : id)}
       />,
     )
   const regroup = (target: Label) => {

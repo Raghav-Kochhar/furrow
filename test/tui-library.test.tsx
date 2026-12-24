@@ -309,6 +309,19 @@ describe("documents", () => {
   })
 })
 
+test("an open view gets a star from the command palette", async () => {
+  const app = await open((ws) => ({
+    name: "view",
+    viewId: ws.all("views").find((view) => !isFavorite(ws, view.id))!.id,
+  }))
+  const { viewId } = app.ui.route as Extract<Route, { name: "view" }>
+  await app.press("ctrl+k")
+  await app.type("add this view")
+  await app.press("return")
+  expect(isFavorite(app.ws, viewId)).toBe(true)
+  expect(lines(app)[0]).toContain("★")
+})
+
 describe("search", () => {
   test("finds an issue by key, by word and by comment", async () => {
     const app = await open({ name: "search" })

@@ -25,7 +25,10 @@ import { ScopeContext, createKeys, listCommands, useCommands, type Keys } from "
 import { keepDrafts } from "./kit/editor.tsx"
 import { Line, wrapText } from "./kit/line.tsx"
 import { CreateIssue } from "./overlays/create-issue.tsx"
+import { EditInitiative } from "./overlays/edit-initiative.tsx"
+import { EditProject } from "./overlays/edit-project.tsx"
 import { Help } from "./overlays/help.tsx"
+import { NewDocument } from "./overlays/new-document.tsx"
 import { Palette } from "./overlays/palette.tsx"
 import { ThemePicker } from "./overlays/theme-picker.tsx"
 import { syncPullRequests } from "./pull-requests.ts"
@@ -175,6 +178,7 @@ function AppCommands() {
   const keymap = useKeymap()
   const teamId = useCurrentTeamId()
   const today = useToday()
+  const route = useRoute()
   const team = ws.get("teams", teamId)!
   const scope = useUi(() => ui.scope)
   const go = (route: Route) => () => ui.go(route)
@@ -198,6 +202,37 @@ function AppCommands() {
       hint: "new",
       group: "Create",
       run: () => ui.open(<CreateIssue teamId={teamId} />),
+    },
+    // These screens have the same command with a key.
+    {
+      id: "app.new-project",
+      title: "New project",
+      keys: [],
+      group: "Create",
+      when: route.name !== "projects" && route.name !== "roadmap",
+      run: () =>
+        ui.open(
+          <EditProject
+            defaults={{ teamIds: [teamId] }}
+            onCreated={(project) => ui.go({ name: "project", projectId: project.id, tab: "overview" })}
+          />,
+        ),
+    },
+    {
+      id: "app.new-initiative",
+      title: "New initiative",
+      keys: [],
+      group: "Create",
+      when: route.name !== "initiatives",
+      run: () => ui.open(<EditInitiative />),
+    },
+    {
+      id: "app.new-document",
+      title: "New document",
+      keys: [],
+      group: "Create",
+      when: route.name !== "documents",
+      run: () => ui.open(<NewDocument />),
     },
     { id: "app.undo", title: "Undo", keys: ["z"], group: "App", run: () => ui.revert("undo") },
     { id: "app.redo", title: "Redo", keys: ["shift+z"], group: "App", run: () => ui.revert("redo") },

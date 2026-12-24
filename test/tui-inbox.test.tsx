@@ -290,6 +290,19 @@ describe("triage", () => {
     expect(app.frame()).toContain("Explain why a route avoids an area")
   })
 
+  test("an issue can also be accepted on its own page", async () => {
+    await open("triage")
+    const waiting = current()
+    await app.press("return")
+    expect(app.ui.route).toEqual({ name: "issue", issueId: waiting.id })
+    expect(app.frame()).toContain("Waiting in triage")
+    await app.press("1")
+    expect(status(waiting)).toBe("Ready")
+    expect(app.frame()).not.toContain("Waiting in triage")
+    await app.press("1")
+    expect(app.ws.undo()!.label).toStartWith("Accepted")
+  })
+
   test("a finished triage says how many were handled today", async () => {
     // History entries carry the real time.
     await open("triage", { now: Date.now() })

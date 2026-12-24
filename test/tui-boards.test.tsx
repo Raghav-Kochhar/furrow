@@ -73,13 +73,12 @@ test("a drag that ends before the next frame still moves the card, and one that 
 
 test("a click on a visible column does not scroll the board sideways", async () => {
   const { press, click, frame } = await board(80)
-  await press("right", "right")
-  expect(frame()).toMatch(/◂ \+1 .*Planned.*Paused/)
+  expect(frame()).toMatch(/◂ \+1 .*Planned.*In progress/)
   const { x, y } = find("Crew sharing")
   await click(x, y)
   expect(find("Crew sharing")).toEqual({ x, y })
   await press("left")
-  expect(frame()).toContain("In progress")
+  expect(frame()).toContain("Backlog")
 })
 
 test("the wheel scrolls a list inside a page first, and the page once the list is at its end", async () => {

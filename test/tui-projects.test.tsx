@@ -43,6 +43,16 @@ const line = (text: string) =>
 /** The name of the project under the cursor of the list. */
 const current = () => /▸. (.+?) {2,}/.exec(line("▸")!)![1]
 
+test("a project can be started from any screen, and it opens", async () => {
+  const { ws, ui, press, type } = await open({ start: () => ({ name: "inbox" }) })
+  await press("ctrl+k")
+  await type("new project")
+  await press("return")
+  await type("Harbor lights")
+  await press("ctrl+s")
+  expect(ui.route).toEqual({ name: "project", projectId: named(ws, "Harbor lights").id, tab: "overview" })
+})
+
 describe("the project list", () => {
   test("shows groups in working order and leaves out empty ones", async () => {
     const { frame } = await open()
@@ -190,9 +200,9 @@ describe("changing projects", () => {
     const { ws, press } = await open({ width: 170 })
     const { id } = named(ws, "Offline routing")
     await press("shift+v", "shift+right")
-    expect(ws.get("projects", id)!.status).toBe("planned")
-    await press("shift+right")
     expect(ws.get("projects", id)!.status).toBe("paused")
+    await press("shift+left")
+    expect(ws.get("projects", id)!.status).toBe("active")
     await press("shift+left")
     expect(ws.get("projects", id)!.status).toBe("planned")
   })

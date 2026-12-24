@@ -178,9 +178,9 @@ describe("labels", () => {
   test("a new label joins the team and the group at the cursor, and enter opens its issues", async () => {
     await open("labels")
     await goTo("Bug")
-    await app.press("c", "return")
+    await app.press("c")
     await app.type("Research")
-    await app.press("return")
+    await app.press("return", "return")
     expect(label("Research")).toMatchObject({ teamId: null, group: "Type" })
     expect(row()).toContain("Research")
     await goTo("Bug")

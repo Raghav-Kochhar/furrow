@@ -221,26 +221,23 @@ describe("filters and layouts", () => {
     expect(app.ws.get("issues", id)!.cycleId).toBe(cycle.id)
   })
 
-  test("on the board, shift+right moves a card to the next column", async () => {
-    await open()
+  test("a board runs from left to right as the work goes, and shift with the arrows moves a card along", async () => {
+    await open({ width: 170 })
+    const issue = current()
     await app.press("shift+v")
-    expect(app.frame()).toContain("In progress")
-    const column = app.ws
-      .all("issues")
-      .filter((issue) => issue.teamId === app.ws.all("teams")[0]!.id && status(issue) === "In review")
-    await app.press("shift+right")
-    expect(column.filter((issue) => status(issue) === "In progress")).toHaveLength(1)
+    expect(app.frame()).toMatch(/Ready .*In progress .*In review .*Done /)
+    expect(status(issue)).toBe("In review")
+    await app.press("shift+left")
+    expect(status(issue)).toBe("In progress")
+    await app.press("shift+right", "shift+right")
+    expect(status(issue)).toBe("Done")
   })
 
   test("moving a repeating card to the last column announces the next issue", async () => {
     await open()
-    await app.press("shift+v", "right", "right")
-    const issue = app.ws.get(
-      "issues",
-      (app.ui.memory.get(`issues.${app.ws.all("teams")[0]!.id}.active.cursor`) as string).split("/")[1],
-    )!
+    const issue = current()
     await app.run(() => updateIssues(app.ws, [issue.id], { repeat: "1w" }))
-    await app.press("shift+right")
+    await app.press("shift+v", "shift+right")
     expect(status(issue)).toBe("Done")
     expect(app.frame()).toMatch(new RegExp(`Moved ${issueKey(app.ws, issue)} to Done. NAV-\\d+ is next`))
   })
@@ -405,7 +402,7 @@ describe("the cursor", () => {
       await app.press("right")
       columns.push(status(cursor()))
     }
-    expect(columns).toEqual(["In review", "In progress", "Ready", "Backlog"])
+    expect(columns).toEqual(["Triage", "Backlog", "Ready", "In progress"])
   })
 })
 

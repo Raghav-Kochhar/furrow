@@ -561,6 +561,17 @@ describe("queries", () => {
     }
   })
 
+  test("a filter for this week moves along with the calendar", () => {
+    const ws = workspace()
+    make(ws, "Sunday", { dueDate: "2026-12-27" })
+    make(ws, "Monday", { dueDate: "2026-12-28" })
+    const filter: Filter = { match: "all", rules: [{ field: "due", op: "before", values: ["next-week"] }] }
+    const titlesOn = (date: string) =>
+      titles(queryIssues(ws, { base: () => true, filter, display: DEFAULT_DISPLAY, now: dateMs(date) }).issues)
+    expect(titlesOn("2026-12-24")).toEqual(["Sunday"])
+    expect(titlesOn("2026-12-28").toSorted()).toEqual(["Monday", "Sunday"])
+  })
+
   test("only what is still there makes an issue a sub-issue or a blocker", () => {
     const ws = workspace()
     const parent = make(ws, "Parent")

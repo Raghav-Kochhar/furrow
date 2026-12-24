@@ -1,6 +1,6 @@
 // Screens that are one list of issues: a team, my issues, a saved view, a label, a person.
 
-import { updateView } from "../../core/actions/organize.ts"
+import { isFavorite, toggleFavorite, updateView } from "../../core/actions/organize.ts"
 import {
   categoryOf,
   currentCycle,
@@ -15,6 +15,7 @@ import { matchesFilter } from "../../core/query.ts"
 import type { Display, FilterRule, StatusCategory } from "../../core/schema.ts"
 import { daysBetween, plural } from "../../core/util.ts"
 import { useServices, useTheme, useToday, useWorkspace } from "../context.tsx"
+import { useCommands } from "../keys.tsx"
 import { avatarSeg, progressSegs } from "../kit/glyphs.ts"
 import type { Segs } from "../kit/line.tsx"
 import { Empty, Screen } from "../kit/screen.tsx"
@@ -125,6 +126,17 @@ export function SavedView({ route }: { route: RouteOf<"view"> }) {
   const { ui } = useServices()
   const theme = useTheme()
   const view = ws.get("views", route.viewId)
+  const starred = isFavorite(ws, route.viewId)
+  useCommands([
+    {
+      id: "view.favorite",
+      title: starred ? "Remove this view from favorites" : "Add this view to favorites",
+      keys: [],
+      group: "View",
+      when: view !== undefined,
+      run: () => ui.perform(() => toggleFavorite(ws, "view", route.viewId)),
+    },
+  ])
   if (!view) return <Empty title="This view is gone" text="It was deleted." />
   const team = ws.get("teams", view.teamId)
   return (
@@ -132,6 +144,7 @@ export function SavedView({ route }: { route: RouteOf<"view"> }) {
       title={[
         { text: "◇ ", fg: theme.hues[view.hue] },
         { text: view.name, bold: true },
+        starred && { text: " ★", fg: theme.accent },
         { text: `  ${view.description}`, fg: theme.faint, drop: 1 },
       ]}
       meta={[{ text: team?.name ?? "All teams", fg: theme.soft }]}

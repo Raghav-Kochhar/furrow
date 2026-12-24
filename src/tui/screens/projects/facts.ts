@@ -93,7 +93,7 @@ export function groupProjects(
   theme: Theme,
   projects: Project[],
   by: Grouping,
-  emptyGroups = false,
+  board = false,
 ): ProjectGroup[] {
   const rank = (project: Project) => WORKING_ORDER.indexOf(project.status)
   const sorted = projects.toSorted((a, b) => rank(a) - rank(b) || a.sortOrder - b.sortOrder)
@@ -107,7 +107,8 @@ export function groupProjects(
   const groups = () => {
     switch (by) {
       case "status":
-        return WORKING_ORDER.map((status) => {
+        // A board runs from left to right, the way the work goes.
+        return (board ? PROJECT_STATUSES.map(({ value }) => value) : WORKING_ORDER).map((status) => {
           const { name, hue } = PROJECT_STATUSES.find((entry) => entry.value === status)!
           return group(status, name, projectGlyph(theme, { status, hue }), (project) => project.status === status)
         })
@@ -143,7 +144,7 @@ export function groupProjects(
       }
     }
   }
-  return emptyGroups ? groups() : groups().filter((entry) => entry.projects.length > 0)
+  return board ? groups() : groups().filter((entry) => entry.projects.length > 0)
 }
 
 // Order for [ and ]

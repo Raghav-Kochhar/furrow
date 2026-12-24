@@ -217,7 +217,7 @@ function Overview({ project, strip }: { project: Project; strip: boolean }) {
           width={inner}
           segs={
             facts.progress.issues === 0
-              ? [{ text: "No issues yet. Press c to add the first one", fg: theme.faint }]
+              ? [{ text: "No issues yet. Press c to write one, or shift+p on an issue to add it", fg: theme.faint }]
               : [
                   ...progressSegs(theme, facts.progress, 20),
                   { text: `  ${percent(facts.progress)}`, bold: true },

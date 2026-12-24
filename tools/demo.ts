@@ -58,8 +58,8 @@ const SCENES: Record<string, (stage: Stage) => Promise<void>> = {
     await visit(app, rec, "g a")
     rec.say("The same list as a board")
     await rec.press("shift+v", 900)
-    await rec.press("right j", 300)
-    await rec.press("shift+left", 1100)
+    await rec.press("left j", 300)
+    await rec.press("shift+right", 1100)
     await rec.press("z", 700)
     await rec.press("shift+v", 400)
   },
