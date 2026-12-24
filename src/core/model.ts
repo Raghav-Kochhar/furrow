@@ -304,6 +304,40 @@ export function projectMilestones(ws: Workspace, projectId: string): Milestone[]
   return ws.where("milestones", "projectId", projectId).toSorted((a, b) => a.position - b.position)
 }
 
+/** True once every issue of a milestone is finished. A milestone without issues has not been reached. */
+export function milestoneReached(ws: Workspace, milestone: Milestone): boolean {
+  const progress = progressOf(ws, ws.where("issues", "milestoneId", milestone.id).filter(isLive))
+  return progress.issues > 0 && progress.done === progress.total
+}
+
+export interface ProjectChanges {
+  finished: Issue[]
+  added: Issue[]
+  reached: Milestone[]
+}
+
+/** What happened in a project after a point in time, oldest first. */
+export function projectChanges(ws: Workspace, projectId: string, since: number): ProjectChanges {
+  const issues = projectIssues(ws, projectId)
+  const joinedAt = (issue: Issue) =>
+    ws
+      .where("activities", "subjectId", issue.id)
+      .reduce(
+        (at, entry) => (entry.field === "projectId" && entry.to === projectId ? Math.max(at, entry.createdAt) : at),
+        issue.createdAt,
+      )
+  const finishedAt = (issue: Issue) => issue.completedAt ?? 0
+  return {
+    finished: issues.filter((issue) => finishedAt(issue) > since).toSorted((a, b) => finishedAt(a) - finishedAt(b)),
+    added: issues.filter((issue) => joinedAt(issue) > since).toSorted((a, b) => joinedAt(a) - joinedAt(b)),
+    reached: projectMilestones(ws, projectId).filter(
+      (milestone) =>
+        milestoneReached(ws, milestone) &&
+        issues.some((issue) => issue.milestoneId === milestone.id && finishedAt(issue) > since),
+    ),
+  }
+}
+
 /** Status updates of a project or initiative, newest first. */
 export function updatesOf(ws: Workspace, subjectId: string): Update[] {
   return ws.where("updates", "subjectId", subjectId).toSorted((a, b) => b.createdAt - a.createdAt)

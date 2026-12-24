@@ -1,4 +1,4 @@
-import { INITIATIVE_STATUSES, healthName, projectStatusName } from "../model.ts"
+import { INITIATIVE_STATUSES, healthName, projectMilestones, projectStatusName } from "../model.ts"
 import type { Health, Initiative, Milestone, Project, Update } from "../schema.ts"
 import { newId } from "../util.ts"
 import type { Workspace } from "../workspace.ts"
@@ -53,7 +53,9 @@ export function updateProject(ws: Workspace, id: string, patch: ProjectPatch): v
   const project = ws.get("projects", id)
   if (!project) throw new Error(`There is no project with id ${id}`)
   if (patch.name !== undefined && !patch.name.trim()) throw new Error("A project needs a name")
-  const label = patch.status ? `Moved ${project.name} to ${projectStatusName(patch.status)}` : `Edited ${project.name}`
+  if (patch.teamIds?.length === 0) throw new Error("A project needs at least one team")
+  const moved = patch.status !== undefined && patch.status !== project.status
+  const label = moved ? `Moved ${project.name} to ${projectStatusName(patch.status!)}` : `Edited ${project.name}`
   ws.transact(label, () => {
     const now = Date.now()
     const completedAt = patch.status
@@ -73,7 +75,7 @@ export function updateProject(ws: Workspace, id: string, patch: ProjectPatch): v
 
 /** Archives a project. Its issues stay and keep pointing at it. */
 export function archiveProject(ws: Workspace, id: string): void {
-  updateProject(ws, id, { archivedAt: Date.now() })
+  ws.transact(`Archived ${ws.get("projects", id)?.name}`, () => updateProject(ws, id, { archivedAt: Date.now() }))
 }
 
 // Milestones
@@ -99,7 +101,21 @@ export function createMilestone(
 }
 
 export function updateMilestone(ws: Workspace, id: string, patch: Partial<Omit<Milestone, "id" | "projectId">>): void {
+  if (patch.name !== undefined && !patch.name.trim()) throw new Error("A milestone needs a name")
   ws.transact(`Edited the milestone ${ws.get("milestones", id)?.name}`, () => ws.update("milestones", id, patch))
+}
+
+/** Swaps a milestone with the one before it (-1) or after it (1). Nothing happens at the ends of the list. */
+export function moveMilestone(ws: Workspace, id: string, by: -1 | 1): void {
+  const milestone = ws.get("milestones", id)
+  if (!milestone) return
+  const siblings = projectMilestones(ws, milestone.projectId)
+  const other = siblings[siblings.findIndex((entry) => entry.id === id) + by]
+  if (!other) return
+  ws.transact(`Moved the milestone ${milestone.name}`, () => {
+    ws.update("milestones", id, { position: other.position })
+    ws.update("milestones", other.id, { position: milestone.position })
+  })
 }
 
 /** Deletes a milestone. Its issues stay in the project. */
