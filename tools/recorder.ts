@@ -44,7 +44,33 @@ export function createRecorder(app: Harness, { out, cols, rows, size = 18 }: Rec
   const picture = createCanvas(width, height)
   const g = picture.getContext("2d")
   const encoder = Bun.spawn(
-    ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pixel_format", "rgba", "-video_size", `${width}x${height}`, "-framerate", String(FPS), "-i", "-", "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out],
+    [
+      "ffmpeg",
+      "-y",
+      "-loglevel",
+      "error",
+      "-f",
+      "rawvideo",
+      "-pixel_format",
+      "rgba",
+      "-video_size",
+      `${width}x${height}`,
+      "-framerate",
+      String(FPS),
+      "-i",
+      "-",
+      "-c:v",
+      "libx264",
+      "-preset",
+      "medium",
+      "-crf",
+      "20",
+      "-pix_fmt",
+      "yuv420p",
+      "-movflags",
+      "+faststart",
+      out,
+    ],
     { stdin: "pipe", stdout: "ignore", stderr: "inherit" },
   )
   let caption = ""
@@ -80,7 +106,9 @@ export function createRecorder(app: Harness, { out, cols, rows, size = 18 }: Rec
   const snap = async () => {
     caps = caps.filter((cap) => cap.until > frames)
     drawBar(g)
-    g.drawImage(screen.draw(app.capture()), Math.floor((width - screen.canvas.width) / 2), margin)
+    // The terminal only shows its cursor while a text field has the focus.
+    const cursor = app.renderer.currentFocusedEditor ? app.capture().cursor : ([-1, -1] as [number, number])
+    g.drawImage(screen.draw({ ...app.capture(), cursor }), Math.floor((width - screen.canvas.width) / 2), margin)
     encoder.stdin.write(new Uint8Array(g.getImageData(0, 0, width, height).data.buffer))
     if (++frames % 15 === 0) await encoder.stdin.flush()
   }
