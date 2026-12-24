@@ -4,7 +4,7 @@ import { Database } from "bun:sqlite"
 import { afterEach, expect, test } from "bun:test"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { createIssue } from "../src/core/actions/issues.ts"
 import { createWorkspace } from "../src/core/actions/organize.ts"
 import { Workspace } from "../src/core/workspace.ts"
@@ -33,9 +33,9 @@ async function furrow(args: string[]): Promise<{ code: number; out: string; err:
   return { code, out, err }
 }
 
-test("first run, live changes from the command line, and a clean exit", async () => {
+test("first run from any folder, live changes from the command line, and a clean exit", async () => {
   const db = databasePath()
-  const app = await openTerminal(["bun", MAIN, "--db", db])
+  const app = await openTerminal(["bun", MAIN, "--db", db], { cwd: dirname(db) })
   cleanups.push(app.close)
   await app.until((text) => text.includes("Look around"), "the first-run screen")
   expect(app.fullScreen()).toBe(true)

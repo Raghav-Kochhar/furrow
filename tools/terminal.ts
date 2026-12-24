@@ -7,15 +7,18 @@ export interface TerminalOptions {
   width?: number
   height?: number
   env?: Record<string, string>
+  cwd?: string
 }
 
 export async function openTerminal(command: string[], options: TerminalOptions = {}) {
-  const { width: cols = 120, height: rows = 34, env = {} } = options
+  const { width: cols = 120, height: rows = 34, env = {}, cwd } = options
   const screen = new xterm.Terminal({ cols, rows, allowProposedApi: true })
   let title = ""
   screen.onTitleChange((text) => (title = text))
   const child = Bun.spawn(command, {
-    env: { ...process.env, TERM: "xterm-256color", COLORTERM: "truecolor", ...env },
+    cwd,
+    // "bun test" sets NODE_ENV, which a user does not have.
+    env: { ...process.env, NODE_ENV: undefined, TERM: "xterm-256color", COLORTERM: "truecolor", ...env },
     terminal: { cols, rows, data: (_terminal, data) => screen.write(data) },
   })
   const terminal = child.terminal!

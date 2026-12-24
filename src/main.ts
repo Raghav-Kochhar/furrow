@@ -10,7 +10,13 @@ import { InputError } from "./core/external.ts"
 import { Workspace } from "./core/workspace.ts"
 
 // React reads this when it loads, which is why the app is imported later. Its development build is much slower.
-process.env.NODE_ENV ??= "production"
+// The built program knows it from the start.
+if (!process.env.NODE_ENV) {
+  process.env.NODE_ENV = "production"
+  // Bun decided before this line how to compile JSX, and outside of this project's folder it chose the way for
+  // development. Such code calls a function that is empty in React's production build.
+  Object.assign(require("react/jsx-dev-runtime"), { jsxDEV: require("react/jsx-runtime").jsx })
+}
 
 /** Removes "--db PATH" from the arguments, wherever it stands. */
 function takeDbOption(args: string[]): { path: string | undefined; rest: string[] } {
