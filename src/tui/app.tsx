@@ -179,10 +179,6 @@ function AppCommands() {
   useEffect(() => {
     ui.openPalette = openPalette
   })
-  const revert = (direction: "undo" | "redo") => {
-    const commit = direction === "undo" ? ws.undo() : ws.redo()
-    ui.toast(commit ? `${direction === "undo" ? "Undid" : "Redid"}: ${commit.label}` : `Nothing to ${direction}`)
-  }
   useCommands([
     { id: "app.palette", title: "Command palette", keys: ["ctrl+k", ":"], hidden: true, run: openPalette },
     {
@@ -200,8 +196,8 @@ function AppCommands() {
       group: "Create",
       run: () => ui.open(<CreateIssue teamId={teamId} />),
     },
-    { id: "app.undo", title: "Undo", keys: ["z"], group: "App", run: () => revert("undo") },
-    { id: "app.redo", title: "Redo", keys: ["shift+z"], group: "App", run: () => revert("redo") },
+    { id: "app.undo", title: "Undo", keys: ["z"], group: "App", run: () => ui.revert("undo") },
+    { id: "app.redo", title: "Redo", keys: ["shift+z"], group: "App", run: () => ui.revert("redo") },
     {
       id: "app.back",
       title: "Go back",

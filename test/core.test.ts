@@ -7,9 +7,11 @@ import { maintainCycles } from "../src/core/actions/cycles.ts"
 import { archiveIssues, createIssue, relateIssues, toggleLabel, updateIssues } from "../src/core/actions/issues.ts"
 import {
   createLabel,
+  createStatus,
   createTeam,
   createUser,
   createWorkspace,
+  deleteStatus,
   ensureAgent,
   inbox,
   linkPullRequest,
@@ -135,6 +137,52 @@ describe("two processes on one file", () => {
         .toSorted(),
     ).toEqual(["assigned", "mentioned"])
   })
+
+  test("undo leaves newer changes of the other side alone, and says so", () => {
+    const [app, agent] = pair()
+    const { id } = make(app, "Shared")
+    const [mine, theirs] = ["Mine", "Theirs"].map((name) => createLabel(app, { name }))
+    updateIssues(app, [id], { priority: 1 })
+    agent.sync()
+    updateIssues(agent, [id], { priority: 2 })
+    expect(() => app.undo()).toThrow('Cannot undo "Set NAV-1 to urgent"')
+    expect(app.get("issues", id)!.priority).toBe(2)
+
+    toggleLabel(app, [id], mine!.id)
+    agent.sync()
+    toggleLabel(agent, [id], theirs!.id)
+    app.undo()
+    expect(app.get("issues", id)!.labelIds).toEqual([theirs!.id])
+  })
+
+  test("undo and redo of a new issue never give its number to two issues", () => {
+    const [a, b] = pair()
+    make(a, "One")
+    make(b, "Two")
+    a.undo()
+    expect(make(a, "Three").number).toBe(3)
+    a.undo()
+    make(b, "Four")
+    expect(() => a.redo()).toThrow("Cannot redo")
+    expect(a.all("issues").map((issue) => issue.number)).toEqual([2, 3])
+  })
+
+  test("undo does not take away what the other side uses, or bring back what it deleted", () => {
+    const [a, b] = pair()
+    const { id } = make(a, "Shared")
+    const review = createStatus(a, team(a).id, "Check", "started", "sky")
+    b.sync()
+    updateIssues(b, [id], { statusId: review.id })
+    expect(() => a.undo()).toThrow("something else uses it")
+    expect(statusOf(a, a.get("issues", id)!).name).toBe("Check")
+
+    updateIssues(a, [id], { statusId: to(a, "completed") })
+    b.sync()
+    deleteStatus(b, review.id)
+    expect(() => a.undo()).toThrow("something else uses it")
+    expect(statusOf(a, a.get("issues", id)!).name).toBe("Done")
+  })
+
   test("when the other side replaces the workspace, undo ends and changes belong to the new user", () => {
     const [app, other] = pair()
     make(app, "Before")

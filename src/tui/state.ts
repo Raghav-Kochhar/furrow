@@ -174,6 +174,16 @@ export class UiStore {
     return true
   }
 
+  /** Reverts or repeats the latest change and says which one it was. */
+  revert(direction: "undo" | "redo"): void {
+    try {
+      const commit = direction === "undo" ? this.ws.undo() : this.ws.redo()
+      this.toast(commit ? `${direction === "undo" ? "Undid" : "Redid"}: ${commit.label}` : `Nothing to ${direction}`)
+    } catch (error) {
+      this.toast((error as Error).message, { tone: "danger" })
+    }
+  }
+
   // Preferences
 
   setTheme(themeId: string): void {

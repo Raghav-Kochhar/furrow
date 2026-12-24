@@ -62,14 +62,14 @@ export function Toasts({ width, bottom }: { width: number; bottom: number }) {
 
 function ToastLine({ toast, screenWidth, bottom }: { toast: Toast; screenWidth: number; bottom: number }) {
   const theme = useTheme()
-  const { ws, ui } = useServices()
+  const { ui } = useServices()
   const appear = useProgress(180)
   const danger = toast.tone === "danger"
   const segs: Segs = [
     { text: "▌", fg: danger ? theme.danger : theme.accent },
     { text: ` ${toast.text} `, fg: theme.text },
-    toast.undo && { text: " z", fg: theme.accent, bold: true, onClick: () => ws.undo() },
-    toast.undo && { text: " undo ", fg: theme.soft, onClick: () => ws.undo() },
+    toast.undo && { text: " z", fg: theme.accent, bold: true, onClick: () => ui.revert("undo") },
+    toast.undo && { text: " undo ", fg: theme.soft, onClick: () => ui.revert("undo") },
   ]
   const natural = segs.reduce((sum, seg) => sum + (seg ? Bun.stringWidth(seg.text) : 0), 0)
   const width = Math.min(natural, screenWidth - 4)

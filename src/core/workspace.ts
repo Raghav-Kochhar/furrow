@@ -20,8 +20,12 @@ export interface Commit {
   origin: "local" | "undo" | "redo" | "external"
 }
 
+type RowChange<T extends TableName> = { table: T; id: string; before: Tables[T] | null; after: Tables[T] | null }
 type Listener = (commit: Commit) => void
 type LogEntry = { seq: number; at: number; actorId: string; label: string; rows: string | null }
+
+/** History, filters, templates and drafts may name things that are gone. */
+const LOOSE: readonly TableName[] = ["activities", "views", "templates", "drafts"]
 
 /** Log entries kept for other processes. A process that falls further behind reloads everything. */
 const LOG_LIMIT = 5000
@@ -57,7 +61,7 @@ export class Workspace {
   constructor(path: string) {
     this.db = openDb(path)
     this.dataVersion = this.readDataVersion()
-    this.reload()
+    this.db.transaction(() => this.reload())()
   }
 
   close(): void {
@@ -252,7 +256,10 @@ export class Workspace {
     return this.undoStack.length > 0
   }
 
-  /** Reverts this process's latest commit and returns it, or null when there is none. */
+  /**
+   * Reverts this process's latest commit and returns it, or null when there is none. When something else has changed
+   * the same things since, nothing changes, the step is dropped, and the error says so.
+   */
   undo(): Commit | null {
     return this.revert(this.undoStack, this.redoStack, "undo")
   }
@@ -265,9 +272,13 @@ export class Workspace {
     const target = from.at(-1)
     if (!target) return null
     const { commit } = this.commit(`${origin === "undo" ? "Undid" : "Redid"}: ${target.label}`, origin, () => {
+      const current = from.pop() === target
+      if (!current || target.changes.some((change) => this.overtaken(change)))
+        throw new Error(`Cannot ${origin} "${target.label}": something changed it again since`)
       for (const change of target.changes.toReversed()) this.applyInverse(change)
+      if (this.leavesGaps(target.changes))
+        throw new Error(`Cannot ${origin} "${target.label}": something else uses it now`)
     })
-    from.pop()
     if (commit) {
       to.push({ ...target, changes: commit.changes })
       this.emit({ ...commit, label: target.label })
@@ -275,37 +286,52 @@ export class Workspace {
     return target
   }
 
-  /** Restores only the fields that the change touched, so later edits to other fields survive an undo. */
-  private applyInverse<T extends TableName>(change: {
-    table: T
-    id: string
-    before: Tables[T] | null
-    after: Tables[T] | null
-  }): void {
-    const { table, id, before, after } = change
-    const exists = this.rows[table].has(id)
-    if (before === null) {
-      if (exists) this.remove(table, id)
-    } else if (after === null) {
-      if (!exists) this.insert(table, before)
-    } else if (exists) {
-      const fields = Object.keys(before).filter((field) => {
-        const key = field as keyof Tables[T]
-        return !same(before[key], after[key])
-      })
-      this.update(
-        table,
-        id,
-        Object.fromEntries(fields.map((field) => [field, before[field as keyof Tables[T]]])) as Partial<Tables[T]>,
-      )
+  /** True when another process or a sync has changed what the change left behind. */
+  private overtaken<T extends TableName>({ table, id, before, after }: RowChange<T>): boolean {
+    const current = this.rows[table].get(id)
+    if (!current || !after) return current !== undefined || after !== null
+    if (!before) return !sameRow(after, current)
+    return changedFields(before, after).some((field) => {
+      if (same(current[field], after[field]) || Array.isArray(after[field])) return false
+      if (field === "updatedAt") return false
+      // Issue numbers that others took stay taken. Taking one again would use it twice.
+      return !(field === "nextNumber" && before[field] < after[field])
+    })
+  }
+
+  /** True when a row points at something that reverting `changes` took away, or that somebody else deleted. */
+  private leavesGaps(changes: Change[]): boolean {
+    const removed = new Set(changes.flatMap((change) => (change.before === null ? change.id : [])))
+    const tables = TABLE_NAMES.filter((table) => !LOOSE.includes(table))
+    const pointsAtRemoved = (row: object) => references(row).some((id) => removed.has(id))
+    if (removed.size > 0 && tables.some((table) => this.all(table).some(pointsAtRemoved))) return true
+    return changes.some(({ table, before, after }) => {
+      if (LOOSE.includes(table)) return false
+      const known = new Set(references(after))
+      return references(before).some((id) => !known.has(id) && !TABLE_NAMES.some((name) => this.rows[name].has(id)))
+    })
+  }
+
+  /** Restores only what the change touched, so later edits to other fields and other list entries survive an undo. */
+  private applyInverse<T extends TableName>({ table, id, before, after }: RowChange<T>): void {
+    if (before === null) return this.remove(table, id)
+    if (after === null) return void this.insert(table, before)
+    const current = this.rows[table].get(id)!
+    const patch: Partial<Tables[T]> = {}
+    for (const field of changedFields(before, after)) {
+      if (same(current[field], after[field])) patch[field] = before[field]
+      else if (Array.isArray(after[field]))
+        patch[field] = revertList(current[field] as unknown[], before[field] as unknown[], after[field]) as never
     }
+    this.update(table, id, patch)
   }
 
   // Other processes
 
   /** Applies commits that other processes made since the last call. Returns true when there were any. */
   sync(): boolean {
-    const commits = this.pull()
+    // One read transaction, so that rows of a commit made meanwhile do not mix with older ones.
+    const commits = this.db.transaction(() => this.pull())()
     for (const commit of commits) this.emit(commit)
     return commits.length > 0
   }
@@ -358,8 +384,8 @@ export class Workspace {
       this.db
         .query("INSERT INTO log (at, actorId, label, rows) VALUES (?, ?, ?, NULL)")
         .run(this.now(), this.actorId, label)
+      this.reload()
     })()
-    this.reload()
     this.emit({
       label,
       actorId: this.actorId,
@@ -373,8 +399,8 @@ export class Workspace {
 
   /** Reads everything again. Undo steps belong to the rows that were there before, so they end here. */
   private reload(): void {
-    this.undoStack = []
-    this.redoStack = []
+    this.undoStack.length = 0
+    this.redoStack.length = 0
     for (const table of TABLE_NAMES) {
       const map = this.rows[table] as Map<string, unknown>
       map.clear()
@@ -406,6 +432,22 @@ function same(a: unknown, b: unknown): boolean {
   if (a === b) return true
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false
   return JSON.stringify(a) === JSON.stringify(b)
+}
+
+function changedFields<R extends object>(before: R, after: R): (keyof R)[] {
+  return (Object.keys(before) as (keyof R)[]).filter((field) => !same(before[field], after[field]))
+}
+
+/** Takes out of a list what a change added, and puts back what it removed. */
+function revertList(current: unknown[], before: unknown[], after: unknown[]): unknown[] {
+  const kept = current.filter((entry) => before.includes(entry) || !after.includes(entry))
+  return [...kept, ...before.filter((entry) => !after.includes(entry) && !kept.includes(entry))]
+}
+
+/** The ids of other rows inside a row, also in lists and nested fields. */
+function references(value: unknown): string[] {
+  if (typeof value === "string") return /^[a-z]{3}_[0-9a-z]{12}$/.test(value) ? [value] : []
+  return typeof value === "object" && value !== null ? Object.values(value).flatMap(references) : []
 }
 
 function sameRow(a: object, b: object): boolean {

@@ -213,3 +213,17 @@ test("screens fit from a small terminal to a very wide one", async () => {
     expect(current().title.length).toBeGreaterThan(0)
   }
 })
+
+describe("order and undo", () => {
+  test("undo says why it cannot bring back what somebody else changed since", async () => {
+    await open()
+    const issue = current()
+    await app.run(() => updateIssues(app.ws, [issue.id], { title: "Renamed" }))
+    await app.run(() =>
+      app.ws.transact("Synced", () => app.ws.update("issues", issue.id, { title: "Theirs" }), { undoable: false }),
+    )
+    await app.press("z")
+    expect(app.frame()).toContain("Cannot undo")
+    expect(app.ws.get("issues", issue.id)!.title).toBe("Theirs")
+  })
+})
