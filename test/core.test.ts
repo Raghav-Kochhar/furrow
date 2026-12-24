@@ -537,7 +537,18 @@ describe("search", () => {
     expect(ids("nav-1")).toEqual([route.id])
     expect(ids("stalled")).toEqual([route.id])
     expect(ids("chartplot")).toEqual([other.id])
-    expect(search(ws, "island")[0]!.passage.find((part) => part.hit)!.text).toBe("islands")
+    expect(search(ws, "island")[0]).toMatchObject({
+      source: "title",
+      passage: [{ text: "Routing stalls near " }, { text: "islands", hit: true }],
+    })
+    // A long title is not cut, and a match in it comes before one in the text.
+    const title = "One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen whale"
+    make(ws, title, { description: "A whale and another whale." })
+    expect(
+      search(ws, "whale")[0]!
+        .passage.map((part) => part.text)
+        .join(""),
+    ).toBe(title)
     updateIssues(ws, [route.id], { title: "Something else" })
     expect(ids("islands")).toEqual([])
     expect(ids('"')).toEqual([])

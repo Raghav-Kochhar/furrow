@@ -247,12 +247,9 @@ function Results({ hits, cursor, onPoint, onOpen }: ResultsProps) {
         const hit = hits[index]!
         const on = hit.id === cursor
         const { icon, key, title, about, kind } = describe(ws, theme, hit)
-        const passage = hit.passage.map((part) => ({ ...part, text: readable(part.text) }))
-        const words = passage.map((part) => part.text).join("")
         // A match in the title is marked there, and the second row shows how the text begins.
-        const inTitle = hit.source !== "comment" && readable(title).includes(words.replaceAll("…", "").trim())
-        const marked = inTitle && words === readable(title)
-        const source = inTitle ? "title" : hit.source === "comment" ? "comment" : "text"
+        const inTitle = hit.source === "title"
+        const source = hit.source === "body" ? "text" : hit.source
         const keyCells = key ? keyWidth + 1 : 0
         const titleWidth = inner - 5 - keyCells - 2 - textWidth(kind) - 1
         const row = {
@@ -270,7 +267,7 @@ function Results({ hits, cursor, onPoint, onOpen }: ResultsProps) {
                 icon,
                 { text: " " },
                 { text: key, width: keyCells, fg: theme.faint },
-                ...passageSegs(theme, marked ? passage : [{ text: title, hit: false }], titleWidth, { bold: on }),
+                ...passageSegs(theme, inTitle ? hit.passage : [{ text: title, hit: false }], titleWidth, { bold: on }),
                 { text: `  ${kind} `, fg: theme.soft },
               ]}
             />
@@ -281,7 +278,12 @@ function Results({ hits, cursor, onPoint, onOpen }: ResultsProps) {
                 { text: source, width: sourceWidth, fg: theme.faint },
                 ...(inTitle
                   ? [{ text: about, grow: true, fg: theme.faint }]
-                  : passageSegs(theme, passage, inner - 7 - sourceWidth, { fg: theme.soft })),
+                  : passageSegs(
+                      theme,
+                      hit.passage.map((part) => ({ ...part, text: readable(part.text) })),
+                      inner - 7 - sourceWidth,
+                      { fg: theme.soft },
+                    )),
                 { text: "  " },
               ]}
             />
