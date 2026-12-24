@@ -217,7 +217,9 @@ export function deleteStatus(ws: Workspace, id: string): void {
 function checkLabelName(ws: Workspace, teamId: string | null, name: string, ownId?: string): void {
   const near = teamId === null ? ws.all("labels") : teamLabels(ws, teamId)
   const clash = near.find((label) => label.id !== ownId && label.name.toLowerCase() === name.toLowerCase())
-  if (clash) throw new Error(`There is already a label ${clash.name}`)
+  if (!clash) return
+  const owner = clash.teamId === teamId ? undefined : ws.get("teams", clash.teamId)
+  throw new Error(`There is already a label ${clash.name}${owner ? ` in the team ${owner.name}` : ""}`)
 }
 
 export function createLabel(ws: Workspace, input: Pick<Label, "name"> & Partial<Label>): Label {
