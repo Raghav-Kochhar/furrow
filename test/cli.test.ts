@@ -368,6 +368,15 @@ describe("export and import", () => {
     expect(rows(other)).toEqual(before)
   })
 
+  test("reads the export of a version that did not know a column yet", async () => {
+    const file = join(folder, "earlier.json")
+    const content = JSON.parse((await run(["export"])).out)
+    for (const issue of content.tables.issues) delete issue.repeat
+    writeFileSync(file, JSON.stringify(content))
+    expect((await run(["import", file, "--yes"], { on: other })).code).toBe(0)
+    expect(other.all("issues").map((issue) => issue.repeat)).toEqual([null, null, null])
+  })
+
   test("refuses damaged files", async () => {
     const before = rows(other)
     const file = join(folder, "bad.json")

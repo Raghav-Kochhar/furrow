@@ -108,7 +108,8 @@ function parseExport(text: string, file: string): Rows {
     if (!Array.isArray(rows)) throw new InputError(`"${file}" has no list of ${table}`)
     rows.forEach((row, i) => {
       for (const [column, kind] of Object.entries(TABLES[table]) as [string, ColumnKind][]) {
-        const value = row?.[column]
+        // An export of an earlier version does not have the newest columns.
+        const value = row?.[column] ?? null
         const valid =
           column === "id"
             ? typeof value === "string"
