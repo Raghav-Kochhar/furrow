@@ -194,6 +194,19 @@ describe("filters and layouts", () => {
     expect(column.filter((issue) => status(issue) === "In progress")).toHaveLength(1)
   })
 
+  test("moving a repeating card to the last column announces the next issue", async () => {
+    await open()
+    await app.press("shift+v", "right", "right")
+    const issue = app.ws.get(
+      "issues",
+      (app.ui.memory.get(`issues.${app.ws.all("teams")[0]!.id}.active.cursor`) as string).split("/")[1],
+    )!
+    await app.run(() => updateIssues(app.ws, [issue.id], { repeat: "1w" }))
+    await app.press("shift+right")
+    expect(status(issue)).toBe("Done")
+    expect(app.frame()).toMatch(new RegExp(`Moved ${issueKey(app.ws, issue)} to Done. NAV-\\d+ is next`))
+  })
+
   test("collapsing a group hides its issues until it is opened again", async () => {
     await open()
     const issue = current()

@@ -11,19 +11,20 @@ import { groupIcon } from "./groups.ts"
 import { issueRow, rowLayout } from "./row.tsx"
 
 export type ListRow =
-  | { kind: "group"; key: string; group: IssueGroup; depth: number; collapsed: boolean }
-  | { kind: "issue"; key: string; issue: Issue; group: IssueGroup }
+  | { kind: "group"; key: string; group: IssueGroup; parent?: IssueGroup; depth: number; collapsed: boolean }
+  | { kind: "issue"; key: string; issue: Issue; group: IssueGroup; parent?: IssueGroup }
 
 /** Flattens groups into the rows of a list. Collapsed groups keep only their heading. */
 export function listRows(groups: IssueGroup[], display: Display, collapsed: ReadonlySet<string>): ListRow[] {
   const rows: ListRow[] = []
-  const add = (group: IssueGroup, path: string, depth: number) => {
+  const add = (group: IssueGroup, path: string, depth: number, parent?: IssueGroup) => {
     const key = `${path}${group.key}`
     const closed = collapsed.has(key)
-    if (display.groupBy !== "none" || depth > 0) rows.push({ kind: "group", key, group, depth, collapsed: closed })
+    if (display.groupBy !== "none" || depth > 0)
+      rows.push({ kind: "group", key, group, parent, depth, collapsed: closed })
     if (closed) return
-    if (group.groups.length > 0) for (const child of group.groups) add(child, `${key}/`, depth + 1)
-    else for (const issue of group.issues) rows.push({ kind: "issue", key: `${key}/${issue.id}`, issue, group })
+    if (group.groups.length > 0) for (const child of group.groups) add(child, `${key}/`, depth + 1, group)
+    else for (const issue of group.issues) rows.push({ kind: "issue", key: `${key}/${issue.id}`, issue, group, parent })
   }
   for (const group of groups) add(group, "", 0)
   return rows

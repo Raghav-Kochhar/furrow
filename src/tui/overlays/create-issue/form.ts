@@ -6,7 +6,7 @@ import type { Workspace } from "../../../core/workspace.ts"
 /** Everything the user can fill in. */
 export type IssueForm = Draft["fields"] & { teamId: string }
 
-/** Completes a form and drops what its team cannot use or what was deleted since a draft or template was saved. */
+/** Completes a form and drops what its team cannot use, and what was deleted or ended since its source was saved. */
 export function fitForm(ws: Workspace, input: Partial<IssueForm> & { teamId: string }): IssueForm {
   const team = ws.get("teams", input.teamId)!
   const status = ws.get("statuses", input.statusId)
@@ -24,7 +24,7 @@ export function fitForm(ws: Workspace, input: Partial<IssueForm> & { teamId: str
     estimate: estimateOptions(team.estimates).find(({ value }) => value === input.estimate)?.value ?? null,
     projectId: milestone?.projectId ?? ws.get("projects", input.projectId)?.id ?? null,
     milestoneId: milestone?.id ?? null,
-    cycleId: cycle?.teamId === team.id ? cycle.id : null,
+    cycleId: cycle?.teamId === team.id && cycle.completedAt === null ? cycle.id : null,
     dueDate: input.dueDate ?? null,
     repeat: input.repeat ?? null,
     parentId: parent && isLive(parent) ? parent.id : null,

@@ -191,18 +191,11 @@ export function IssueBrowser({
   }
   const moveTo = (ids: string[], group: IssueGroup | undefined) => {
     if (!group) return
-    const moves = ids.flatMap((issueId) => {
-      const patch = groupPatch(ws, display.groupBy, group, ws.get("issues", issueId)!)
-      return patch ? [{ issueId, patch }] : []
-    })
-    const subject = (moved: string[]) =>
-      moved.length === 1 ? issueKey(ws, ws.get("issues", moved[0]!)!) : plural(moved.length, "issue")
-    if (moves.length === 0) return ui.toast(`${subject(ids)} cannot move to ${group.name}`)
-    ui.perform(() =>
-      ws.transact(`Moved ${subject(moves.map(({ issueId }) => issueId))} to ${group.name}`, () => {
-        for (const { issueId, patch } of moves) updateIssues(ws, [issueId], patch)
-      }),
-    )
+    const patchFor = (issueId: string) => groupPatch(ws, display.groupBy, group, ws.get("issues", issueId)!)
+    const moved = ids.filter(patchFor)
+    if (moved.length > 0) return void ui.perform(() => updateIssues(ws, moved, patchFor(moved[0]!)!))
+    const subject = ids.length === 1 ? issueKey(ws, ws.get("issues", ids[0]!)!) : plural(ids.length, "issue")
+    ui.toast(`${subject} cannot move to ${group.name}`)
   }
   const shift = (by: number) => {
     const siblings = row?.kind === "issue" ? row.group.issues : []
@@ -214,12 +207,16 @@ export function IssueBrowser({
   }
   const create = () => {
     const team = teamId ?? defaults?.teamId ?? issue?.teamId ?? ws.all("teams")[0]!.id
-    const group = row?.kind === "issue" || row?.kind === "group" ? row.group : undefined
-    const fromGroup = groupDefaults(ws, display.groupBy, group, team)
+    const [outer, inner] = row?.parent ? [row.parent, row.group] : [row?.group, undefined]
+    const fromGroup = {
+      ...groupDefaults(ws, display.groupBy, outer, team),
+      ...groupDefaults(ws, display.subGroupBy, inner, team),
+    }
     // The cursor of a list often stands on started work, and a new issue is not started. A board column is a choice.
     const status = ws.get("statuses", fromGroup.statusId)
     if (status && !board && !["triage", "backlog", "unstarted"].includes(status.category)) delete fromGroup.statusId
-    ui.open(<CreateIssue teamId={team} defaults={{ ...fromGroup, ...defaults }} />)
+    const statusId = fromGroup.statusId ?? defaults?.statusId
+    ui.open(<CreateIssue teamId={team} defaults={{ ...fromGroup, ...defaults, statusId }} />)
   }
 
   const differs = JSON.stringify([filter, display]) !== JSON.stringify([savedFilter, startDisplay])

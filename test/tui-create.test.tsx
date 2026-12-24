@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { saveDraft } from "../src/core/actions/organize.ts"
 import { cycleName, findTeam, issueKey, issueLabels, nextCycle, statusOf } from "../src/core/model.ts"
+import { DEFAULT_DISPLAY } from "../src/core/query.ts"
 import type { Issue } from "../src/core/schema.ts"
 import { toDate } from "../src/core/util.ts"
 import type { Workspace } from "../src/core/workspace.ts"
@@ -94,6 +95,43 @@ describe("creating an issue", () => {
     await app.type("From a board")
     await app.press("ctrl+s")
     expect(statusOf(app.ws, created("From a board")).category).toBe("started")
+  })
+
+  test("a new issue stays in the backlog, however the backlog is grouped", async () => {
+    await open()
+    await app.press("g", "b")
+    const id = `issues.${app.ws.all("teams")[0]!.id}.backlog.display`
+    await app.run(() => app.ui.memory.set(id, { ...DEFAULT_DISPLAY, groupBy: "assignee" }))
+    await app.press("j", "k", "c")
+    await app.type("From the backlog")
+    await app.press("ctrl+s")
+    expect(statusOf(app.ws, created("From the backlog")).name).toBe("Backlog")
+  })
+
+  test("a list with two levels of groups gives a new issue the values of both", async () => {
+    await open()
+    const id = `issues.${app.ws.all("teams")[0]!.id}.active`
+    await app.run(() =>
+      app.ui.memory.set(`${id}.display`, { ...DEFAULT_DISPLAY, groupBy: "priority", subGroupBy: "assignee" }),
+    )
+    await app.press("j", "k")
+    const cursor = app.ws.get("issues", (app.ui.memory.get(`${id}.cursor`) as string).split("/").at(-1))!
+    await app.press("c")
+    await app.type("From a group")
+    await app.press("ctrl+s")
+    const { priority, assigneeId } = created("From a group")
+    expect([priority, assigneeId]).toEqual([cursor.priority, cursor.assigneeId])
+    expect(cursor.assigneeId).not.toBeNull()
+  })
+
+  test("a copy does not join a cycle that has ended", async () => {
+    await open()
+    const original = app.ws.all("issues").find((issue) => app.ws.get("cycles", issue.cycleId)?.completedAt)!
+    await app.run(() => app.ui.go({ name: "issue", issueId: original.id }))
+    await app.press("ctrl+k")
+    await app.type("make a copy")
+    await app.press("return", "ctrl+s")
+    expect(app.ws.all("issues").at(-1)).toMatchObject({ title: original.title, cycleId: null })
   })
 
   test("a copy starts with the fields of the issue, and closing it untouched leaves nothing behind", async () => {

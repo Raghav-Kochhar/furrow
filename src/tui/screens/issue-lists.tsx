@@ -1,7 +1,16 @@
 // Screens that are one list of issues: a team, my issues, a saved view, a label, a person.
 
 import { updateView } from "../../core/actions/organize.ts"
-import { categoryOf, currentCycle, cycleName, cycleIssues, isLive, isOpen, progressOf } from "../../core/model.ts"
+import {
+  categoryOf,
+  currentCycle,
+  cycleName,
+  cycleIssues,
+  firstStatus,
+  isLive,
+  isOpen,
+  progressOf,
+} from "../../core/model.ts"
 import { matchesFilter } from "../../core/query.ts"
 import type { Display, FilterRule, StatusCategory } from "../../core/schema.ts"
 import { daysBetween, plural } from "../../core/util.ts"
@@ -61,6 +70,7 @@ export function TeamIssues({ route }: { route: RouteOf<"issues"> }) {
           { field: "category", op: "is", values: types[route.tab] },
         ]}
         teamId={team.id}
+        defaults={route.tab === "backlog" ? { statusId: firstStatus(ws, team.id, "backlog")!.id } : undefined}
         empty={{ title: "Nothing here yet", text: `Issues of ${team.name} show up here.` }}
       />
     </Screen>
