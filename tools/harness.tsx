@@ -27,6 +27,8 @@ export interface HarnessOptions {
   theme?: string
   /** Off by default, so that a frame shows the final state. */
   motion?: boolean
+  /** Plays the opening animation. */
+  splash?: boolean
   start?: (ws: Workspace) => Route
   /** A prepared workspace. The harness closes it. Without one, the sample workspace is loaded into memory. */
   ws?: Workspace
@@ -97,6 +99,7 @@ export async function openApp(options: HarnessOptions = {}) {
       ws,
       now,
       start: options.start?.(ws),
+      splash: options.splash,
       copy: async (text) => void copied.push(text),
       openUrl: async (url) => void opened.push(url),
       editText: async (text) => `${text}\nEdited outside`,

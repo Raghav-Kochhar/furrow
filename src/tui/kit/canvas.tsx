@@ -1,4 +1,4 @@
-// A free drawing area for charts and timelines, used as <canvas width height draw={(painter) => …} />.
+// A free drawing area for charts and timelines.
 
 import {
   Renderable,
@@ -60,8 +60,13 @@ class CanvasRenderable extends Renderable {
 
 declare module "@opentui/react" {
   interface OpenTUIComponents {
-    canvas: typeof CanvasRenderable
+    "cell-canvas": typeof CanvasRenderable
   }
 }
 
-extend({ canvas: CanvasRenderable })
+extend({ "cell-canvas": CanvasRenderable })
+
+/** An area that `draw` paints. It paints again whenever the component draws. */
+export function Canvas(props: { width: number; height: number; draw: Draw }) {
+  return <cell-canvas {...props} />
+}

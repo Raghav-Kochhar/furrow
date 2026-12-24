@@ -1,30 +1,37 @@
 import type { CliRenderer } from "@opentui/core"
 import { KeymapProvider, useKeymap } from "@opentui/keymap/react"
 import { createRoot, useTerminalDimensions } from "@opentui/react"
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { maintainCycles } from "../core/actions/cycles.ts"
 import { currentCycle, findIssue } from "../core/model.ts"
 import { toDate } from "../core/util.ts"
 import type { Workspace } from "../core/workspace.ts"
+import { Boundary } from "./boundary.tsx"
 import {
   CloseProvider,
   ServicesContext,
   SizeProvider,
+  type Services,
+  useRoute,
   useServices,
+  useSize,
   useTheme,
   useToday,
   useUi,
-  type Services,
+  useWorkspace,
 } from "./context.tsx"
 import { ScopeContext, createKeys, listCommands, useCommands, type Keys } from "./keys.tsx"
 import { CreateIssue } from "./overlays/create-issue.tsx"
 import { Help } from "./overlays/help.tsx"
 import { Palette } from "./overlays/palette.tsx"
 import { ThemePicker } from "./overlays/theme-picker.tsx"
+import { syncPullRequests } from "./pull-requests.ts"
 import { ScreenFor } from "./screens/index.tsx"
 import { SIDEBAR_WIDTH, Sidebar } from "./sidebar.tsx"
 import { UiStore, type Route } from "./state.ts"
+import { Splash } from "./splash.tsx"
 import { StatusBar, Toasts } from "./status-bar.tsx"
+import { Welcome } from "./welcome.tsx"
 
 /** Below this width the sidebar only shows while it has the keyboard. */
 const SIDEBAR_MIN_WIDTH = 96
@@ -37,15 +44,19 @@ export interface AppOptions {
   /** The current time. Tests and the demo recording supply their own. */
   now?: () => number
   start?: Route
+  /** Plays the opening animation. */
+  splash?: boolean
   copy: Services["copy"]
   openUrl: Services["openUrl"]
   editText: Services["editText"]
+  /** Gets errors that a screen could not handle. */
+  onError?: (error: unknown) => void
   quit: () => void
 }
 
 /** Mounts the app on a renderer and starts watching for changes from other processes. */
 export function mountApp(options: AppOptions): { ui: UiStore; keymap: Keys; unmount: () => void } {
-  const { renderer, ws, now = Date.now, copy, openUrl, editText, quit } = options
+  const { renderer, ws, now = Date.now, copy, openUrl, editText, quit, onError = () => {} } = options
   const { clock } = renderer
   maintainCycles(ws, now())
   const ui = new UiStore(ws, clock, now, options.start ?? { name: "mine", tab: "assigned" })
@@ -66,7 +77,7 @@ export function mountApp(options: AppOptions): { ui: UiStore; keymap: Keys; unmo
   root.render(
     <ServicesContext.Provider value={services}>
       <KeymapProvider keymap={keymap}>
-        <Shell />
+        <Root splash={options.splash ?? false} onError={onError} />
       </KeymapProvider>
     </ServicesContext.Provider>,
   )
@@ -82,37 +93,56 @@ export function mountApp(options: AppOptions): { ui: UiStore; keymap: Keys; unmo
   }
 }
 
-function Shell() {
+function Root({ splash, onError }: { splash: boolean; onError: (error: unknown) => void }) {
+  const ws = useWorkspace()
   const theme = useTheme()
   const { width, height } = useTerminalDimensions()
+  const [ready] = useState(() => ws.setting("me", "") !== "")
+  return (
+    <SizeProvider value={{ width, height }}>
+      <box width={width} height={height} backgroundColor={theme.bg}>
+        {ws.setting("me", "") ? <Shell onError={onError} /> : <Welcome />}
+        <Overlays />
+        <Toasts width={width} bottom={1} />
+        {splash && ready && <Splash />}
+      </box>
+    </SizeProvider>
+  )
+}
+
+function Overlays() {
+  const { ui } = useServices()
+  const { width, height } = useSize()
+  return useUi((state) => state.overlays).map((overlay, i) => (
+    <ScopeContext.Provider key={overlay.id} value={overlay.id}>
+      <CloseProvider value={() => ui.close(overlay.id)}>
+        <box position="absolute" left={0} top={0} width={width} height={height} zIndex={100 + i}>
+          {overlay.content}
+        </box>
+      </CloseProvider>
+    </ScopeContext.Provider>
+  ))
+}
+
+function Shell({ onError }: { onError: (error: unknown) => void }) {
+  const { width, height } = useSize()
+  const route = useRoute()
   const sidebarOn = useUi((state) => state.sidebar)
   const sidebarFocus = useUi((state) => state.sidebarFocus)
-  const overlays = useUi((state) => state.overlays)
-  const { ui } = useServices()
   const showSidebar = sidebarFocus || (sidebarOn && width >= SIDEBAR_MIN_WIDTH)
   const main = { width: showSidebar ? width - SIDEBAR_WIDTH : width, height: height - 1 }
   return (
-    <box width={width} height={height} flexDirection="column" backgroundColor={theme.bg}>
+    <box width={width} height={height} flexDirection="column">
       <AppCommands />
       <box flexDirection="row" width={width} height={height - 1}>
         {showSidebar && <Sidebar height={height - 1} focused={sidebarFocus} />}
         <SizeProvider value={main}>
-          <ScreenFor />
+          <Boundary key={JSON.stringify(route)} onError={onError}>
+            <ScreenFor />
+          </Boundary>
         </SizeProvider>
       </box>
       <StatusBar width={width} />
-      <SizeProvider value={{ width, height }}>
-        {overlays.map((overlay, i) => (
-          <ScopeContext.Provider key={overlay.id} value={overlay.id}>
-            <CloseProvider value={() => ui.close(overlay.id)}>
-              <box position="absolute" left={0} top={0} width={width} height={height} zIndex={100 + i}>
-                {overlay.content}
-              </box>
-            </CloseProvider>
-          </ScopeContext.Provider>
-        ))}
-      </SizeProvider>
-      <Toasts width={width} bottom={1} />
     </box>
   )
 }
@@ -235,6 +265,13 @@ function AppCommands() {
       keys: ["g ,"],
       group: "Go to",
       run: go({ name: "settings", section: "appearance" }),
+    },
+    {
+      id: "app.sync",
+      title: `Read pull requests of ${team.name}`,
+      group: "App",
+      when: team.repo !== null,
+      run: () => void syncPullRequests(ws, ui, teamId),
     },
     { id: "app.sidebar", title: "Move to the sidebar", keys: ["b"], group: "App", run: () => ui.focusSidebar(true) },
     {
