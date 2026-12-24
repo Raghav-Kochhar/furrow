@@ -151,7 +151,7 @@ export async function openApp(options: HarnessOptions = {}) {
       for (const char of text) await send(char)
     },
     /** Runs a change that does not come from the keyboard or mouse, and draws the result. */
-    async run(change: () => void) {
+    async run(change: () => unknown) {
       await act(async () => change())
       await draw()
     },

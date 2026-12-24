@@ -14,10 +14,7 @@ import { useInitiativeCommands } from "./initiative/commands.tsx"
 import { factColumns, initiativeProgress, projectRow } from "./initiative/rows.ts"
 
 type Row = { key: string; initiative: Initiative } & (
-  | { kind: "initiative"; count: number }
-  | { kind: "summary" }
-  | { kind: "project"; project: Project }
-  | { kind: "gap" }
+  { kind: "initiative"; count: number } | { kind: "summary" } | { kind: "project"; project: Project } | { kind: "gap" }
 )
 
 const EMPTY = {

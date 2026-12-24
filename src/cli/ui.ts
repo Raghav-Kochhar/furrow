@@ -34,7 +34,6 @@ export const STATUS_MARKS: Record<StatusCategory, [mark: string, style: Style]> 
 
 /** Removes escape codes and control characters, so that stored text cannot steer the terminal. */
 export function clean(text: string): string {
-  // oxlint-disable-next-line no-control-regex
   const control = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g
   return Bun.stripANSI(text).replace(/\r\n?/g, "\n").replace(/\t/g, "  ").replace(control, "")
 }

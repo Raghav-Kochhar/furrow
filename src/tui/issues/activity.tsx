@@ -20,8 +20,7 @@ export interface HistoryEntry {
 }
 
 export type StreamItem =
-  | { kind: "history"; id: string; entries: HistoryEntry[] }
-  | { kind: "thread"; id: string; thread: CommentThread }
+  { kind: "history"; id: string; entries: HistoryEntry[] } | { kind: "thread"; id: string; thread: CommentThread }
 
 /** Changes by one person become one entry while no more than this lies between them. */
 const JOIN_MS = 5 * MINUTE

@@ -412,7 +412,7 @@ test("left folds the group inside first and then the one around it", async () =>
     app
       .frame()
       .split("\n")
-      .flatMap((line) => /^ +▸ \S+ (.+?)  \d/.exec(line.slice(27))?.[1] ?? [])
+      .flatMap((line) => /^ +▸ \S+ (.+?) {2}\d/.exec(line.slice(27))?.[1] ?? [])
   await app.press("left")
   expect(folded()).toEqual(["Robin Vale"])
   await app.press("left")

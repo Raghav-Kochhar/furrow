@@ -109,7 +109,7 @@ export function createRecorder(app: Harness, { out, cols, rows, size = 18 }: Rec
     // The terminal only shows its cursor while a text field has the focus.
     const cursor = app.renderer.currentFocusedEditor ? app.capture().cursor : ([-1, -1] as [number, number])
     g.drawImage(screen.draw({ ...app.capture(), cursor }), Math.floor((width - screen.canvas.width) / 2), margin)
-    encoder.stdin.write(new Uint8Array(g.getImageData(0, 0, width, height).data.buffer))
+    await encoder.stdin.write(new Uint8Array(g.getImageData(0, 0, width, height).data.buffer))
     if (++frames % 15 === 0) await encoder.stdin.flush()
   }
   /** Lets time pass. */

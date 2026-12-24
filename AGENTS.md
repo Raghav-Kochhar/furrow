@@ -9,26 +9,26 @@ products.
 
 ## Layout
 
-| Path | What it holds |
-|---|---|
-| `src/core/schema.ts` | Row types and SQLite columns. Start here |
-| `src/core/workspace.ts` | The store: in-memory rows, `transact`, undo, `sync` with other processes |
-| `src/core/model.ts` | Read-only questions: keys, statuses, progress, cycles |
-| `src/core/query.ts` | Filters, grouping and ordering of issues |
-| `src/core/search.ts` | Full-text search |
-| `src/core/repeat.ts` | How often issues repeat, and the next due date |
-| `src/core/insights.ts` | Numbers behind the charts |
-| `src/core/actions/` | Every write: `issues`, `comments`, `projects`, `cycles`, `organize` |
-| `src/sample/` | The sample workspace |
-| `src/cli/`, `src/mcp/`, `src/github/` | Command line, MCP server, pull request sync |
-| `src/tui/kit/` | Building blocks: lines, lists and their cursor, dialogs, forms, pickers, pages, symbols, motion |
-| `src/tui/issues/` | Issue lists, boards, filters, property menus and issue commands |
-| `src/tui/comments/` | Comment threads, reactions and status updates, the same on every page |
-| `src/tui/screens/`, `src/tui/overlays/` | One file or folder per screen and dialog |
-| `src/tui/charts/` | Charts |
-| `src/tui/theme/` | Color themes |
-| `tools/` | Screenshots and the demo recording |
-| `test/` | Tests, one file per area |
+| Path                                    | What it holds                                                                                   |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `src/core/schema.ts`                    | Row types and SQLite columns. Start here                                                        |
+| `src/core/workspace.ts`                 | The store: in-memory rows, `transact`, undo, `sync` with other processes                        |
+| `src/core/model.ts`                     | Read-only questions: keys, statuses, progress, cycles                                           |
+| `src/core/query.ts`                     | Filters, grouping and ordering of issues                                                        |
+| `src/core/search.ts`                    | Full-text search                                                                                |
+| `src/core/repeat.ts`                    | How often issues repeat, and the next due date                                                  |
+| `src/core/insights.ts`                  | Numbers behind the charts                                                                       |
+| `src/core/actions/`                     | Every write: `issues`, `comments`, `projects`, `cycles`, `organize`                             |
+| `src/sample/`                           | The sample workspace                                                                            |
+| `src/cli/`, `src/mcp/`, `src/github/`   | Command line, MCP server, pull request sync                                                     |
+| `src/tui/kit/`                          | Building blocks: lines, lists and their cursor, dialogs, forms, pickers, pages, symbols, motion |
+| `src/tui/issues/`                       | Issue lists, boards, filters, property menus and issue commands                                 |
+| `src/tui/comments/`                     | Comment threads, reactions and status updates, the same on every page                           |
+| `src/tui/screens/`, `src/tui/overlays/` | One file or folder per screen and dialog                                                        |
+| `src/tui/charts/`                       | Charts                                                                                          |
+| `src/tui/theme/`                        | Color themes                                                                                    |
+| `tools/`                                | Screenshots and the demo recording                                                              |
+| `test/`                                 | Tests, one file per area                                                                        |
 
 ## Rules
 
@@ -93,6 +93,7 @@ and turns an error into a message. It returns false after an error, so a form ca
 so it shows up in the help screen and the command palette; plain movement is `hidden`. `hint` is one word for the status
 bar: give it to the 3 to 6 most useful commands. Commands stay quiet in text fields unless `{ typing: true }`. Screens
 pass `{ priority: 1 }` to win over app-wide keys. Write two-key sequences with a space: `"g i"`.
+
 - Same meaning everywhere: `j` `k` and arrows move, `return` opens, `escape` goes back or closes, `tab` switches tabs,
   `space` previews, `x` selects, `c` creates, `f` filters, `v` changes the display, `delete` deletes, `ctrl+s` saves a form.
 - Taken by the app: `g …`, `/`, `?`, `:`, `ctrl+k`, `z`, `shift+z`, `b`, `ctrl+b`, `shift+k`, `q`, `ctrl+c`, `backspace`.
@@ -126,7 +127,8 @@ check the screen text and the workspace. See `test/tui-lists.test.tsx`. Direct c
 
 ## Code style
 
-- TypeScript, strict, no semicolons, 120 columns. `bunx oxfmt <files>` formats and `bunx oxlint <paths>` lints.
+- TypeScript, strict, no semicolons, 120 columns. `bun fmt` formats and `bun lint` lints. Their settings are in
+  `bunfig.toml`.
 - Import with the file extension (`./model.ts`) and use `import type` for types.
 - The simplest thing that is correct. No unused code, no options nobody uses, no wrappers with one caller.
 - Comments explain why, in plain words, and only where the code cannot.
@@ -134,8 +136,10 @@ check the screen text and the workspace. See `test/tui-lists.test.tsx`. Direct c
 
 ## Checks
 
+They come with Bun 1.5.
+
 ```
-bunx tsc --noEmit        # types, about a second
+bun check                # types, about a second
+bun lint                 # any warning fails
 bun test test/core.test.ts
-bunx oxlint src test tools
 ```

@@ -53,21 +53,21 @@ and to nothing else.
 
 ## Keys to know first
 
-| Key | What it does |
-|---|---|
-| `j` `k`, arrows | Move |
-| `enter` | Open |
-| `esc` | Go back |
-| `c` | New issue |
-| `s` `p` `a` `l` | Status, priority, assignee, labels |
-| `x` | Select several issues, then change them together |
-| `f` | Filter. Type a value such as `urgent` directly |
-| `v`, `shift+v` | Display options, board or list |
-| `space` | Preview |
+| Key               | What it does                                                             |
+| ----------------- | ------------------------------------------------------------------------ |
+| `j` `k`, arrows   | Move                                                                     |
+| `enter`           | Open                                                                     |
+| `esc`             | Go back                                                                  |
+| `c`               | New issue                                                                |
+| `s` `p` `a` `l`   | Status, priority, assignee, labels                                       |
+| `x`               | Select several issues, then change them together                         |
+| `f`               | Filter. Type a value such as `urgent` directly                           |
+| `v`, `shift+v`    | Display options, board or list                                           |
+| `space`           | Preview                                                                  |
 | `g` then a letter | Go somewhere: `i` inbox, `m` my issues, `c` current cycle, `r` roadmap … |
-| `/` | Search everything |
-| `z` | Undo |
-| `ctrl+k` | All commands, projects, people and issues by name |
+| `/`               | Search everything                                                        |
+| `z`               | Undo                                                                     |
+| `ctrl+k`          | All commands, projects, people and issues by name                        |
 
 The mouse works too: click, scroll, and drag cards on boards and bars on the roadmap.
 
@@ -107,19 +107,20 @@ only reads. `shift+y` on an issue copies a branch name that links itself.
 
 The workspace is one SQLite file:
 
-| System | Path |
-|---|---|
-| Windows | `%LOCALAPPDATA%\furrow\furrow.db` |
-| macOS | `~/Library/Application Support/furrow/furrow.db` |
-| Linux | `~/.local/share/furrow/furrow.db` |
+| System  | Path                                             |
+| ------- | ------------------------------------------------ |
+| Windows | `%LOCALAPPDATA%\furrow\furrow.db`                |
+| macOS   | `~/Library/Application Support/furrow/furrow.db` |
+| Linux   | `~/.local/share/furrow/furrow.db`                |
 
 `--db PATH` or the variable `FURROW_DB` uses another file. The app, the command line and agents can use the same file at
 the same time.
 
 ## Development
 
-[AGENTS.md](AGENTS.md) explains how the code is organized and how screens are built. `bun test` runs all tests,
-`bun tools/shot.ts` takes screenshots, and `bun tools/demo.ts` records the tour (it needs ffmpeg).
+Bun 1.5 brings all the tools: `bun check` for types, `bun lint`, `bun fmt` and `bun test`. `bun tools/shot.ts` takes
+screenshots, and `bun tools/demo.ts` records the tour (it needs ffmpeg). [AGENTS.md](AGENTS.md) explains how the code is
+organized and how screens are built.
 
 ## License
 

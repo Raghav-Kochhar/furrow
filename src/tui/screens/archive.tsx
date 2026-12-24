@@ -23,9 +23,7 @@ import { DocumentPreview } from "./document/preview.tsx"
 type TabId = "archived" | "trash"
 
 type Item = { id: string; at: number } & (
-  | { kind: "issue"; row: Issue }
-  | { kind: "project"; row: Project }
-  | { kind: "document"; row: Document }
+  { kind: "issue"; row: Issue } | { kind: "project"; row: Project } | { kind: "document"; row: Document }
 )
 
 const HEADINGS = { issue: "Issues", project: "Projects", document: "Documents" }
