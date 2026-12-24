@@ -9,16 +9,23 @@ built with [OpenTUI](https://opentui.com) and [Bun](https://bun.sh).
 
 ## Start
 
+You need [Bun](https://bun.sh) 1.4 or newer.
+
 ```
+git clone https://github.com/Raghav-Kochhar/furrow
+cd furrow
 bun install
 bun start
 ```
 
-The first screen offers a sample team with about 450 issues to look around in, or a workspace of your own. Press `?` on
-any screen to see what the keyboard can do there, and `ctrl+k` for everything else.
+The first screen offers a sample team with about 450 issues to look around in, or a workspace of your own. After
+that, press `?` on any screen to see what the keyboard can do there, and `ctrl+k` for everything else. To leave the
+sample later, open the settings (`g` then `,`) and choose "Start with an empty workspace" under Data.
 
-`bun link` makes the command `furrow` available in every folder. `bun run build` makes a single program, `dist/furrow`,
-that runs without Bun.
+`bun link` makes the command `furrow` available in every folder. `bun run build` makes a single program, `dist/furrow`
+(`furrow.exe` on Windows, about 190 MB), that runs without Bun.
+
+So far Furrow has only been run on Windows 11. It has code for macOS and Linux, but nobody has tried it there yet.
 
 ## What is in it
 
@@ -66,7 +73,8 @@ The mouse works too: click, scroll, and drag cards on boards and bars on the roa
 
 ## Command line
 
-Every command has help: `furrow help issue create`. Lists take `--json`.
+Open the app once first: that sets up the workspace. Every command has help: `furrow help issue create`. Lists show the
+keys of issues, such as `NAV-12`, and take `--json`.
 
 ```
 furrow issue list --assignee me --status open
@@ -111,4 +119,4 @@ the same time.
 ## Development
 
 [AGENTS.md](AGENTS.md) explains how the code is organized and how screens are built. `bun test` runs all tests,
-`bun tools/shot.ts` takes screenshots, and `bun tools/demo.ts` records the tour.
+`bun tools/shot.ts` takes screenshots, and `bun tools/demo.ts` records the tour (it needs ffmpeg).

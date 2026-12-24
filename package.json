@@ -4,6 +4,9 @@
   "description": "A keyboard-first issue tracker for the terminal, with a command line and an MCP server",
   "private": true,
   "type": "module",
+  "engines": {
+    "bun": ">=1.4"
+  },
   "bin": {
     "furrow": "src/main.ts"
   },
