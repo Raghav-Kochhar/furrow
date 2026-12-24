@@ -14,10 +14,11 @@ bun install
 bun start
 ```
 
-The first screen offers a sample team with 450 issues to look around in, or a workspace of your own. Press `?` on any
-screen to see what the keyboard can do there, and `ctrl+k` for everything else.
+The first screen offers a sample team with about 450 issues to look around in, or a workspace of your own. Press `?` on
+any screen to see what the keyboard can do there, and `ctrl+k` for everything else.
 
-`bun run build` makes a single program, `dist/furrow`, that runs without Bun.
+`bun link` makes the command `furrow` available in every folder. `bun run build` makes a single program, `dist/furrow`,
+that runs without Bun.
 
 ## What is in it
 
@@ -74,14 +75,15 @@ once, under the agent's own name, and light up for a moment.
 claude mcp add furrow -- bun /path/to/furrow/src/main.ts mcp
 ```
 
-An agent can create, change, relate and comment on issues, write project updates and edit documents. It cannot delete.
+An agent can create, change, relate and comment on issues, create projects, write project updates and edit documents. It
+cannot delete.
 
 ## Pull requests
 
 Set the repository of a team in the settings (`g` then `,`). Furrow then finds issue keys in branch names, titles and
-phrases such as "fixes NAV-12", every five minutes while the app is open. It needs the
-[GitHub command line](https://cli.github.com), signed in, and only reads. `shift+y` on an issue copies a branch name that
-links itself.
+phrases such as "fixes NAV-12", every five minutes while the app is open. It looks at the newest 100 pull requests, and
+at older ones that are linked and still open. It needs the [GitHub command line](https://cli.github.com), signed in, and
+only reads. `shift+y` on an issue copies a branch name that links itself.
 
 ## Where things are
 
