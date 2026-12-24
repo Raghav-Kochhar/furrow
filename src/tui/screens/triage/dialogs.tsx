@@ -3,17 +3,15 @@
 import { useState } from "react"
 import { addComment } from "../../../core/actions/comments.ts"
 import { declineIssues, relateIssues, updateIssues } from "../../../core/actions/issues.ts"
-import { cycleName, cyclePhase, defaultStatus, issueKey, teamCycles, teamStatuses } from "../../../core/model.ts"
-import { formatDate, plural } from "../../../core/util.ts"
+import { defaultStatus, issueKey, teamStatuses } from "../../../core/model.ts"
+import { plural } from "../../../core/util.ts"
 import type { Workspace } from "../../../core/workspace.ts"
 import { useClose, useServices, useSize, useTheme, useToday } from "../../context.tsx"
-import { IssueSearch, peopleItems } from "../../issues/pickers.tsx"
+import { IssueSearch, NONE, assigneeItems, cycleItems } from "../../issues/pickers.tsx"
 import { Dialog, Field } from "../../kit/dialog.tsx"
-import { avatarSeg, statusSeg } from "../../kit/glyphs.ts"
+import { statusSeg } from "../../kit/glyphs.ts"
 import { Line } from "../../kit/line.tsx"
 import { Picker } from "../../kit/picker.tsx"
-
-const NONE = "none"
 
 /** "NAV-12", or "3 issues". */
 export function nameOf(ws: Workspace, ids: string[]): string {
@@ -31,9 +29,7 @@ export function AcceptSteps({ teamId, ids, choice = {} }: { teamId: string; ids:
   const theme = useTheme()
   const today = useToday()
   const team = ws.get("teams", teamId)!
-  const cycles = team.cycles ? teamCycles(ws, teamId).filter((cycle) => cyclePhase(cycle, today) !== "past") : []
-  const title = (step: number, name: string) =>
-    `Accept ${nameOf(ws, ids)}: ${name} (${step} of ${cycles.length > 0 ? 3 : 2})`
+  const title = (step: number, name: string) => `Accept ${nameOf(ws, ids)}: ${name} (${step} of ${team.cycles ? 3 : 2})`
   const next = (made: Choice) => ui.open(<AcceptSteps teamId={teamId} ids={ids} choice={{ ...choice, ...made }} />)
   const finish = (patch: { assigneeId: string | null; cycleId?: string | null }) =>
     ui.perform(() =>
@@ -62,11 +58,11 @@ export function AcceptSteps({ teamId, ids, choice = {} }: { teamId: string; ids:
     return (
       <Picker
         title={title(2, "assignee")}
-        items={[{ id: NONE, name: "Unassigned", icon: [avatarSeg(theme, undefined)] }, ...peopleItems(ws, theme)]}
+        items={assigneeItems(ws, theme)}
         checked={assignees.size === 1 ? [...assignees] : []}
         onPick={(id) => {
           const assigneeId = id === NONE ? null : id
-          if (cycles.length > 0) next({ assigneeId })
+          if (team.cycles) next({ assigneeId })
           else finish({ assigneeId })
         }}
       />
@@ -76,17 +72,7 @@ export function AcceptSteps({ teamId, ids, choice = {} }: { teamId: string; ids:
   return (
     <Picker
       title={title(3, "cycle")}
-      items={[
-        { id: NONE, name: "No cycle" },
-        ...cycles.map((cycle) => ({
-          id: cycle.id,
-          name: cycleName(cycle),
-          group: cyclePhase(cycle, today) === "current" ? "Current" : "Upcoming",
-          aside: [
-            { text: `${formatDate(cycle.startDate, today)} to ${formatDate(cycle.endDate, today)}`, fg: theme.faint },
-          ],
-        })),
-      ]}
+      items={cycleItems(ws, theme, teamId, today)}
       onPick={(id) => finish({ assigneeId, cycleId: id === NONE ? null : id })}
     />
   )
