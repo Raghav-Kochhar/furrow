@@ -428,7 +428,9 @@ describe("text helpers", () => {
       "dec 30": "2026-12-30",
       eom: "2026-12-31",
       "2027-02-29": null,
+      "feb 29": "2028-02-29",
       "feb 31": null,
+      "marble 3": null,
       soon: null,
     }
     for (const [text, expected] of Object.entries(cases))

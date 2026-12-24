@@ -46,13 +46,17 @@ export function isDate(text: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(text) && toDate(dateMs(text)) === text
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+const MONTHS = "January February March April May June July August September October November December".split(" ")
+const WEEKDAYS = "Sunday Monday Tuesday Wednesday Thursday Friday Saturday".split(" ")
+
+/** Finds a name by its first three letters or more. */
+const indexByName = (names: string[], text: string) =>
+  text.length < 3 ? -1 : names.findIndex((name) => name.toLowerCase().startsWith(text))
 
 /** "Dec 24". Dates more than half a year away also show the year. */
 export function formatDate(date: string, today: string): string {
   const [y, m, d] = date.split("-").map(Number)
-  const base = `${MONTHS[m! - 1]} ${d}`
+  const base = `${MONTHS[m! - 1]!.slice(0, 3)} ${d}`
   return Math.abs(daysBetween(today, date)) <= 183 ? base : `${base} ${y}`
 }
 
@@ -63,7 +67,7 @@ export function formatDue(date: string, today: string): string {
   if (days === 1) return "Tomorrow"
   if (days === -1) return "Yesterday"
   if (days < 0 && days >= -14) return `${-days}d ago`
-  if (days > 1 && days < 7) return WEEKDAYS[new Date(dateMs(date)).getDay()]!
+  if (days > 1 && days < 7) return WEEKDAYS[new Date(dateMs(date)).getDay()]!.slice(0, 3)
   return formatDate(date, today)
 }
 
@@ -103,38 +107,27 @@ export function parseDate(input: string, today: string): string | null {
     const lastDay = new Date(y!, m! - 1 + n + 1, 0).getDate()
     return toDate(new Date(y!, m! - 1 + n, Math.min(d!, lastDay)).getTime())
   }
-  const weekday = WEEKDAYS.findIndex((name) => text.length >= 3 && fullWeekday(name).startsWith(text))
+  const weekday = indexByName(WEEKDAYS, text)
   if (weekday >= 0) {
     const ahead = (weekday - new Date(dateMs(today)).getDay() + 7) % 7
     return addDays(today, ahead === 0 ? 7 : ahead)
   }
   const named = /^([a-z]{3,9}) (\d{1,2})(?:,? (\d{4}))?$/.exec(text) ?? swapDayMonth(text)
   if (named) {
-    const month = MONTHS.findIndex((name) => named[1]!.startsWith(name.toLowerCase()))
+    const month = indexByName(MONTHS, named[1]!)
     if (month < 0) return null
-    const year = named[3] ? Number(named[3]) : Number(today.slice(0, 4))
-    const date = `${year}-${pad(month + 1)}-${pad(Number(named[2]))}`
-    if (!isDate(date)) return null
-    return !named[3] && date < today ? `${year + 1}${date.slice(4)}` : date
+    const day = `-${pad(month + 1)}-${pad(Number(named[2]))}`
+    if (named[3]) return isDate(named[3] + day) ? named[3] + day : null
+    // Without a year it is the next such day. February 29 can be up to eight years away.
+    const year = Number(today.slice(0, 4))
+    const dates = Array.from({ length: 9 }, (_, i) => `${year + i}${day}`)
+    return dates.find((date) => isDate(date) && date >= today) ?? null
   }
   return null
 }
 
-function fullWeekday(short: string): string {
-  const full: Record<string, string> = {
-    Sun: "sunday",
-    Mon: "monday",
-    Tue: "tuesday",
-    Wed: "wednesday",
-    Thu: "thursday",
-    Fri: "friday",
-    Sat: "saturday",
-  }
-  return full[short]!
-}
-
 function swapDayMonth(text: string): RegExpExecArray | null {
-  const match = /^(\d{1,2}) ([a-z]{3,9})(?: (\d{4}))?$/.exec(text)
+  const match = /^(\d{1,2}) ([a-z]{3,9})(?:,? (\d{4}))?$/.exec(text)
   if (!match) return null
   const swapped = [match[0], match[2]!, match[1]!, match[3]] as unknown as RegExpExecArray
   return swapped
