@@ -24,8 +24,8 @@ that runs without Bun.
 
 - **Issues** with status, priority, assignee, labels, estimate, due date, parent and sub-issues, relations, links,
   comments with replies and reactions, history, templates and drafts. A repeating issue comes back when it is done.
-- **Lists and boards** with filters, two levels of grouping, a preview pane, selection of many issues at once, and saved
-  views.
+- **Lists and boards** with filters, grouping (two levels in lists), a preview pane, selection of many issues at once,
+  and saved views.
 - **Cycles** that roll over by themselves, with burn-up charts and a plain sentence about the pace.
 - **Projects** with milestones, health and updates, a **roadmap** you can drag, and **initiatives** above them.
 - **Triage**, an **inbox** with snooze, **documents** in Markdown, full-text **search** and **insights**.
