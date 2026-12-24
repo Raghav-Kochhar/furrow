@@ -382,7 +382,8 @@ describe("deleting what is in use", () => {
     const ws = workspace()
     const label = createLabel(ws, { name: "Old" })
     deleteLabel(ws, label.id)
-    expect(describeRule(ws, { field: "label", op: "is", values: [label.id] }).value).toBe("a deleted label")
+    const rule = { field: "label", op: "is", values: [label.id] } as const
+    expect(describeRule(ws, { ...rule, values: [...rule.values] }, "2026-12-24").value).toBe("a deleted label")
     const fields = { title: "", description: "", priority: 0, labelIds: [], assigneeId: null } as const
     const save = (name: string) =>
       saveTemplate(ws, {

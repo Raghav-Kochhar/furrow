@@ -159,9 +159,14 @@ export function IssueBrowser({
       setClosed(target.key, !target.collapsed)
     }
   }
-  /** Collapses the group around the cursor, or opens the one under it. */
+  /** Collapses the group around the cursor, or opens the one under it. A group that is closed collapses the one around it. */
   const fold = (closed: boolean) => {
-    const heading = row?.kind === "group" ? row : rows.findLast((entry, i) => i < cursor && entry.kind === "group")
+    const own = row?.kind === "group" ? row : undefined
+    const depth = own?.depth ?? Infinity
+    const heading =
+      own && !(closed && own.collapsed)
+        ? own
+        : rows.findLast((entry, i) => i < cursor && entry.kind === "group" && entry.depth < depth)
     if (!heading) return
     setClosed(heading.key, closed)
     if (closed) setCursorKey(heading.key)

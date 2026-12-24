@@ -315,6 +315,19 @@ describe("the cursor", () => {
   })
 })
 
+test("left folds the group inside first and then the one around it", async () => {
+  await openView({ subGroupBy: "assignee" }, "NAV")
+  const folded = () =>
+    app
+      .frame()
+      .split("\n")
+      .flatMap((line) => /^ +▸ \S+ (.+?)  \d/.exec(line.slice(27))?.[1] ?? [])
+  await app.press("left")
+  expect(folded()).toEqual(["Robin Vale"])
+  await app.press("left")
+  expect(folded()).toEqual(["In review"])
+})
+
 test("alt+up moves an issue to the top, also in a reversed list", async () => {
   for (const descending of [false, true]) {
     await openView({ groupBy: "none", orderBy: "manual", descending }, "NAV")
