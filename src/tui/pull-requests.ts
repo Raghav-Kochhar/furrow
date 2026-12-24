@@ -1,7 +1,7 @@
 import type { Clock } from "@opentui/core"
 import { plural } from "../core/util.ts"
 import type { Workspace } from "../core/workspace.ts"
-import { syncTeam } from "../github/sync.ts"
+import { syncTeam, type RunGh } from "../github/sync.ts"
 import type { UiStore } from "./state.ts"
 
 const EVERY_MS = 5 * 60_000
@@ -22,22 +22,25 @@ export async function syncPullRequests(ws: Workspace, ui: UiStore, teamId: strin
  * Keeps pull requests up to date in the background, for teams that have a repository. The sample workspace names
  * repositories that do not exist, so it stays offline.
  */
-export function startPullRequestSync(ws: Workspace, ui: UiStore, clock: Clock): () => void {
+export function startPullRequestSync(ws: Workspace, ui: UiStore, clock: Clock, gh?: RunGh): () => void {
   let running = false
   let warned = false
   const run = async () => {
     if (running || ws.setting("sample", false)) return
     running = true
-    try {
-      for (const team of ws.all("teams")) if (team.repo) await syncTeam(ws, team.id)
-      warned = false
-    } catch (error) {
-      // One message is enough while the network or the sign-in is missing.
-      if (!warned) ui.toast(error instanceof Error ? error.message : String(error), { tone: "danger" })
-      warned = true
-    } finally {
-      running = false
+    let problem: string | null = null
+    for (const team of ws.all("teams")) {
+      if (!team.repo) continue
+      try {
+        await syncTeam(ws, team.id, gh)
+      } catch (error) {
+        problem ??= error instanceof Error ? error.message : String(error)
+      }
     }
+    // One message is enough while the network or the sign-in is missing.
+    if (problem && !warned) ui.toast(problem, { tone: "danger" })
+    warned = problem !== null
+    running = false
   }
   void run()
   const timer = clock.setInterval(() => void run(), EVERY_MS)

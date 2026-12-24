@@ -1,11 +1,14 @@
+import { ManualClock } from "@opentui/core/testing"
 import { afterEach, describe, expect, test } from "bun:test"
 import { createIssue, deleteIssues } from "../src/core/actions/issues.ts"
-import { createWorkspace, updateTeam } from "../src/core/actions/organize.ts"
+import { createTeam, createWorkspace, removeLink, updateTeam } from "../src/core/actions/organize.ts"
 import { categoryOf } from "../src/core/model.ts"
 import type { Issue } from "../src/core/schema.ts"
 import { Workspace } from "../src/core/workspace.ts"
 import { browserCommand, runCommand } from "../src/github/command.ts"
 import { GitHubError, openInBrowser, syncTeam } from "../src/github/sync.ts"
+import { startPullRequestSync } from "../src/tui/pull-requests.ts"
+import { UiStore } from "../src/tui/state.ts"
 
 const REPO = "fernhill/harbor"
 
@@ -83,7 +86,7 @@ describe("finding issues", () => {
       ])
     })
     expect(result).toEqual({ repo: REPO, checked: 1, linked: 1, changed: 0 })
-    expect(args.slice(0, 8)).toEqual(["pr", "list", "--repo", REPO, "--state", "all", "--limit", "100"])
+    expect(args.slice(0, 8)).toEqual(["pr", "list", "--state", "all", "--limit", "100", "--repo", REPO])
     expect(ws.where("links", "issueId", issues[0]!.id)[0]).toMatchObject({
       kind: "pr",
       url: `https://github.com/${REPO}/pull/41`,
@@ -163,6 +166,14 @@ describe("refreshing", () => {
     expect(ws.version).toBe(version)
   })
 
+  test("a pull request that the user unlinked does not count as linked", async () => {
+    const { ws, teamId } = workspace()
+    const run = answer(pull({ headRefName: "nav-1" }))
+    await syncTeam(ws, teamId, run)
+    removeLink(ws, ws.all("links")[0]!.id)
+    expect(await syncTeam(ws, teamId, run)).toEqual({ repo: REPO, checked: 1, linked: 0, changed: 0 })
+  })
+
   test("a sync that matches nothing writes nothing", async () => {
     const { ws, teamId } = workspace()
     const { version } = ws
@@ -193,6 +204,25 @@ test.each([
   const { ws, teamId } = workspace()
   await syncTeam(ws, teamId, answer(pull({ headRefName: "nav-1", ...fields })))
   expect(ws.all("links")[0]).toMatchObject({ state, review })
+})
+
+describe("linked pull requests that are older than the newest 100", () => {
+  const newest = Array.from({ length: 100 }, (_, i) => pull({ number: 200 + i }))
+
+  test("are read one by one while they are open", async () => {
+    const { ws, teamId, issues } = workspace()
+    const old = [41, 42].map((number) => pull({ number, headRefName: `nav-${number - 40}` }))
+    await syncTeam(ws, teamId, answer(...old, pull({ number: 43, headRefName: "nav-3", state: "MERGED" })))
+    const viewed: string[] = []
+    const result = await syncTeam(ws, teamId, async ([, action, number]) => {
+      if (action === "list") return JSON.stringify(newest)
+      viewed.push(number!)
+      return JSON.stringify({ ...old[Number(number) - 41], state: number === "41" ? "MERGED" : "OPEN" })
+    })
+    expect(viewed).toEqual(["41", "42"])
+    expect(result).toEqual({ repo: REPO, checked: 102, linked: 0, changed: 1 })
+    expect(category(ws, issues[0]!)).toBe("completed")
+  })
 })
 
 describe("problems", () => {
@@ -263,6 +293,22 @@ describe("problems", () => {
     await expect(syncTeam(ws, teamId, run)).rejects.toThrow("owner/name")
     expect(ran).toBe(false)
   })
+})
+
+test("a repository without access does not keep the other teams from syncing", async () => {
+  const { ws, teamId, issues } = workspace()
+  updateTeam(ws, teamId, { repo: "fernhill/gone" })
+  createTeam(ws, { key: "APP", name: "Apps", repo: REPO })
+  const clock = new ManualClock()
+  const ui = new UiStore(ws, clock, { name: "inbox" })
+  const stop = startPullRequestSync(ws, ui, clock, async (args) => {
+    if (args.includes("fernhill/gone")) throw new Error("HTTP 404: Not Found")
+    return JSON.stringify([pull({ headRefName: "nav-1" })])
+  })
+  cleanups.push(stop)
+  await Bun.sleep(0)
+  expect(ui.get().toasts.map((toast) => toast.text)).toEqual([expect.stringContaining("fernhill/gone does not exist")])
+  expect(linkedTo(ws, issues[0]!)).toEqual([41])
 })
 
 describe("running programs", () => {

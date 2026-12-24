@@ -21,6 +21,8 @@ export interface SyncResult {
 export class GitHubError extends Error {}
 
 const TIMEOUT_SECONDS = 20
+/** How many pull requests one sync lists, the newest first. */
+const LISTED = 100
 
 // GitHub reports two kinds of checks in one list: check runs (GitHub Actions and apps) and commit statuses.
 const checkSchema = z.discriminatedUnion("__typename", [
@@ -43,25 +45,38 @@ type ListedPullRequest = z.infer<typeof pullRequestSchema>
 
 const FIELDS = Object.keys(pullRequestSchema.shape).join(",")
 
-/** Reads the recent pull requests of the team's repository and links them to the issues they name. */
-export async function syncTeam(
-  ws: Workspace,
-  teamId: string,
-  run: (args: string[]) => Promise<string> = (args) => runCommand(["gh", ...args], TIMEOUT_SECONDS * 1000),
-): Promise<SyncResult> {
+/** Runs gh and returns what it printed. */
+export type RunGh = (args: string[]) => Promise<string>
+const runGh: RunGh = (args) => runCommand(["gh", ...args], TIMEOUT_SECONDS * 1000)
+
+/**
+ * Reads the newest pull requests of the team's repository and links them to the issues they name. Older ones are read
+ * one by one, as long as they are linked and open.
+ */
+export async function syncTeam(ws: Workspace, teamId: string, run = runGh): Promise<SyncResult> {
   const { name, repo } = ws.get("teams", teamId)!
   if (!repo) throw new GitHubError(`${name} has no repository. Set one for the team first, such as "owner/name"`)
   if (!/^\w[\w-]*\/[\w.-]+$/.test(repo))
     throw new GitHubError(`"${repo}" is not a repository. Set one for ${name} that looks like "owner/name"`)
 
-  let output: string
-  try {
-    output = await run(["pr", "list", "--repo", repo, "--state", "all", "--limit", "100", "--json", FIELDS])
-  } catch (error) {
-    throw explain(error, repo)
-  }
+  const read = <T>(schema: z.ZodType<T>, ...args: string[]) =>
+    run([...args, "--repo", repo, "--json", FIELDS]).then(
+      (output) => parse(schema, output),
+      (error) => {
+        throw explain(error, repo)
+      },
+    )
+  const newest = await read(z.array(pullRequestSchema), "pr", "list", "--state", "all", "--limit", String(LISTED))
+  const listed = new Set(newest.map((item) => item.number))
+  const older = ws
+    .where("links", "repo", repo)
+    .filter((link) => (link.state === "open" || link.state === "draft") && !listed.has(link.number!))
+    .map((link) => link.number!)
+  // Fewer than the limit means that GitHub listed all there are.
+  const missing = newest.length < LISTED ? [] : [...new Set(older)]
+  const others = await Promise.all(missing.map((number) => read(pullRequestSchema, "pr", "view", String(number))))
   // Nothing below may await: the app shares this workspace, and its own changes must not count as GitHub's.
-  return save(ws, repo, parse(output))
+  return save(ws, repo, [...newest, ...others])
 }
 
 export async function openInBrowser(url: string): Promise<void> {
@@ -96,8 +111,10 @@ function save(ws: Workspace, repo: string, listed: ListedPullRequest[]): SyncRes
             ws.actorId = ensureAgent(ws, "GitHub").id
             const before = linkOf(issueId)
             linkPullRequest(ws, issueId, toPullRequest(repo, item))
-            if (!before) result.linked++
-            else if (linkOf(issueId) !== before) result.changed++
+            const after = linkOf(issueId)
+            // A pull request that the user unlinked stays unlinked.
+            if (after && !before) result.linked++
+            else if (after !== before) result.changed++
           }
         }
       },
@@ -153,11 +170,11 @@ function summarizeChecks(checks: z.infer<typeof checkSchema>[]): LinkChecks | nu
   return results.every((result) => PASSED.includes(result)) ? "passing" : "pending"
 }
 
-function parse(output: string): ListedPullRequest[] {
+function parse<T>(schema: z.ZodType<T>, output: string): T {
   try {
-    return z.array(pullRequestSchema).parse(JSON.parse(output))
+    return schema.parse(JSON.parse(output))
   } catch {
-    throw new GitHubError("The answer from gh was not a list of pull requests. Update gh to its latest version")
+    throw new GitHubError("The answer from gh could not be read. Update gh to its latest version")
   }
 }
 
