@@ -39,7 +39,8 @@ export function ProjectList({ groups, cursorKey, onPoint, onOpen }: ProjectListP
       ]
     }),
   ])
-  const nameWidth = Math.max(...groups.flatMap((group) => group.projects.map((project) => textWidth(project.name))))
+  const names = groups.flatMap((group) => group.projects.map((project) => textWidth(project.name)))
+  const nameWidth = Math.min(Math.max(...names), Math.max(20, width - 52))
   return (
     <VirtualList
       count={rows.length}

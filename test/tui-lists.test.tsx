@@ -153,6 +153,24 @@ test("in a multi menu, enter after a click keeps the choice", async () => {
   expect(names).toContain("Performance")
 })
 
+test("an issue is set to repeat, and finishing it announces the next one", async () => {
+  await open()
+  const issue = current()
+  await app.press("shift+d")
+  await app.type("3 weeks")
+  await app.press("return")
+  expect(app.frame()).toContain(`Set ${issueKey(app.ws, issue)} to repeat every 3 weeks`)
+  expect(app.frame()).toContain("↻")
+  await app.press("s")
+  await app.type("done")
+  await app.press("return")
+  const next = app.ws.all("issues").find((entry) => entry.title === issue.title && entry.id !== issue.id)!
+  expect(app.frame()).toContain(`${issueKey(app.ws, next)} is next, due Jan 13`)
+  await app.press("z")
+  expect(app.ws.get("issues", next.id)).toBeUndefined()
+  expect(app.ws.get("issues", issue.id)!.repeat).toBe("3w")
+})
+
 describe("filters and layouts", () => {
   test("a typed value becomes a filter, and shift+f clears it", async () => {
     await open()

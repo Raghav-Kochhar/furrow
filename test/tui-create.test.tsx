@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { saveDraft } from "../src/core/actions/organize.ts"
-import { cycleName, findIssue, findTeam, issueKey, issueLabels, nextCycle, statusOf } from "../src/core/model.ts"
+import { cycleName, findTeam, issueKey, issueLabels, nextCycle, statusOf } from "../src/core/model.ts"
 import type { Issue } from "../src/core/schema.ts"
 import { toDate } from "../src/core/util.ts"
 import type { Workspace } from "../src/core/workspace.ts"
@@ -75,6 +75,25 @@ describe("creating an issue", () => {
     expect(issueLabels(app.ws, issue).map((label) => label.name)).toEqual(["Bug"])
     expect([issue.priority, issue.estimate, issue.dueDate]).toEqual([2, 3, "2026-12-31"])
     expect(app.ws.get("projects", issue.projectId)?.name).toBe("Ensemble forecasts")
+  })
+
+  test("a list gives a new issue the group at the cursor, but not a status that means started work", async () => {
+    await open()
+    expect(app.frame()).toMatch(/In review +\d+ [^\n]*\n[^\n]*▸/)
+    await app.press("c")
+    await app.type("From a list")
+    await app.press("ctrl+s")
+    expect(statusOf(app.ws, created("From a list")).name).toBe("Ready")
+    await app.press("g", "b", "c")
+    await app.type("From the backlog")
+    await app.press("ctrl+s")
+    expect(statusOf(app.ws, created("From the backlog")).name).toBe("Backlog")
+    await app.press("g", "a")
+    await app.press("shift+v")
+    await app.press("right", "c")
+    await app.type("From a board")
+    await app.press("ctrl+s")
+    expect(statusOf(app.ws, created("From a board")).category).toBe("started")
   })
 
   test("the remaining alt keys open their menus", async () => {
@@ -157,23 +176,6 @@ describe("creating an issue", () => {
     expect(formIsOpen()).toBe(false)
     expect([created("First").priority, created("Second").priority]).toEqual([1, 1])
     expect([created("First").description, created("Second").description]).toEqual(["Only for the first", ""])
-  })
-
-  test("the form starts with the status of the group under the cursor", async () => {
-    await open()
-    const inProgress = () => {
-      const row = app
-        .frame()
-        .split("\n")
-        .find((line) => /▸[A-Z]+-\d+/.test(line))!
-      return statusOf(app.ws, findIssue(app.ws, /▸([A-Z]+-\d+)/.exec(row)![1]!)!).name === "In progress"
-    }
-    for (let i = 0; i < 20 && !inProgress(); i++) await app.press("j")
-    expect(inProgress()).toBe(true)
-    await app.press("c")
-    await app.type("Started already")
-    await app.press("ctrl+s")
-    expect(statusOf(app.ws, created("Started already")).name).toBe("In progress")
   })
 })
 

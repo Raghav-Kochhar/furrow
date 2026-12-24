@@ -27,6 +27,7 @@ import {
   subIssues,
 } from "../core/model.ts"
 import { DEFAULT_DISPLAY, queryIssues } from "../core/query.ts"
+import { repeatName } from "../core/repeat.ts"
 import type { Issue, StatusCategory, Team } from "../core/schema.ts"
 import { search, type SearchHit } from "../core/search.ts"
 import { formatAge, formatDate, formatDue, toDate } from "../core/util.ts"
@@ -150,6 +151,7 @@ function printIssue(ws: Workspace, issue: Issue, ui: Ui): void {
       issue.estimate === null ? null : estimateName(ws.get("teams", issue.teamId)!.estimates, issue.estimate),
     ],
     ["Due", dueCell(ws, issue)],
+    ["Repeats", issue.repeat && repeatName(issue.repeat).toLowerCase()],
     ["Parent", parent ? `${issueKey(ws, parent)} ${parent.title}` : null],
     ["Created", `${formatDate(toDate(issue.createdAt), today)} by ${person(issue.creatorId) ?? "someone unknown"}`],
     ["Updated", ago(issue.updatedAt)],
@@ -216,6 +218,7 @@ const FIELD_OPTIONS = {
   cycle: { type: "string", hint: "NUMBER", about: "current, next, or a number" },
   estimate: { type: "string", hint: "SIZE", about: "A size on the team's scale" },
   due: { type: "string", hint: "DATE", about: '2027-01-31, "jan 31", friday or 2w' },
+  repeat: { type: "string", hint: "INTERVAL", about: 'weekly, "2 weeks" or 3m. Finishing it creates the next one' },
   parent: { type: "string", hint: "KEY", about: "Makes it a sub-issue of this issue" },
   json: JSON_OPTION,
 } as const

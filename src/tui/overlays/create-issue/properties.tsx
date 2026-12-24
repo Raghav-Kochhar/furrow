@@ -4,6 +4,7 @@ import { useState } from "react"
 import { cleanLabels } from "../../../core/actions/issues.ts"
 import { createLabel } from "../../../core/actions/organize.ts"
 import { cycleName, estimateName, issueKey, statusOf } from "../../../core/model.ts"
+import { repeatName } from "../../../core/repeat.ts"
 import type { Priority, Team } from "../../../core/schema.ts"
 import { plural } from "../../../core/util.ts"
 import type { Workspace } from "../../../core/workspace.ts"
@@ -12,6 +13,7 @@ import {
   DATE_PLACEHOLDER,
   IssueSearch,
   NONE,
+  REPEAT_PLACEHOLDER,
   assigneeItems,
   cycleItems,
   dateItems,
@@ -20,6 +22,7 @@ import {
   milestoneItems,
   priorityItems,
   projectItems,
+  repeatItems,
   statusItems,
   teamItems,
 } from "../../issues/pickers.tsx"
@@ -40,6 +43,7 @@ export type PropertyId =
   | "milestone"
   | "cycle"
   | "due"
+  | "repeat"
   | "parent"
 
 interface Property {
@@ -62,6 +66,7 @@ const PROPERTIES: Property[] = [
   { id: "milestone", name: "Milestone", keys: ["alt+shift+m"], clear: { milestoneId: null } },
   { id: "cycle", name: "Cycle", keys: ["alt+c"], clear: { cycleId: null } },
   { id: "due", name: "Due date", keys: ["alt+d"], clear: { dueDate: null } },
+  { id: "repeat", name: "Repeat", keys: ["alt+r"], clear: { repeat: null } },
   { id: "parent", name: "Parent", keys: ["alt+u"], clear: { parentId: null } },
 ]
 
@@ -119,6 +124,8 @@ function valueSegs(ws: Workspace, theme: Theme, form: IssueForm, id: PropertyId,
     }
     case "due":
       return form.dueDate ? [{ text: "Due ", fg: theme.faint }, dueSeg(theme, form.dueDate, today, true)] : null
+    case "repeat":
+      return form.repeat ? [{ text: repeatName(form.repeat) }] : null
     case "parent": {
       const parent = ws.get("issues", form.parentId)
       if (!parent) return null
@@ -217,6 +224,14 @@ export function PropertyMenu({ id, form, onChange }: PropertyMenuProps) {
         form.dueDate,
         (dueDate) => ({ dueDate }),
         DATE_PLACEHOLDER,
+      )
+    case "repeat":
+      return menu(
+        "Repeat",
+        (query) => repeatItems(theme, today, query, form.dueDate, form.repeat !== null),
+        form.repeat,
+        (repeat) => ({ repeat }),
+        REPEAT_PLACEHOLDER,
       )
     case "parent":
       return (

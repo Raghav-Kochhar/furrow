@@ -33,6 +33,8 @@ export interface IssueSeed {
   cycle?: number
   /** Due this many days from today. Negative is overdue. */
   due?: number
+  /** How often it repeats: "2w". */
+  repeat?: string
   /** Created this many days ago. Left out, build.ts derives it from the status and cycle. */
   age?: number
   /** For finished issues: days between starting and finishing. */

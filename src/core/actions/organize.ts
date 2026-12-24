@@ -1,6 +1,6 @@
 // Teams, people, statuses, labels, views, favorites, documents, templates, drafts, links and the inbox.
 
-import { everyRow, firstStatus, teamStatuses } from "../model.ts"
+import { everyRow, firstStatus, teamLabels, teamStatuses } from "../model.ts"
 import type {
   Display,
   Document,
@@ -22,7 +22,7 @@ import type {
   View,
 } from "../schema.ts"
 import { HUES } from "../schema.ts"
-import { newId, slugify } from "../util.ts"
+import { cleanName, cleanPatch, newId, oneLine, slugify } from "../util.ts"
 import { Workspace } from "../workspace.ts"
 import { notifyIssue, recordActivity } from "./events.ts"
 import { updateIssues } from "./issues.ts"
@@ -30,8 +30,7 @@ import { updateIssues } from "./issues.ts"
 // People
 
 export function createUser(ws: Workspace, input: Pick<User, "name"> & Partial<User>): User {
-  const name = input.name.trim()
-  if (!name) throw new Error("A person needs a name")
+  const name = cleanName(input.name, "A person needs a name")
   return ws.transact(`Added ${name}`, () =>
     ws.insert("users", {
       id: newId("usr"),
@@ -67,9 +66,8 @@ export function savePerson(
   input: Pick<User, "name" | "handle" | "title" | "email" | "role" | "hue"> & { id?: string },
 ): User {
   const { id, ...fields } = input
-  const name = fields.name.trim()
+  const name = cleanName(fields.name, "A person needs a name")
   const handle = fields.handle.trim().replace(/^@/, "").toLowerCase()
-  if (!name) throw new Error("A person needs a name")
   if (!/^[a-z0-9][a-z0-9._-]*$/.test(handle))
     throw new Error('A handle is one word of letters and digits, such as "ana"')
   if (ws.all("users").some((user) => user.id !== id && user.handle.toLowerCase() === handle))
@@ -108,9 +106,9 @@ function checkKey(ws: Workspace, text: string, ownId?: string): string {
 
 export function createTeam(ws: Workspace, input: Pick<Team, "key" | "name"> & Partial<Team>): Team {
   const key = checkKey(ws, input.key)
-  if (!input.name.trim()) throw new Error("A team needs a name")
+  const name = cleanName(input.name, "A team needs a name")
   checkRepo(input.repo)
-  return ws.transact(`Created the team ${input.name}`, () => {
+  return ws.transact(`Created the team ${name}`, () => {
     const team = ws.insert("teams", {
       id: newId("tem"),
       description: "",
@@ -126,6 +124,7 @@ export function createTeam(ws: Workspace, input: Pick<Team, "key" | "name"> & Pa
       createdAt: ws.now(),
       ...input,
       key,
+      name,
     })
     DEFAULT_STATUSES.forEach(([name, category, hue], position) => {
       ws.insert("statuses", { id: newId("sts"), teamId: team.id, name, description: "", category, hue, position })
@@ -140,20 +139,29 @@ export function updateTeam(
   patch: Partial<Omit<Team, "id" | "nextNumber" | "createdAt">>,
 ): void {
   checkRepo(patch.repo)
-  if (patch.name !== undefined && !patch.name.trim()) throw new Error("A team needs a name")
-  const checked = patch.key === undefined ? patch : { ...patch, key: checkKey(ws, patch.key, id) }
+  const checked = { ...cleanPatch(patch, "A team needs a name") }
+  if (checked.key !== undefined) checked.key = checkKey(ws, checked.key, id)
   ws.transact(`Edited the team ${ws.get("teams", id)?.name}`, () => ws.update("teams", id, checked))
 }
 
-export function createStatus(ws: Workspace, teamId: string, name: string, category: StatusCategory, hue: Hue): Status {
-  if (!name.trim()) throw new Error("A status needs a name")
+/** Lists group statuses by name, so a team cannot have the same one twice. */
+function checkStatusName(ws: Workspace, teamId: string, name: string, ownId?: string): void {
+  const clash = teamStatuses(ws, teamId).find(
+    (status) => status.id !== ownId && status.name.toLowerCase() === name.toLowerCase(),
+  )
+  if (clash) throw new Error(`There is already a status ${clash.name}`)
+}
+
+export function createStatus(ws: Workspace, teamId: string, text: string, category: StatusCategory, hue: Hue): Status {
+  const name = cleanName(text, "A status needs a name")
+  checkStatusName(ws, teamId, name)
   return ws.transact(`Created the status ${name}`, () => {
     const siblings = ws.where("statuses", "teamId", teamId)
     const position = siblings.reduce((max, status) => Math.max(max, status.position), 0) + 1
     return ws.insert("statuses", {
       id: newId("sts"),
       teamId,
-      name: name.trim(),
+      name,
       description: "",
       category,
       hue,
@@ -174,8 +182,9 @@ function sibling(ws: Workspace, status: Status): Status {
 export function updateStatus(ws: Workspace, id: string, patch: Partial<Pick<Status, "name" | "hue">>): void {
   const status = ws.get("statuses", id)
   if (!status) return
-  if (patch.name !== undefined && !patch.name.trim()) throw new Error("A status needs a name")
-  ws.transact(`Edited the status ${status.name}`, () => ws.update("statuses", id, patch))
+  const checked = cleanPatch(patch, "A status needs a name")
+  if (checked.name !== undefined) checkStatusName(ws, status.teamId, checked.name, id)
+  ws.transact(`Edited the status ${status.name}`, () => ws.update("statuses", id, checked))
 }
 
 /** Moves a status one place up or down among those of its type. */
@@ -204,9 +213,16 @@ export function deleteStatus(ws: Workspace, id: string): void {
 
 // Labels
 
+/** A team sees its own labels and those of the workspace, and no two of them can have the same name. */
+function checkLabelName(ws: Workspace, teamId: string | null, name: string, ownId?: string): void {
+  const near = teamId === null ? ws.all("labels") : teamLabels(ws, teamId)
+  const clash = near.find((label) => label.id !== ownId && label.name.toLowerCase() === name.toLowerCase())
+  if (clash) throw new Error(`There is already a label ${clash.name}`)
+}
+
 export function createLabel(ws: Workspace, input: Pick<Label, "name"> & Partial<Label>): Label {
-  const name = input.name.trim()
-  if (!name) throw new Error("A label needs a name")
+  const name = cleanName(input.name, "A label needs a name")
+  checkLabelName(ws, input.teamId ?? null, name)
   return ws.transact(`Created the label ${name}`, () =>
     ws.insert("labels", {
       id: newId("lbl"),
@@ -221,9 +237,12 @@ export function createLabel(ws: Workspace, input: Pick<Label, "name"> & Partial<
 }
 
 export function updateLabel(ws: Workspace, id: string, patch: Partial<Omit<Label, "id" | "teamId">>): void {
-  if (patch.name !== undefined && !patch.name.trim()) throw new Error("A label needs a name")
-  ws.transact(`Edited the label ${ws.get("labels", id)?.name}`, () => {
-    ws.update("labels", id, patch)
+  const label = ws.get("labels", id)
+  if (!label) return
+  const checked = cleanPatch(patch, "A label needs a name")
+  if (checked.name !== undefined) checkLabelName(ws, label.teamId, checked.name, id)
+  ws.transact(`Edited the label ${label.name}`, () => {
+    ws.update("labels", id, checked)
     // In its new group the label may meet another one on the same issue, and only one can stay.
     if (patch.group)
       for (const issue of ws.where("issues", "labelIds", id)) updateIssues(ws, [issue.id], { labelIds: issue.labelIds })
@@ -246,8 +265,7 @@ export function createView(
   ws: Workspace,
   input: { name: string; teamId: string | null; filter: Filter; display: Display } & Partial<View>,
 ): View {
-  const name = input.name.trim()
-  if (!name) throw new Error("A view needs a name")
+  const name = cleanName(input.name, "A view needs a name")
   const now = ws.now()
   return ws.transact(`Created the view ${name}`, () =>
     ws.insert("views", {
@@ -266,7 +284,7 @@ export function createView(
 
 export function updateView(ws: Workspace, id: string, patch: Partial<Omit<View, "id" | "createdAt">>): void {
   ws.transact(`Edited the view ${ws.get("views", id)?.name}`, () =>
-    ws.update("views", id, { ...patch, updatedAt: ws.now() }),
+    ws.update("views", id, { ...cleanPatch(patch, "A view needs a name"), updatedAt: ws.now() }),
   )
 }
 
@@ -322,7 +340,7 @@ export function favorites(ws: Workspace): Favorite[] {
 // Documents
 
 export function createDocument(ws: Workspace, input: Pick<Document, "title"> & Partial<Document>): Document {
-  const title = input.title.trim() || "Untitled"
+  const title = oneLine(input.title) || "Untitled"
   const now = ws.now()
   return ws.transact(`Created the document ${title}`, () =>
     ws.insert("documents", {
@@ -348,8 +366,9 @@ export function updateDocument(
   id: string,
   patch: Partial<Pick<Document, "title" | "body" | "hue" | "projectId" | "initiativeId" | "teamId">>,
 ): void {
+  const checked = patch.title === undefined ? patch : { ...patch, title: oneLine(patch.title) || "Untitled" }
   ws.transact(`Edited ${ws.get("documents", id)?.title}`, () =>
-    ws.update("documents", id, { ...patch, updatedById: ws.actorId, updatedAt: ws.now() }),
+    ws.update("documents", id, { ...checked, updatedById: ws.actorId, updatedAt: ws.now() }),
   )
 }
 
@@ -364,12 +383,12 @@ export function restoreDocument(ws: Workspace, id: string): void {
 // Templates and drafts
 
 export function saveTemplate(ws: Workspace, input: Omit<Template, "id" | "position"> & { id?: string }): Template {
-  if (!input.name.trim()) throw new Error("A template needs a name")
-  return ws.transact(`Saved the template ${input.name}`, () => {
-    if (input.id) return ws.update("templates", input.id, { ...input, id: input.id })
+  const name = cleanName(input.name, "A template needs a name")
+  return ws.transact(`Saved the template ${name}`, () => {
+    if (input.id) return ws.update("templates", input.id, { ...input, name, id: input.id })
     const siblings = ws.where("templates", "teamId", input.teamId)
     const position = siblings.reduce((max, template) => Math.max(max, template.position), -1) + 1
-    return ws.insert("templates", { ...input, id: newId("tpl"), position })
+    return ws.insert("templates", { ...input, name, id: newId("tpl"), position })
   })
 }
 
@@ -400,7 +419,7 @@ export function addLink(ws: Workspace, issueId: string, url: string, title = "")
       issueId,
       kind: "url",
       url: url.trim(),
-      title: title.trim() || url.trim().replace(/^https?:\/\//, ""),
+      title: oneLine(title) || url.trim().replace(/^https?:\/\//, ""),
       repo: null,
       number: null,
       branch: null,
@@ -547,21 +566,21 @@ export interface WorkspaceInput {
 
 /** Sets up a workspace with one person and one team, and nothing else. */
 export function createWorkspace(ws: Workspace, input: WorkspaceInput): void {
-  if (!input.name.trim()) throw new Error("A workspace needs a name")
+  const name = cleanName(input.name, "A workspace needs a name")
   ws.transact(
-    `Created the workspace ${input.name}`,
+    `Created the workspace ${name}`,
     () => {
       const user = createUser(ws, { name: input.userName, role: "admin" })
       ws.insert("settings", { id: "me", value: user.id })
-      ws.insert("settings", { id: "workspaceName", value: input.name })
+      ws.insert("settings", { id: "workspaceName", value: name })
       ws.actorId = user.id
       createTeam(ws, { key: input.teamKey, name: input.teamName })
-      for (const [name, hue] of [
+      for (const [label, hue] of [
         ["Bug", "clay"],
         ["Feature", "teal"],
         ["Improvement", "sky"],
       ] as const)
-        createLabel(ws, { name, hue })
+        createLabel(ws, { name: label, hue })
     },
     { undoable: false },
   )

@@ -23,7 +23,7 @@ that runs without Bun.
 ## What is in it
 
 - **Issues** with status, priority, assignee, labels, estimate, due date, parent and sub-issues, relations, links,
-  comments with replies and reactions, history, templates and drafts.
+  comments with replies and reactions, history, templates and drafts. A repeating issue comes back when it is done.
 - **Lists and boards** with filters, two levels of grouping, a preview pane, selection of many issues at once, and saved
   views.
 - **Cycles** that roll over by themselves, with burn-up charts and a plain sentence about the pace.

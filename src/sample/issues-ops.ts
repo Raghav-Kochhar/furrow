@@ -232,6 +232,7 @@ Open question: what do we do with sign-in errors? Two were real and three were a
     size: 3,
     labels: ["Chore", "Safety"],
     due: -2,
+    repeat: "1m",
     body: `We take backups every night, and have not restored a complete one this season. A backup that nobody has restored is a hope, not a backup.
 
 - [x] Start an empty database of the same size
@@ -495,6 +496,7 @@ It should not touch billing for people who already pay.`,
     labels: ["Chore"],
     cycle: 1,
     due: 12,
+    repeat: "1y",
     relates: ["ops-signed-list"],
     body: `The keys that sign track uploads run out in less than two weeks. If we miss the date, every boat fails to upload at the same moment.
 

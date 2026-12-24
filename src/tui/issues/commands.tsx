@@ -20,6 +20,7 @@ import {
   PriorityPicker,
   ProjectPicker,
   RelationPicker,
+  RepeatPicker,
   StatusPicker,
   TeamPicker,
   dateItems,
@@ -147,6 +148,7 @@ export function useIssueCommands(ids: string[], options: { priority?: number } =
     },
     { id: "issue.estimate", title: "Change estimate", keys: ["e"], run: () => ui.open(<EstimatePicker ids={ids} />) },
     { id: "issue.due", title: "Set due date", keys: ["d"], run: () => ui.open(<DuePicker ids={ids} />) },
+    { id: "issue.repeat", title: "Repeat", keys: ["shift+d"], run: () => ui.open(<RepeatPicker ids={ids} />) },
     { id: "issue.cycle", title: "Move to cycle", keys: ["shift+c"], run: () => ui.open(<CyclePicker ids={ids} />) },
     {
       id: "issue.project",

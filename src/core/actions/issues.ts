@@ -14,8 +14,9 @@ import {
   type RelationSide,
 } from "../model.ts"
 import { compareIssues } from "../query.ts"
+import { nextDue, repeatName } from "../repeat.ts"
 import type { Issue, Relation, RelationType, Status } from "../schema.ts"
-import { formatDate, newId, plural, toDate } from "../util.ts"
+import { cleanName, formatDate, newId, plural, toDate } from "../util.ts"
 import type { Workspace } from "../workspace.ts"
 import { notifyIssue, recordActivity } from "./events.ts"
 
@@ -28,6 +29,7 @@ export interface NewIssue {
   assigneeId?: string | null
   estimate?: number | null
   dueDate?: string | null
+  repeat?: string | null
   cycleId?: string | null
   projectId?: string | null
   milestoneId?: string | null
@@ -46,6 +48,7 @@ export type IssuePatch = Partial<
     | "assigneeId"
     | "estimate"
     | "dueDate"
+    | "repeat"
     | "cycleId"
     | "projectId"
     | "milestoneId"
@@ -88,8 +91,7 @@ function takeNumber(ws: Workspace, teamId: string): number {
 }
 
 export function createIssue(ws: Workspace, input: NewIssue): Issue {
-  const title = input.title.trim()
-  if (!title) throw new Error("An issue needs a title")
+  const title = cleanName(input.title, "An issue needs a title")
   return ws.transact(
     (issue: Issue) => `Created ${issueKey(ws, issue)}`,
     () => {
@@ -109,6 +111,7 @@ export function createIssue(ws: Workspace, input: NewIssue): Issue {
         creatorId: ws.actorId,
         estimate: input.estimate ?? null,
         dueDate: input.dueDate ?? null,
+        repeat: input.repeat ?? null,
         cycleId: input.cycleId ?? null,
         projectId: milestone?.projectId ?? input.projectId ?? null,
         milestoneId: milestone?.id ?? null,
@@ -160,13 +163,15 @@ const TRACKED = [
   "assigneeId",
   "estimate",
   "dueDate",
+  "repeat",
   "cycleId",
   "projectId",
   "milestoneId",
   "parentId",
 ] as const
 
-function patchIssue(ws: Workspace, issue: Issue, patch: IssuePatch): void {
+/** Changes one issue. Returns the next issue of its series when this one repeats and is finished now. */
+function patchIssue(ws: Workspace, issue: Issue, patch: IssuePatch): Issue | undefined {
   const now = ws.now()
   const next: Partial<Issue> = { ...patch }
 
@@ -191,7 +196,7 @@ function patchIssue(ws: Workspace, issue: Issue, patch: IssuePatch): void {
   if (next.parentId && isAncestor(ws, issue.id, next.parentId)) {
     throw new Error(`${issueKey(ws, issue)} cannot be a sub-issue of itself or of its own sub-issues`)
   }
-  if (next.title !== undefined && !next.title.trim()) throw new Error("An issue needs a title")
+  if (next.title !== undefined) next.title = cleanName(next.title, "An issue needs a title")
   if (next.assigneeId) next.subscriberIds = [...new Set([...issue.subscriberIds, next.assigneeId])]
 
   if (ws.update("issues", issue.id, next) === issue) return
@@ -213,6 +218,16 @@ function patchIssue(ws: Workspace, issue: Issue, patch: IssuePatch): void {
     notifyIssue(ws, saved, "status", status.name)
     if (status.category === "completed" || status.category === "canceled") notifyUnblocked(ws, saved)
   }
+  return saved.repeat && saved.completedAt !== null ? continueSeries(ws, saved) : undefined
+}
+
+/** Creates the issue that follows a finished one. It takes over the repeating, so each series has one open issue. */
+function continueSeries(ws: Workspace, done: Issue): Issue {
+  const dueDate = nextDue(done.dueDate, done.repeat!, toDate(ws.now()))
+  const { id, subscriberIds } = createIssue(ws, { ...done, statusId: null, cycleId: null, dueDate })
+  recordActivity(ws, "issue", done.id, "repeated", null, id)
+  ws.update("issues", done.id, { repeat: null })
+  return ws.update("issues", id, { subscriberIds: [...new Set([...subscriberIds, ...done.subscriberIds])] })
 }
 
 function textOf(value: string | number | null): string | null {
@@ -235,9 +250,15 @@ export function updateIssues(ws: Workspace, ids: string[], patch: IssuePatch): v
   const issues = cycle ? found.filter((issue) => issue.teamId === cycle.teamId) : found
   if (cycle && issues.length === 0)
     throw new Error(`${cycleName(cycle)} is only for issues of ${ws.get("teams", cycle.teamId)!.name}`)
-  ws.transact(describePatch(ws, issues, patch), () => {
-    for (const { id } of issues) patchIssue(ws, ws.get("issues", id)!, patch)
-  })
+  ws.transact(
+    (next: Issue[]) => describePatch(ws, issues, patch) + describeNext(ws, next),
+    () => issues.flatMap(({ id }) => patchIssue(ws, ws.get("issues", id)!, patch) ?? []),
+  )
+}
+
+function describeNext(ws: Workspace, next: Issue[]): string {
+  if (next.length > 1) return `. ${next.length} of them repeat`
+  return next[0] ? `. ${issueKey(ws, next[0])} is next, due ${formatDate(next[0].dueDate!, toDate(ws.now()))}` : ""
 }
 
 function describePatch(ws: Workspace, issues: Issue[], patch: IssuePatch): string {
@@ -259,6 +280,10 @@ function describePatch(ws: Workspace, issues: Issue[], patch: IssuePatch): strin
     return patch.dueDate
       ? `Set ${subject} due ${formatDate(patch.dueDate, toDate(ws.now()))}`
       : `Cleared the due date of ${subject}`
+  if (patch.repeat !== undefined)
+    return patch.repeat
+      ? `Set ${subject} to repeat ${repeatName(patch.repeat).toLowerCase()}`
+      : `Stopped repeating ${subject}`
   if (patch.cycleId !== undefined) {
     const cycle = ws.get("cycles", patch.cycleId)
     return cycle ? `Added ${subject} to ${cycleName(cycle)}` : `Removed ${subject} from its cycle`

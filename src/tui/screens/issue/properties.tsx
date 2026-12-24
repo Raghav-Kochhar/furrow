@@ -3,6 +3,7 @@
 import { useRef, useState, type ReactNode } from "react"
 import { setSubscribed } from "../../../core/actions/issues.ts"
 import { cycleName, estimateName, isOpen, issueLabels, statusOf } from "../../../core/model.ts"
+import { repeatName } from "../../../core/repeat.ts"
 import type { Issue } from "../../../core/schema.ts"
 import { DAY, HOUR, formatDate, formatDue, plural, toDate } from "../../../core/util.ts"
 import { useNow, useServices, useSize, useTheme, useToday } from "../../context.tsx"
@@ -17,6 +18,7 @@ import {
   MilestonePicker,
   PriorityPicker,
   ProjectPicker,
+  RepeatPicker,
   StatusPicker,
 } from "../../issues/pickers.tsx"
 import { avatarSeg, dueSeg, prioritySegs, projectGlyph, statusSeg } from "../../kit/glyphs.ts"
@@ -105,6 +107,13 @@ function useProperties(issue: Issue): Property[] {
         : [],
       none: "No date",
       change: open(<DuePicker ids={ids} />),
+    },
+    {
+      name: "Repeats",
+      keys: "D",
+      parts: issue.repeat ? [[{ text: repeatName(issue.repeat) }]] : [],
+      none: "Never",
+      change: open(<RepeatPicker ids={ids} />),
     },
     ...(team.cycles
       ? [

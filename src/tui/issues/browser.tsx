@@ -215,9 +215,11 @@ export function IssueBrowser({
   const create = () => {
     const team = teamId ?? defaults?.teamId ?? issue?.teamId ?? ws.all("teams")[0]!.id
     const group = row?.kind === "issue" || row?.kind === "group" ? row.group : undefined
-    ui.open(
-      <CreateIssue teamId={team} defaults={{ ...groupDefaults(ws, display.groupBy, group, team), ...defaults }} />,
-    )
+    const fromGroup = groupDefaults(ws, display.groupBy, group, team)
+    // The cursor of a list often stands on started work, and a new issue is not started. A board column is a choice.
+    const status = ws.get("statuses", fromGroup.statusId)
+    if (status && !board && !["triage", "backlog", "unstarted"].includes(status.category)) delete fromGroup.statusId
+    ui.open(<CreateIssue teamId={team} defaults={{ ...fromGroup, ...defaults }} />)
   }
 
   const differs = JSON.stringify([filter, display]) !== JSON.stringify([savedFilter, startDisplay])

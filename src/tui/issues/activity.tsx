@@ -1,6 +1,7 @@
 // What happened to an issue: comments, and history in plain words.
 
 import { cycleName, estimateName, issueKey, priorityName } from "../../core/model.ts"
+import { repeatName } from "../../core/repeat.ts"
 import type { Activity, Issue, Priority, User } from "../../core/schema.ts"
 import { MINUTE, formatAge, formatDate, plural, toDate } from "../../core/util.ts"
 import type { Workspace } from "../../core/workspace.ts"
@@ -141,6 +142,10 @@ function sentence(ws: Workspace, issue: Issue, { field, from, to, actorId, creat
     }
     case "dueDate":
       return to === null ? "removed the due date" : `set it due ${formatDate(to, toDate(createdAt))}`
+    case "repeat":
+      return to === null ? "stopped repeating it" : `set it to repeat ${repeatName(to).toLowerCase()}`
+    case "repeated":
+      return `continued with ${other(to)}`
     case "cycleId":
       return to === null ? `took it out of ${cycle(from)}` : `moved it to ${cycle(to)}`
     case "projectId":

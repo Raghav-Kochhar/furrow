@@ -10,7 +10,7 @@ import { useCommands } from "../keys.tsx"
 import { START, useCursor } from "../kit/cursor.ts"
 import { Prompt } from "../kit/dialog.tsx"
 import { avatarSeg } from "../kit/glyphs.ts"
-import { Line, Rule, wrapText, type Seg } from "../kit/line.tsx"
+import { Line, Rule, cutText, textWidth, wrapText, type Seg } from "../kit/line.tsx"
 import { Empty, Screen } from "../kit/screen.tsx"
 import { Split } from "../kit/split.tsx"
 import { VirtualList } from "../kit/virtual-list.tsx"
@@ -166,7 +166,7 @@ function ViewList({ views, matches, cursor, onPoint, onOpen, onFavorite }: ViewL
   const { width, height } = useSize()
   // Decided once for the whole list, so that the columns line up.
   const roomy = width >= 72
-  const teamWidth = Math.max(...views.map((view) => teamSegs(ws, theme, view)[1].text.length)) + 3
+  const teamWidth = Math.min(22, Math.max(...views.map((view) => textWidth(teamSegs(ws, theme, view)[1].text)))) + 3
   return (
     <VirtualList
       count={views.length}
@@ -195,7 +195,7 @@ function ViewList({ views, matches, cursor, onPoint, onOpen, onFavorite }: ViewL
                 { text: view.name, grow: true, bold: true },
                 { text: "  " },
                 roomy && mark,
-                roomy && { ...team, width: teamWidth },
+                roomy && { ...team, text: cutText(team.text, teamWidth - 3), width: teamWidth },
                 roomy && { text: layoutText(view), width: 9, fg: theme.faint },
                 { text: String(matches.get(view.id)!.length), width: 4, align: "right", bold: true },
                 { text: roomy ? " issues  " : "  ", fg: theme.faint },

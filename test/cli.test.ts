@@ -123,6 +123,16 @@ describe("changing issues", () => {
     })
   })
 
+  test("a repeating issue comes back when it is done", async () => {
+    await run(["issue", "update", "NAV-1", "--repeat", "every 2 weeks", "--due", "2027-01-05"])
+    expect((await run(["issue", "view", "NAV-1"])).out).toMatch(/Repeats +every 2 weeks/)
+    await run(["issue", "done", "NAV-1"])
+    const next = JSON.parse((await run(["issue", "view", "NAV-4", "--json"])).out)
+    expect([next.title, next.due, next.repeat]).toEqual([issue("NAV-1").title, "2027-01-19", "every 2 weeks"])
+    const { code, err } = await run(["issue", "update", "NAV-4", "--repeat", "sometimes"])
+    expect([code, err]).toEqual([1, expect.stringContaining('"sometimes" is not an interval')])
+  })
+
   test("needs a team once there are several", async () => {
     createTeam(ws, { key: "APP", name: "App" })
     const { code, err } = await run(["issue", "create", "Where to"])

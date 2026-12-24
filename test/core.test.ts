@@ -315,6 +315,38 @@ describe("issues", () => {
     }
   })
 
+  test("finishing a repeating issue creates the next one, and undo takes both back", () => {
+    const ws = workspace()
+    ws.now = () => dateMs("2026-12-24")
+    const label = createLabel(ws, { name: "Chore" })
+    const { id } = make(ws, "Test the backup", {
+      dueDate: "2026-12-22",
+      repeat: "1m",
+      priority: 2,
+      assigneeId: ws.me.id,
+      labelIds: [label.id],
+    })
+    const open = () => ws.all("issues").filter((issue) => issue.completedAt === null)
+    updateIssues(ws, [id], { statusId: to(ws, "canceled") })
+    expect(ws.all("issues")).toHaveLength(1)
+
+    updateIssues(ws, [id], { statusId: to(ws, "completed") })
+    const [next] = open()
+    expect(open()).toHaveLength(1)
+    expect(next).toMatchObject({ title: "Test the backup", dueDate: "2027-01-22", repeat: "1m", priority: 2 })
+    expect(next).toMatchObject({ assigneeId: ws.me.id, labelIds: [label.id], statusId: to(ws, "unstarted") })
+    expect(ws.get("issues", id)!.repeat).toBeNull()
+
+    // The series went on, so finishing the old one again changes nothing else.
+    updateIssues(ws, [id], { statusId: to(ws, "started") })
+    updateIssues(ws, [id], { statusId: to(ws, "completed") })
+    expect(open()).toEqual([next!])
+
+    for (let i = 0; i < 3; i++) ws.undo()
+    expect(ws.all("issues")).toHaveLength(1)
+    expect(ws.get("issues", id)!.repeat).toBe("1m")
+  })
+
   test("a milestone brings its project along, and leaving the project clears it", () => {
     const ws = workspace()
     const project = createProject(ws, { name: "Routing", teamIds: [team(ws).id] })
@@ -346,6 +378,28 @@ describe("issues", () => {
     linkPullRequest(ws, id, { ...pr, state: "merged" })
     expect(statusOf(ws, ws.get("issues", id)!).category).toBe("started")
     expect(ws.where("links", "issueId", id)).toHaveLength(1)
+  })
+})
+
+describe("names", () => {
+  test("are stored as one line, and an empty one is refused", () => {
+    const ws = workspace()
+    const issue = make(ws, "  Two\nlines\tand  spaces ")
+    expect(issue.title).toBe("Two lines and spaces")
+    updateIssues(ws, [issue.id], { title: "One\r\ntwo" })
+    expect(ws.get("issues", issue.id)!.title).toBe("One two")
+    expect(() => updateIssues(ws, [issue.id], { title: " \n " })).toThrow("needs a title")
+  })
+
+  test("of labels and statuses are used once where a team would see both", () => {
+    const ws = workspace()
+    const apps = createTeam(ws, { key: "APP", name: "Apps" })
+    const label = createLabel(ws, { name: "Night mode", teamId: team(ws).id })
+    expect(() => createLabel(ws, { name: "night mode", teamId: team(ws).id })).toThrow("already a label Night mode")
+    expect(() => createLabel(ws, { name: "Night mode" })).toThrow("already")
+    createLabel(ws, { name: "Night mode", teamId: apps.id })
+    updateLabel(ws, label.id, { name: "NIGHT MODE" })
+    expect(() => createStatus(ws, apps.id, "done", "completed", "moss")).toThrow("already a status Done")
   })
 })
 

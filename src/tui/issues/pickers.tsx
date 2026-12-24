@@ -18,9 +18,10 @@ import {
   teamStatuses,
   type RelationSide,
 } from "../../core/model.ts"
+import { COMMON_REPEATS, nextDue, parseRepeat, repeatName } from "../../core/repeat.ts"
 import type { Issue, Priority } from "../../core/schema.ts"
 import { search } from "../../core/search.ts"
-import { addDays, formatDate, parseDate, plural, weekStart } from "../../core/util.ts"
+import { addDays, formatDate, fuzzy, parseDate, plural, weekStart } from "../../core/util.ts"
 import type { Workspace } from "../../core/workspace.ts"
 import { useServices, useTheme, useToday, useWorkspace, type Services } from "../context.tsx"
 import { avatarSeg, priorityBar, projectGlyph, statusSeg } from "../kit/glyphs.ts"
@@ -231,6 +232,48 @@ export function DuePicker({ ids }: Target) {
       }
       checked={issues.map((issue) => issue.dueDate ?? NONE)}
       onPick={(date) => apply(services, ids, { dueDate: date === NONE ? null : date })}
+    />
+  )
+}
+
+/** Intervals, each with the date that the next issue would get. */
+export function repeatItems(theme: Theme, today: string, query: string, due: string | null, clearable: boolean) {
+  const typed = parseRepeat(query)
+  const common = COMMON_REPEATS.filter((repeat) => !query.trim() || fuzzy(query, repeatName(repeat)))
+  const item = (repeat: string): PickerItem => ({
+    id: repeat,
+    name: repeatName(repeat),
+    aside: [{ text: `next ${formatDate(nextDue(due, repeat, today), today)}`, fg: theme.faint }],
+  })
+  return [
+    ...[...new Set([...(typed ? [typed] : []), ...common])].map(item),
+    ...(clearable && !query.trim() ? [{ id: NONE, name: "Does not repeat" }] : []),
+  ]
+}
+
+export const REPEAT_PLACEHOLDER = "weekly, 10 days, 3m"
+
+export function RepeatPicker({ ids }: Target) {
+  const services = useServices()
+  const theme = useTheme()
+  const today = useToday()
+  const issues = rows(services.ws, ids)
+  const due = issues.length === 1 ? issues[0]!.dueDate : null
+  return (
+    <Picker
+      title={titled(services.ws, "Repeat", issues)}
+      placeholder={REPEAT_PLACEHOLDER}
+      items={(query) =>
+        repeatItems(
+          theme,
+          today,
+          query,
+          due,
+          issues.some((issue) => issue.repeat !== null),
+        )
+      }
+      checked={issues.map((issue) => issue.repeat ?? NONE)}
+      onPick={(repeat) => apply(services, ids, { repeat: repeat === NONE ? null : repeat })}
     />
   )
 }

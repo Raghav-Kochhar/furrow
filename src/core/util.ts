@@ -31,6 +31,13 @@ export function addDays(date: string, days: number): string {
   return toDate(new Date(y!, m! - 1, d! + days).getTime())
 }
 
+/** The same day of a later month, or its last day when that month is shorter. */
+export function addMonths(date: string, months: number): string {
+  const [y, m, d] = date.split("-").map(Number)
+  const lastDay = new Date(y!, m! + months, 0).getDate()
+  return toDate(new Date(y!, m! - 1 + months, Math.min(d!, lastDay)).getTime())
+}
+
 /** Whole days from `a` to `b`. Negative when `b` is earlier. */
 export function daysBetween(a: string, b: string): number {
   return Math.round((dateMs(b) - dateMs(a)) / DAY)
@@ -102,10 +109,7 @@ export function parseDate(input: string, today: string): string | null {
   if (span) {
     const n = Number(span[1])
     if (span[2]!.startsWith("d")) return addDays(today, n)
-    if (span[2]!.startsWith("w")) return addDays(today, n * 7)
-    const [y, m, d] = today.split("-").map(Number)
-    const lastDay = new Date(y!, m! - 1 + n + 1, 0).getDate()
-    return toDate(new Date(y!, m! - 1 + n, Math.min(d!, lastDay)).getTime())
+    return span[2]!.startsWith("w") ? addDays(today, n * 7) : addMonths(today, n)
   }
   const weekday = indexByName(WEEKDAYS, text)
   if (weekday >= 0) {
@@ -131,6 +135,21 @@ function swapDayMonth(text: string): RegExpExecArray | null {
   if (!match) return null
   const swapped = [match[0], match[2]!, match[1]!, match[3]] as unknown as RegExpExecArray
   return swapped
+}
+
+/** Text without line breaks, tabs and spaces around it. */
+export const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim()
+
+/** A name as it is stored. Throws `problem` when nothing is left of it. */
+export function cleanName(text: string, problem: string): string {
+  const name = oneLine(text)
+  if (!name) throw new Error(problem)
+  return name
+}
+
+/** A change with its name as it is stored, if it has one. */
+export function cleanPatch<P extends { name?: string }>(patch: P, problem: string): P {
+  return patch.name === undefined ? patch : { ...patch, name: cleanName(patch.name, problem) }
 }
 
 /** Lowercase words joined by dashes, for branch names and file names. */

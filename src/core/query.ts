@@ -103,6 +103,7 @@ function fieldValues(ws: Workspace, issue: Issue, field: FilterField, today: str
       if (isSubIssue(ws, issue)) values.push("sub")
       if (ws.where("issues", "parentId", issue.id).some(isLive)) values.push("parent")
       if (ws.where("links", "issueId", issue.id).some((link) => link.kind === "pr")) values.push("pr")
+      if (issue.repeat) values.push("repeating")
       return values
     }
     case "subscriber":
@@ -465,6 +466,7 @@ const RELATION_FILTERS: [string, string][] = [
   ["parent", "Has sub-issues"],
   ["sub", "Is a sub-issue"],
   ["pr", "Has a pull request"],
+  ["repeating", "Repeats"],
 ]
 
 /** The choices a filter field offers. `teamId` narrows team-specific values. */

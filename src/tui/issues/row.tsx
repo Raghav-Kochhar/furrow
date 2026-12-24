@@ -36,6 +36,8 @@ export interface RowLayout {
   /** The cell width of the longest key. */
   keyWidth: number
   projectWidth: number
+  /** Leaves room for the mark of repeating issues. */
+  repeats: boolean
   props: ReadonlySet<IssueProp>
 }
 
@@ -63,6 +65,7 @@ export function rowLayout(
   return {
     keyWidth: longest((issue) => issueKey(ws, issue)),
     projectWidth: Math.min(longest(projectName), width >= 130 ? 24 : 16),
+    repeats: shown.includes("due") && issues.some((issue) => issue.repeat !== null),
     props: new Set(shown),
   }
 }
@@ -145,6 +148,8 @@ export function issueRow(
       width: 11,
       align: "right",
     },
+    // It has a place of its own, so that the dates stay in line.
+    layout.repeats && { text: issue.repeat ? " ↻" : "  ", fg: theme.faint },
     shows("created") && { text: formatAge(issue.createdAt, now), width: 5, align: "right", fg: theme.faint },
     shows("updated") && { text: formatAge(issue.updatedAt, now), width: 5, align: "right", fg: theme.faint },
     { text: "  " },

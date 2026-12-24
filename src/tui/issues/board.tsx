@@ -91,6 +91,7 @@ function Card({ issue, props, width, cursor, selected, lifted, onClick, onDouble
       { text: " " },
       ...(shows("labels") ? labelSegs(theme, issueLabels(ws, issue), 1).map((seg) => ({ ...seg, drop: 2 })) : []),
       shows("due") && issue.dueDate !== null && dueSeg(theme, issue.dueDate, toDate(now), open),
+      shows("due") && issue.repeat !== null && { text: " ↻", fg: theme.faint },
       shows("estimate") && issue.estimate !== null && { text: ` ${issue.estimate}`, fg: theme.soft, drop: 1 },
       { text: " " },
     ],

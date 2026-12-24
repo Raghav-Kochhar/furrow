@@ -35,6 +35,7 @@ export const issueFull = issueRow.extend({
   team: z.string(),
   milestone: name,
   estimate: z.number().nullable(),
+  repeat: z.string().nullable(),
   parent: name,
   creator: z.string(),
   createdAt: z.string(),

@@ -16,6 +16,7 @@ products.
 | `src/core/model.ts` | Read-only questions: keys, statuses, progress, cycles |
 | `src/core/query.ts` | Filters, grouping and ordering of issues |
 | `src/core/search.ts` | Full-text search |
+| `src/core/repeat.ts` | How often issues repeat, and the next due date |
 | `src/core/insights.ts` | Numbers behind the charts |
 | `src/core/actions/` | Every write: `issues`, `comments`, `projects`, `cycles`, `organize` |
 | `src/sample/` | The sample workspace |
@@ -94,7 +95,7 @@ pass `{ priority: 1 }` to win over app-wide keys. Write two-key sequences with a
 - Same meaning everywhere: `j` `k` and arrows move, `return` opens, `escape` goes back or closes, `tab` switches tabs,
   `space` previews, `x` selects, `c` creates, `f` filters, `v` changes the display, `delete` deletes, `ctrl+s` saves a form.
 - Taken by the app: `g …`, `/`, `?`, `:`, `ctrl+k`, `z`, `shift+z`, `b`, `ctrl+b`, `shift+k`, `q`, `ctrl+c`, `backspace`.
-- Taken where an issue has the cursor (`issues/commands.tsx`): `s p a m l e d r t y o w h *` and `shift+` `c p m t u y x`.
+- Taken where an issue has the cursor (`issues/commands.tsx`): `s p a m l e d r t y o w h *` and `shift+` `c d p m t u y x`.
 - A terminal cannot tell `ctrl+enter` from `enter`, or `ctrl+i` from `tab`. Do not use them.
 
 **Dialogs.** `ui.open(<Something />)`. Use `<Picker>` for choosing, `<Prompt>` for one line, `<Confirm>` before anything that

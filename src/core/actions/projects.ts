@@ -1,6 +1,6 @@
 import { INITIATIVE_STATUSES, healthName, projectMilestones, projectStatusName } from "../model.ts"
 import type { Health, Initiative, Milestone, Project, Update } from "../schema.ts"
-import { addDays, newId, plural } from "../util.ts"
+import { addDays, cleanName, cleanPatch, newId, plural } from "../util.ts"
 import type { Workspace } from "../workspace.ts"
 import { removeCommentsOn } from "./comments.ts"
 import { notify, recordActivity } from "./events.ts"
@@ -23,8 +23,7 @@ function checkDates({ startDate, targetDate }: Partial<Pick<Project, "startDate"
 }
 
 export function createProject(ws: Workspace, input: ProjectInput): Project {
-  const name = input.name.trim()
-  if (!name) throw new Error("A project needs a name")
+  const name = cleanName(input.name, "A project needs a name")
   if (input.teamIds.length === 0) throw new Error("A project needs at least one team")
   checkDates(input)
   return ws.transact(`Created the project ${name}`, () => {
@@ -55,10 +54,10 @@ export function createProject(ws: Workspace, input: ProjectInput): Project {
 
 const TRACKED = ["name", "status", "priority", "leadId", "startDate", "targetDate"] as const
 
-export function updateProject(ws: Workspace, id: string, patch: ProjectPatch): void {
+export function updateProject(ws: Workspace, id: string, input: ProjectPatch): void {
   const project = ws.get("projects", id)
   if (!project) throw new Error(`There is no project with id ${id}`)
-  if (patch.name !== undefined && !patch.name.trim()) throw new Error("A project needs a name")
+  const patch = cleanPatch(input, "A project needs a name")
   if (patch.teamIds?.length === 0) throw new Error("A project needs at least one team")
   if (patch.startDate !== undefined || patch.targetDate !== undefined) checkDates({ ...project, ...patch })
   const moved = patch.status !== undefined && patch.status !== project.status
@@ -109,8 +108,7 @@ export function createMilestone(
   projectId: string,
   input: Pick<Milestone, "name"> & Partial<Milestone>,
 ): Milestone {
-  const name = input.name.trim()
-  if (!name) throw new Error("A milestone needs a name")
+  const name = cleanName(input.name, "A milestone needs a name")
   return ws.transact(`Created the milestone ${name}`, () => {
     const siblings = ws.where("milestones", "projectId", projectId)
     return ws.insert("milestones", {
@@ -125,8 +123,8 @@ export function createMilestone(
 }
 
 export function updateMilestone(ws: Workspace, id: string, patch: Partial<Omit<Milestone, "id" | "projectId">>): void {
-  if (patch.name !== undefined && !patch.name.trim()) throw new Error("A milestone needs a name")
-  ws.transact(`Edited the milestone ${ws.get("milestones", id)?.name}`, () => ws.update("milestones", id, patch))
+  const checked = cleanPatch(patch, "A milestone needs a name")
+  ws.transact(`Edited the milestone ${ws.get("milestones", id)?.name}`, () => ws.update("milestones", id, checked))
 }
 
 /** Swaps a milestone with the one before it (-1) or after it (1). Nothing happens at the ends of the list. */
@@ -206,8 +204,7 @@ export type InitiativeInput = Pick<Initiative, "name"> &
   Partial<Pick<Initiative, "summary" | "description" | "hue" | "status" | "ownerId" | "targetDate" | "projectIds">>
 
 export function createInitiative(ws: Workspace, input: InitiativeInput): Initiative {
-  const name = input.name.trim()
-  if (!name) throw new Error("An initiative needs a name")
+  const name = cleanName(input.name, "An initiative needs a name")
   return ws.transact(`Created the initiative ${name}`, () => {
     const now = ws.now()
     return ws.insert("initiatives", {
@@ -235,10 +232,10 @@ export function updateInitiative(
 ): void {
   const initiative = ws.get("initiatives", id)
   if (!initiative) throw new Error(`There is no initiative with id ${id}`)
-  if (patch.name !== undefined && !patch.name.trim()) throw new Error("An initiative needs a name")
+  const checked = cleanPatch(patch, "An initiative needs a name")
   const status = patch.status !== initiative.status && INITIATIVE_STATUSES.find(({ value }) => value === patch.status)
   ws.transact(status ? `Moved ${initiative.name} to ${status.name}` : `Edited ${initiative.name}`, () => {
-    if (ws.update("initiatives", id, patch) !== initiative) ws.update("initiatives", id, { updatedAt: ws.now() })
+    if (ws.update("initiatives", id, checked) !== initiative) ws.update("initiatives", id, { updatedAt: ws.now() })
   })
 }
 

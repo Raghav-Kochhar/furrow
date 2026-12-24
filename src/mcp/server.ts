@@ -91,6 +91,9 @@ const issueFields = {
   assignee: text.describe('Handle or name of a person, "me" for the user, or "none"').optional(),
   estimate: z.union([z.string(), z.number()]).describe('A value from the estimates of the team, or "none"').optional(),
   due: text.describe('Due date: YYYY-MM-DD, "friday", "2w", or "none"').optional(),
+  repeat: text
+    .describe('Interval: "weekly", "2 weeks", "3m", or "none". Finishing the issue creates the next one')
+    .optional(),
   cycle: text.describe('Cycle number or name, "current", "next", or "none"').optional(),
   project: text.describe('Project name, or "none"').optional(),
   milestone: text.describe('Milestone name, or "none". Give the project too').optional(),

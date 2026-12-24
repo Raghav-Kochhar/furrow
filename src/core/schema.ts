@@ -85,6 +85,8 @@ export interface Issue {
   creatorId: string
   estimate: number | null
   dueDate: string | null
+  /** How often it repeats, such as "2w". When it is finished, the next issue takes this over. See repeat.ts. */
+  repeat: string | null
   cycleId: string | null
   projectId: string | null
   milestoneId: string | null
@@ -399,6 +401,7 @@ export interface Draft {
     cycleId: string | null
     milestoneId: string | null
     dueDate: string | null
+    repeat: string | null
     parentId: string | null
   }
   updatedAt: number
@@ -489,6 +492,7 @@ export const TABLES: { [T in TableName]: Columns<Tables[T]> } = {
     creatorId: "text",
     estimate: "real",
     dueDate: "text",
+    repeat: "text",
     cycleId: "text",
     projectId: "text",
     milestoneId: "text",

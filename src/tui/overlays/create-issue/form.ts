@@ -26,6 +26,7 @@ export function fitForm(ws: Workspace, input: Partial<IssueForm> & { teamId: str
     milestoneId: milestone?.id ?? null,
     cycleId: cycle?.teamId === team.id ? cycle.id : null,
     dueDate: input.dueDate ?? null,
+    repeat: input.repeat ?? null,
     parentId: parent && isLive(parent) ? parent.id : null,
   }
 }

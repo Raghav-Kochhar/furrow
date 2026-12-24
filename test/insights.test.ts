@@ -43,6 +43,7 @@ function empty() {
         creatorId: ws.me.id,
         estimate: null,
         dueDate: null,
+        repeat: null,
         cycleId: null,
         projectId: null,
         milestoneId: null,

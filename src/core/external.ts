@@ -29,6 +29,7 @@ import {
   teamStatuses,
   updatesOf,
 } from "./model.ts"
+import { parseRepeat, repeatName } from "./repeat.ts"
 import type {
   Cycle,
   Filter,
@@ -160,6 +161,7 @@ export interface IssueFields {
   assignee?: string
   estimate?: string | number
   due?: string
+  repeat?: string
   cycle?: string
   project?: string
   milestone?: string
@@ -194,6 +196,12 @@ export function toIssuePatch(
   if (assignee !== undefined) patch.assigneeId = assignee
   const due = optional(fields.due, (text) => resolveDate(text, today))
   if (due !== undefined) patch.dueDate = due
+  const repeat = optional(fields.repeat, (text) => {
+    const interval = parseRepeat(text)
+    if (!interval) throw new InputError(`"${text}" is not an interval. Try weekly, "2 weeks" or 3m`)
+    return interval
+  })
+  if (repeat !== undefined) patch.repeat = repeat
   const cycle = optional(fields.cycle, (text) => resolveCycle(ws, team.id, text, today).id)
   if (cycle !== undefined) patch.cycleId = cycle
   const project = optional(fields.project, (text) => resolveProject(ws, text).id)
@@ -326,6 +334,7 @@ export function issueSummary(ws: Workspace, issue: Issue) {
     cycle: cycle ? cycleName(cycle) : null,
     estimate: issue.estimate,
     due: issue.dueDate,
+    repeat: issue.repeat && repeatName(issue.repeat).toLowerCase(),
     parent: parent ? issueKey(ws, parent) : null,
     createdAt: iso(issue.createdAt)!,
     updatedAt: iso(issue.updatedAt)!,
