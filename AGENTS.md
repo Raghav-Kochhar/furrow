@@ -80,7 +80,8 @@ pass `{ priority: 1 }` to win over app-wide keys. Write two-key sequences with a
 - A terminal cannot tell `ctrl+enter` from `enter`, or `ctrl+i` from `tab`. Do not use them.
 
 **Dialogs.** `ui.open(<Something />)`. Use `<Picker>` for choosing, `<Prompt>` for one line, `<Confirm>` before anything that
-undo cannot bring back, and `<Dialog>` with `<Field>` and `<TextArea>` for forms. `useClose()` closes the dialog.
+undo cannot bring back, `HuePicker` for colors, and `<Dialog>` with `<Field>` and `<TextArea>` for forms. `useClose()` closes the dialog.
+Text that people write in Markdown is edited with `<MarkdownEditor>` from `kit/editor.tsx`, in place.
 
 **Look.** Colors come from `useTheme()` only. `text` for content, `soft` for secondary text, `faint` for hints and labels,
 `accent` for the cursor and the one thing that matters, `danger`, `warn` and `ok` for meaning. A symbol or a word always

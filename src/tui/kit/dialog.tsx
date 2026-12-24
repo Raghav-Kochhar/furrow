@@ -1,5 +1,5 @@
 import type { MouseEvent, TextareaRenderable } from "@opentui/core"
-import { useRef, useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode, type Ref } from "react"
 import { SizeProvider, useClose, useSize, useTheme } from "../context.tsx"
 import { useCommands } from "../keys.tsx"
 import { keySeg } from "./glyphs.ts"
@@ -106,36 +106,30 @@ export function Field({ value, onChange, onSubmit, placeholder = "", width, focu
 }
 
 interface TextAreaProps {
+  ref?: Ref<TextareaRenderable>
   /** The text at the start. Later changes come through onChange. */
   initial: string
   onChange: (value: string) => void
-  onSubmit?: () => void
   placeholder?: string
   width: number
   height: number
   focused: boolean
+  /** Called when the field is clicked while it has no focus. */
   onFocus?: () => void
-  bg?: string
 }
 
-/** Several lines of editable text. ctrl+s and alt+enter submit. */
-export function TextArea({
-  initial,
-  onChange,
-  onSubmit,
-  placeholder = "",
-  width,
-  height,
-  focused,
-  onFocus,
-  bg,
-}: TextAreaProps) {
+/** Several lines of editable text. Register ctrl+s with useCommands and `typing` to save it. */
+export function TextArea({ ref, initial, onChange, placeholder = "", width, height, focused, onFocus }: TextAreaProps) {
   const theme = useTheme()
-  const ref = useRef<TextareaRenderable>(null)
-  const background = bg ?? "transparent"
+  const own = useRef<TextareaRenderable>(null)
+  const attach = (area: TextareaRenderable | null) => {
+    own.current = area
+    if (typeof ref === "function") ref(area)
+    else if (ref) ref.current = area
+  }
   return (
     <textarea
-      ref={ref}
+      ref={attach}
       width={width}
       height={height}
       flexShrink={0}
@@ -144,15 +138,13 @@ export function TextArea({
       placeholderColor={theme.faint}
       focused={focused}
       wrapMode="word"
-      backgroundColor={background}
-      focusedBackgroundColor={background}
+      backgroundColor="transparent"
+      focusedBackgroundColor="transparent"
       textColor={theme.text}
       focusedTextColor={theme.text}
       cursorColor={theme.accent}
       selectionBg={theme.cursor}
-      keyBindings={[{ name: "s", ctrl: true, action: "submit" }]}
-      onContentChange={() => onChange(ref.current?.plainText ?? "")}
-      onSubmit={() => onSubmit?.()}
+      onContentChange={() => onChange(own.current?.plainText ?? "")}
       onMouseDown={onFocus}
     />
   )
