@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { updateProject } from "../src/core/actions/projects.ts"
+import { DAY } from "../src/core/util.ts"
 import { wrapText } from "../src/tui/kit/line.tsx"
+import { takeSplash } from "../src/tui/splash.tsx"
 import { openApp, type Harness } from "../tools/harness.tsx"
 
 let app: Harness | null = null
@@ -20,6 +22,14 @@ describe("wrapping text", () => {
     expect(wrapText("one two three four five", 9, 2)).toEqual(["one two", "three fo…"])
     expect(wrapText("日本語のタイトルは長い", 10, 2)).toEqual(["日本語のタ", "イトルは…"])
   })
+})
+
+test("the opening animation plays on the first start of a day", async () => {
+  app = await openApp()
+  const { ws, now } = app
+  expect([takeSplash(ws), takeSplash(ws)]).toEqual([true, false])
+  ws.now = () => now() + DAY
+  expect(takeSplash(ws)).toBe(true)
 })
 
 describe("the window", () => {

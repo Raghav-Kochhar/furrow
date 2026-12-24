@@ -1,5 +1,7 @@
 import { useKeyboard } from "@opentui/react"
 import { useState } from "react"
+import { toDate } from "../core/util.ts"
+import type { Workspace } from "../core/workspace.ts"
 import { useSize, useTheme } from "./context.tsx"
 import { Canvas, type Painter } from "./kit/canvas.tsx"
 import { useProgress } from "./kit/motion.ts"
@@ -46,6 +48,14 @@ export function drawWordmark(painter: Painter, theme: Theme, left: number, top: 
       painter.text(left + x, top + WORDMARK_HEIGHT + 1 + line, wave, color)
     }
   }
+}
+
+/** True once a day. The animation takes a second, which is too long for every start. */
+export function takeSplash(ws: Workspace): boolean {
+  const today = toDate(ws.now())
+  if (!ws.setting("me", "") || ws.setting("lastSplash", "") === today) return false
+  ws.setSetting("lastSplash", today)
+  return true
 }
 
 const PLOUGH_MS = 850

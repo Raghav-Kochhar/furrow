@@ -17,6 +17,7 @@ import type { Workspace } from "../core/workspace.ts"
 import { openInBrowser } from "../github/sync.ts"
 import { mountApp, routeForKey } from "./app.tsx"
 import { startPullRequestSync } from "./pull-requests.ts"
+import { takeSplash } from "./splash.tsx"
 import { themeById } from "./theme/themes.ts"
 
 /** The command of the user's editor, split into words. Quotes keep a path with spaces together. */
@@ -79,7 +80,7 @@ export async function runApp(ws: Workspace, key?: string): Promise<void> {
     renderer,
     ws,
     start: start ?? undefined,
-    splash: true,
+    splash: takeSplash(ws),
     copy,
     openUrl: openInBrowser,
     editText: (text, fileName) =>
