@@ -2,6 +2,7 @@
 
 import { readFile } from "node:fs/promises"
 import { InputError } from "../core/external.ts"
+import { everyRow } from "../core/model.ts"
 import { TABLES, TABLE_NAMES, type ColumnKind, type TableName, type Tables } from "../core/schema.ts"
 import { plural } from "../core/util.ts"
 import type { Workspace } from "../core/workspace.ts"
@@ -12,6 +13,17 @@ type Rows = { [T in TableName]: Tables[T][] }
 /** Changes when an older Furrow could no longer read the file. */
 const FORMAT = 1
 
+const exported = (ws: Workspace, now: number) => ({
+  furrow: FORMAT,
+  exportedAt: new Date(now).toISOString(),
+  tables: everyRow(ws),
+})
+
+/** Writes the whole workspace as JSON. An existing file is overwritten. */
+export async function exportToFile(ws: Workspace, file: string, now: number): Promise<void> {
+  await Bun.write(file, `${JSON.stringify(exported(ws, now), null, 2)}\n`)
+}
+
 const exportCommand = command({
   name: "export",
   usage: "[FILE]",
@@ -21,11 +33,9 @@ const exportCommand = command({
   options: {},
   examples: ["furrow export backup.json"],
   async run({ ws, words: [file], ui, now }) {
-    const tables = Object.fromEntries(TABLE_NAMES.map((name) => [name, ws.all(name)])) as unknown as Rows
-    const content = { furrow: FORMAT, exportedAt: new Date(now).toISOString(), tables }
-    if (file === undefined) return ui.json(content)
-    await Bun.write(file, `${JSON.stringify(content, null, 2)}\n`)
-    ui.line(`Exported ${describe(tables)} to ${file}`)
+    if (file === undefined) return ui.json(exported(ws, now))
+    await exportToFile(ws, file, now)
+    ui.line(`Exported ${describeWorkspace(ws)} to ${file}`)
   },
 })
 
@@ -60,7 +70,7 @@ function counts(issues: number, projects: number, comments: number): string {
   return `${plural(issues, "issue")}, ${plural(projects, "project")} and ${plural(comments, "comment")}`
 }
 const describe = (rows: Rows) => counts(rows.issues.length, rows.projects.length, rows.comments.length)
-const describeWorkspace = (ws: Workspace) =>
+export const describeWorkspace = (ws: Workspace) =>
   counts(ws.all("issues").length, ws.all("projects").length, ws.all("comments").length)
 
 async function read(file: string): Promise<string> {

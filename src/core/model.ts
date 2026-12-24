@@ -16,10 +16,13 @@ import type {
   Relation,
   Status,
   StatusCategory,
+  TableName,
+  Tables,
   Team,
   Update,
   User,
 } from "./schema.ts"
+import { TABLE_NAMES } from "./schema.ts"
 import { addDays, daysBetween, slugify } from "./util.ts"
 import type { Workspace } from "./workspace.ts"
 
@@ -404,4 +407,11 @@ export function cycleIssues(ws: Workspace, cycleId: string): Issue[] {
 /** Every day of a cycle, first to last. */
 export function cycleDays(cycle: Cycle): string[] {
   return Array.from({ length: daysBetween(cycle.startDate, cycle.endDate) + 1 }, (_, i) => addDays(cycle.startDate, i))
+}
+
+/** The content of every table, for exports. */
+export function everyRow(ws: Workspace): { [T in TableName]: Tables[T][] } {
+  return Object.fromEntries(TABLE_NAMES.map((name) => [name, ws.all(name)])) as unknown as {
+    [T in TableName]: Tables[T][]
+  }
 }

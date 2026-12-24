@@ -1,6 +1,6 @@
 // Teams, people, statuses, labels, views, favorites, documents, templates, drafts, links and the inbox.
 
-import { firstStatus } from "../model.ts"
+import { everyRow, firstStatus, teamStatuses } from "../model.ts"
 import type {
   Display,
   Document,
@@ -14,6 +14,8 @@ import type {
   Notification,
   Status,
   StatusCategory,
+  TableName,
+  Tables,
   Team,
   Template,
   User,
@@ -21,7 +23,7 @@ import type {
 } from "../schema.ts"
 import { HUES } from "../schema.ts"
 import { newId, slugify } from "../util.ts"
-import type { Workspace } from "../workspace.ts"
+import { Workspace } from "../workspace.ts"
 import { notifyIssue, recordActivity } from "./events.ts"
 import { updateIssues } from "./issues.ts"
 
@@ -55,7 +57,26 @@ export function ensureAgent(ws: Workspace, name: string): User {
 }
 
 export function updateUser(ws: Workspace, id: string, patch: Partial<Omit<User, "id" | "kind">>): void {
+  if (patch.active === false && id === ws.me.id) throw new Error("You use this workspace, so you have to stay active")
   ws.transact(`Edited ${ws.get("users", id)?.name}`, () => ws.update("users", id, patch))
+}
+
+/** Adds a person, or edits one when there is an id. Mentions need a handle that is one word and belongs to one person. */
+export function savePerson(
+  ws: Workspace,
+  input: Pick<User, "name" | "handle" | "title" | "email" | "role" | "hue"> & { id?: string },
+): User {
+  const { id, ...fields } = input
+  const name = fields.name.trim()
+  const handle = fields.handle.trim().replace(/^@/, "").toLowerCase()
+  if (!name) throw new Error("A person needs a name")
+  if (!/^[a-z0-9][a-z0-9._-]*$/.test(handle))
+    throw new Error('A handle is one word of letters and digits, such as "ana"')
+  if (ws.all("users").some((user) => user.id !== id && user.handle.toLowerCase() === handle))
+    throw new Error(`The handle ${handle} is already in use`)
+  if (!id) return createUser(ws, { ...fields, handle })
+  updateUser(ws, id, { ...fields, name, handle })
+  return ws.get("users", id)!
 }
 
 // Teams and statuses
@@ -75,11 +96,18 @@ function checkRepo(repo: string | null | undefined): void {
   if (repo && !/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('A repository looks like "owner/name"')
 }
 
-export function createTeam(ws: Workspace, input: Pick<Team, "key" | "name"> & Partial<Team>): Team {
-  const key = input.key.trim().toUpperCase()
+/** A typed key the way it is stored. `ownId` is the team that may already have it. */
+function checkKey(ws: Workspace, text: string, ownId?: string): string {
+  const key = text.trim().toUpperCase()
   if (!/^[A-Z][A-Z0-9]{0,6}$/.test(key))
     throw new Error("A team key is 1 to 7 letters and digits, and starts with a letter")
-  if (ws.all("teams").some((team) => team.key === key)) throw new Error(`The key ${key} is already in use`)
+  if (ws.all("teams").some((team) => team.key === key && team.id !== ownId))
+    throw new Error(`The key ${key} is already in use`)
+  return key
+}
+
+export function createTeam(ws: Workspace, input: Pick<Team, "key" | "name"> & Partial<Team>): Team {
+  const key = checkKey(ws, input.key)
   if (!input.name.trim()) throw new Error("A team needs a name")
   checkRepo(input.repo)
   return ws.transact(`Created the team ${input.name}`, () => {
@@ -112,7 +140,9 @@ export function updateTeam(
   patch: Partial<Omit<Team, "id" | "nextNumber" | "createdAt">>,
 ): void {
   checkRepo(patch.repo)
-  ws.transact(`Edited the team ${ws.get("teams", id)?.name}`, () => ws.update("teams", id, patch))
+  if (patch.name !== undefined && !patch.name.trim()) throw new Error("A team needs a name")
+  const checked = patch.key === undefined ? patch : { ...patch, key: checkKey(ws, patch.key, id) }
+  ws.transact(`Edited the team ${ws.get("teams", id)?.name}`, () => ws.update("teams", id, checked))
 }
 
 export function createStatus(ws: Workspace, teamId: string, name: string, category: StatusCategory, hue: Hue): Status {
@@ -149,6 +179,18 @@ export function updateStatus(ws: Workspace, id: string, patch: Partial<Omit<Stat
   ws.transact(`Edited the status ${status.name}`, () => ws.update("statuses", id, patch))
 }
 
+/** Moves a status one place up or down among those of its type. */
+export function reorderStatus(ws: Workspace, id: string, by: 1 | -1): void {
+  const status = ws.get("statuses", id)!
+  const siblings = teamStatuses(ws, status.teamId).filter((entry) => entry.category === status.category)
+  const other = siblings[siblings.findIndex((entry) => entry.id === id) + by]
+  if (!other) return
+  ws.transact(`Moved the status ${status.name}`, () => {
+    ws.update("statuses", id, { position: other.position })
+    ws.update("statuses", other.id, { position: status.position })
+  })
+}
+
 /** Deletes a status and moves its issues to another status of the same type. */
 export function deleteStatus(ws: Workspace, id: string): void {
   const status = ws.get("statuses", id)
@@ -180,6 +222,7 @@ export function createLabel(ws: Workspace, input: Pick<Label, "name"> & Partial<
 }
 
 export function updateLabel(ws: Workspace, id: string, patch: Partial<Omit<Label, "id">>): void {
+  if (patch.name !== undefined && !patch.name.trim()) throw new Error("A label needs a name")
   ws.transact(`Edited the label ${ws.get("labels", id)?.name}`, () => ws.update("labels", id, patch))
 }
 
@@ -488,11 +531,16 @@ export function remindAboutIssue(ws: Workspace, issueId: string, at: number): vo
 
 // Starting a workspace
 
+export interface WorkspaceInput {
+  name: string
+  userName: string
+  teamName: string
+  teamKey: string
+}
+
 /** Sets up a workspace with one person and one team, and nothing else. */
-export function createWorkspace(
-  ws: Workspace,
-  input: { name: string; userName: string; teamName: string; teamKey: string },
-): void {
+export function createWorkspace(ws: Workspace, input: WorkspaceInput): void {
+  if (!input.name.trim()) throw new Error("A workspace needs a name")
   ws.transact(
     `Created the workspace ${input.name}`,
     () => {
@@ -510,4 +558,28 @@ export function createWorkspace(
     },
     { undoable: false },
   )
+}
+
+/** Replaces everything with a new workspace. It is built apart, so that an error leaves the current one as it was. */
+export function startEmpty(ws: Workspace, input: WorkspaceInput): void {
+  const fresh = new Workspace(":memory:")
+  try {
+    createWorkspace(fresh, input)
+    replaceWorkspace(ws, `Created the workspace ${input.name}`, everyRow(fresh))
+  } finally {
+    fresh.close()
+  }
+}
+
+const PREFERENCES = ["theme", "motion", "sidebar"]
+
+/** Replaces all data and keeps how the app looks. It cannot be undone. */
+export function replaceWorkspace(ws: Workspace, label: string, tables: { [T in TableName]: Tables[T][] }): void {
+  const kept = ws.all("settings").filter((setting) => PREFERENCES.includes(setting.id))
+  ws.replaceAll(label, { ...tables, settings: [...tables.settings, ...kept] })
+}
+
+export function renameWorkspace(ws: Workspace, name: string): void {
+  if (!name) throw new Error("A workspace needs a name")
+  ws.transact(`Renamed the workspace to ${name}`, () => ws.setSetting("workspaceName", name))
 }
