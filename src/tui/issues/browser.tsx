@@ -125,9 +125,16 @@ export function IssueBrowser({
       else next.delete(key)
       return next
     })
+  /** Opens an issue. Its page can then step through this list. */
+  const openIssue = (issueId: string) => {
+    ui.memory.set("issue.siblings", [
+      ...new Set(rows.flatMap((entry) => (entry.kind === "issue" ? [entry.issue.id] : []))),
+    ])
+    ui.go({ name: "issue", issueId })
+  }
   const open = (index: number) => {
     const target = rows[index]
-    if (target?.kind === "issue") ui.go({ name: "issue", issueId: target.issue.id })
+    if (target?.kind === "issue") openIssue(target.issue.id)
     else if (target) {
       setCursorKey(target.key)
       setClosed(target.key, !target.collapsed)
@@ -444,7 +451,7 @@ export function IssueBrowser({
               row={cardRow}
               selected={selected}
               onPoint={pointCard}
-              onOpen={(target) => ui.go({ name: "issue", issueId: target.id })}
+              onOpen={(target) => openIssue(target.id)}
               onDrop={(target, group) => moveTo([target.id], group)}
             />
           ) : (

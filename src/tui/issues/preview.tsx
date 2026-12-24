@@ -1,9 +1,15 @@
-import { isOpen, issueKey, issueLabels, statusOf } from "../../core/model.ts"
-import { formatAge, toDate } from "../../core/util.ts"
+import { issueKey, progressOf, relationsOf, isOpen, subIssues } from "../../core/model.ts"
+import { plural } from "../../core/util.ts"
 import { useNow, useSize, useTheme, useWorkspace } from "../context.tsx"
-import { avatarSeg, dueSeg, labelSegs, linkSegs, prioritySegs, projectGlyph, statusSeg } from "../kit/glyphs.ts"
-import { Line, wrapText, type Segs } from "../kit/line.tsx"
+import { linkSegs } from "../kit/glyphs.ts"
+import { Line, wrapText, type Seg } from "../kit/line.tsx"
 import { Markdown } from "../kit/markdown.tsx"
+import { PropertyRows } from "../screens/issue/properties.tsx"
+import { linkWords } from "../screens/issue/related.tsx"
+import { CommentHead, CommentText, ago } from "./activity.tsx"
+
+/** Panes with fewer rows have no room for a comment under the description. */
+const COMMENT_MIN_HEIGHT = 14
 
 /** The gist of an issue, for the pane next to a list. */
 export function IssuePreview({ issueId }: { issueId: string }) {
@@ -13,28 +19,28 @@ export function IssuePreview({ issueId }: { issueId: string }) {
   const { width, height } = useSize()
   const issue = ws.get("issues", issueId)
   if (!issue) return null
-  const inner = width - 3
-  const status = statusOf(ws, issue)
-  const project = ws.get("projects", issue.projectId)
-  const assignee = ws.get("users", issue.assigneeId)
-  const labels = issueLabels(ws, issue)
-  const links = ws.where("links", "issueId", issue.id)
-  const comments = ws.where("comments", "subjectId", issue.id)
-  const facts: Segs[] = [
-    [
-      statusSeg(ws, theme, status),
-      { text: ` ${status.name}    ` },
-      ...prioritySegs(theme, issue.priority),
-      { text: "    " },
-      issue.dueDate !== null && dueSeg(theme, issue.dueDate, toDate(now), isOpen(ws, issue)),
-    ],
-    [
-      avatarSeg(theme, assignee),
-      { text: ` ${assignee?.name ?? "Unassigned"}    `, fg: assignee ? theme.text : theme.faint },
-      ...(project ? [projectGlyph(theme, project), { text: ` ${project.name}`, fg: theme.soft }] : []),
-    ],
-    ...(labels.length > 0 ? [labelSegs(theme, labels, 5)] : []),
-    ...links.map((link): Segs => [...linkSegs(theme, link), { text: ` ${link.title}`, fg: theme.soft }]),
+  const inner = width - 4
+  const comments = ws.where("comments", "subjectId", issue.id).toSorted((a, b) => a.createdAt - b.createdAt)
+  const latest = height >= COMMENT_MIN_HEIGHT ? comments.at(-1) : undefined
+  const request = ws.where("links", "issueId", issue.id).findLast((link) => link.kind === "pr")
+  const blockers = relationsOf(ws, issue.id).filter(({ side, other }) => side === "blocked_by" && isOpen(ws, other))
+  const progress = progressOf(
+    ws,
+    subIssues(ws, issue.id).map((child) => ({ ...child, estimate: 1 })),
+  )
+  const facts: Seg[][] = [
+    ...(blockers.length > 0
+      ? [
+          [
+            { text: "Blocked by ", fg: theme.danger },
+            { text: blockers.map(({ other }) => issueKey(ws, other)).join(", "), fg: theme.soft },
+          ],
+        ]
+      : []),
+    ...(progress.total > 0
+      ? [[{ text: `${progress.done} of ${plural(progress.total, "sub-issue")} done`, fg: theme.soft }]]
+      : []),
+    ...(request ? [[...linkSegs(theme, request), { text: " " }, ...linkWords(theme, request)]] : []),
   ]
   return (
     <box flexDirection="column" width={width} height={height} paddingLeft={2} overflow="hidden">
@@ -43,28 +49,41 @@ export function IssuePreview({ issueId }: { issueId: string }) {
         segs={[
           { text: issueKey(ws, issue), fg: theme.faint },
           { text: "", grow: true },
-          { text: `updated ${formatAge(issue.updatedAt, now)} ago`, fg: theme.faint, drop: 1 },
+          { text: `updated ${ago(issue.updatedAt, now)}`, fg: theme.faint, drop: 1 },
         ]}
       />
       {wrapText(issue.title, inner, 3).map((line, i) => (
         <Line key={i} width={inner} segs={[{ text: line, bold: true }]} />
       ))}
       <Line width={inner} segs={[]} />
+      <PropertyRows issue={issue} width={inner} />
       {facts.map((segs, i) => (
         <Line key={i} width={inner} segs={segs} />
       ))}
-      <Line width={inner} segs={[{ text: "─", grow: true, fill: true, fg: theme.line }]} />
-      {issue.description ? (
-        <Markdown text={issue.description} width={inner} />
-      ) : (
-        <Line width={inner} segs={[{ text: "No description", fg: theme.faint }]} />
-      )}
-      {comments.length > 0 && <Line width={inner} segs={[]} />}
-      {comments.length > 0 && (
-        <Line
-          width={inner}
-          segs={[{ text: `${comments.length} comment${comments.length === 1 ? "" : "s"}`, fg: theme.faint }]}
-        />
+      <Line width={inner} segs={[]} />
+      <box flexDirection="column" flexShrink={1} minHeight={0} overflow="hidden">
+        {issue.description ? (
+          <Markdown text={issue.description} width={inner} />
+        ) : (
+          <Line width={inner} segs={[{ text: "No description", fg: theme.faint }]} />
+        )}
+      </box>
+      {latest && (
+        <box flexDirection="column" flexShrink={0} maxHeight={Math.floor(height * 0.4)} overflow="hidden">
+          <Line width={inner} segs={[]} />
+          <Line
+            width={inner}
+            segs={[
+              {
+                text: comments.length === 1 ? "1 comment " : `Latest of ${comments.length} comments `,
+                fg: theme.faint,
+              },
+              { text: "─", grow: true, fill: true, fg: theme.line },
+            ]}
+          />
+          <CommentHead comment={latest} width={inner} />
+          <CommentText comment={latest} width={inner} />
+        </box>
       )}
     </box>
   )
