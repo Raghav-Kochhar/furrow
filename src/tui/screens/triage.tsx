@@ -16,7 +16,7 @@ import { Split } from "../kit/split.tsx"
 import { VirtualList } from "../kit/virtual-list.tsx"
 import type { Theme } from "../theme/themes.ts"
 import { SnoozeMenu } from "./inbox/snooze.tsx"
-import { firstWords } from "./inbox/split.tsx"
+import { firstWords } from "./inbox/words.ts"
 import { AcceptSteps, DeclineDialog, DuplicateSearch, nameOf } from "./triage/dialogs.tsx"
 import { similarIssues } from "./triage/similar.ts"
 

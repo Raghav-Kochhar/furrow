@@ -1,13 +1,13 @@
 // What happened to an issue: comments, and history in plain words.
 
 import { cycleName, estimateName, issueKey, priorityName } from "../../core/model.ts"
-import type { Activity, Comment, Issue, Priority, User } from "../../core/schema.ts"
+import type { Activity, Issue, Priority, User } from "../../core/schema.ts"
 import { MINUTE, formatAge, formatDate, plural, toDate } from "../../core/util.ts"
 import type { Workspace } from "../../core/workspace.ts"
-import { useNow, useServices, useTheme } from "../context.tsx"
-import { avatarSeg } from "../kit/glyphs.ts"
-import { Line, textWidth, wrapText, type Seg } from "../kit/line.tsx"
-import { Markdown } from "../kit/markdown.tsx"
+import { INDENT, shortName } from "../comments/entry.tsx"
+import { threadsOf, type CommentThread } from "../comments/thread.tsx"
+import { useNow, useTheme } from "../context.tsx"
+import { Line, textWidth, wrapText } from "../kit/line.tsx"
 
 /** Everything that one person did in one go. */
 export interface HistoryEntry {
@@ -20,17 +20,16 @@ export interface HistoryEntry {
 
 export type StreamItem =
   | { kind: "history"; id: string; entries: HistoryEntry[] }
-  | { kind: "thread"; id: string; comment: Comment; replies: Comment[] }
+  | { kind: "thread"; id: string; thread: CommentThread }
 
 /** Changes by one person become one entry while no more than this lies between them. */
 const JOIN_MS = 5 * MINUTE
 
 /** Comments and history of an issue, oldest first. History without a comment in between is one item. */
 export function activityStream(ws: Workspace, issue: Issue): StreamItem[] {
-  const comments = ws.where("comments", "subjectId", issue.id).toSorted((a, b) => a.createdAt - b.createdAt)
   const events = [
     ...ws.where("activities", "subjectId", issue.id).map((activity) => ({ at: activity.createdAt, activity })),
-    ...comments.filter((comment) => !comment.parentId).map((comment) => ({ at: comment.createdAt, comment })),
+    ...threadsOf(ws, issue.id).map((thread) => ({ at: thread.root.createdAt, thread })),
   ].toSorted((a, b) => a.at - b.at)
 
   const items: StreamItem[] = []
@@ -46,9 +45,7 @@ export function activityStream(ws: Workspace, issue: Issue): StreamItem[] {
       continue
     }
     endRun()
-    const { comment } = event
-    const replies = comments.filter((reply) => reply.parentId === comment.id)
-    items.push({ kind: "thread", id: comment.id, comment, replies })
+    items.push({ kind: "thread", id: event.thread.root.id, thread: event.thread })
   }
   endRun()
   return items
@@ -171,9 +168,6 @@ function sentence(ws: Workspace, issue: Issue, { field, from, to, actorId, creat
   }
 }
 
-/** Cells for the avatar and the space after it. Texts of the stream start here. */
-export const INDENT = 3
-
 /** One entry of the history, over as many lines as its text needs. */
 export function HistoryLine({ entry, width }: { entry: HistoryEntry; width: number }) {
   const theme = useTheme()
@@ -199,60 +193,4 @@ export function HistoryLine({ entry, width }: { entry: HistoryEntry; width: numb
 export function ago(ms: number, now: number): string {
   const age = formatAge(ms, now)
   return age === "now" ? "just now" : `${age} ago`
-}
-
-/** First names are enough between people who work together. Agents keep their whole name. */
-export function shortName(user: User): string {
-  return user.kind === "agent" ? user.name : user.name.split(" ")[0]!
-}
-
-export function CommentHead({ comment, width }: { comment: Comment; width: number }) {
-  const { ws } = useServices()
-  const theme = useTheme()
-  const now = useNow()
-  const author = ws.get("users", comment.authorId)
-  return (
-    <Line
-      width={width}
-      segs={[
-        avatarSeg(theme, author),
-        { text: ` ${author?.name ?? "Someone who left"}`, bold: true },
-        author?.kind === "agent" && { text: "  agent", fg: theme.faint },
-        { text: `  ${formatAge(comment.createdAt, now)}`, fg: theme.faint },
-        comment.editedAt !== null && { text: "  edited", fg: theme.faint, drop: 1 },
-      ]}
-    />
-  )
-}
-
-interface CommentTextProps {
-  comment: Comment
-  width: number
-  onReact?: (emoji: string) => void
-}
-
-/** The text of a comment and its reactions, lined up with the name above it. */
-export function CommentText({ comment, width, onReact }: CommentTextProps) {
-  const { ws } = useServices()
-  const theme = useTheme()
-  const reactions = Object.entries(comment.reactions)
-  const chips = reactions.flatMap(([emoji, users]): Seg[] => {
-    const mine = users.includes(ws.me.id)
-    return [
-      {
-        text: ` ${emoji} ${users.length} `,
-        fg: mine ? theme.accent : theme.soft,
-        bg: mine ? theme.marked : theme.well,
-        bold: mine,
-        onClick: onReact && (() => onReact(emoji)),
-      },
-      { text: " " },
-    ]
-  })
-  return (
-    <box flexDirection="column" flexShrink={0} paddingLeft={INDENT}>
-      <Markdown text={comment.body} width={width - INDENT} />
-      {chips.length > 0 && <Line width={width - INDENT} segs={chips} />}
-    </box>
-  )
 }

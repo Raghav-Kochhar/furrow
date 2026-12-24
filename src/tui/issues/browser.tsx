@@ -7,6 +7,7 @@ import { SizeProvider, useMemory, useNow, useServices, useSize, useTheme, useWor
 import { useCommands } from "../keys.tsx"
 import { Empty } from "../kit/screen.tsx"
 import { CreateIssue } from "../overlays/create-issue.tsx"
+import type { Route } from "../state.ts"
 import { Board } from "./board.tsx"
 import { useIssueCommands } from "./commands.tsx"
 import { DisplayMenu } from "./display-menu.tsx"
@@ -14,6 +15,15 @@ import { FilterBar, FilterMenu, saveAsView } from "./filters.tsx"
 import { groupDefaults, groupPatch } from "./groups.ts"
 import { IssueList, listRows } from "./list.tsx"
 import { IssuePreview } from "./preview.tsx"
+
+/** The list that an issue was opened from, in memory as "issue.opened-from". */
+export interface OpenedFrom {
+  /** The visit to the issue page that began in the list. */
+  route: Route
+  /** The id of the `IssueBrowser`. */
+  list: string
+  issueIds: string[]
+}
 
 interface IssueBrowserProps {
   /** Names this list in memory. Filters, cursor and collapsed groups are kept per id. */
@@ -127,10 +137,10 @@ export function IssueBrowser({
     })
   /** Opens an issue. Its page can then step through this list. */
   const openIssue = (issueId: string) => {
-    ui.memory.set("issue.siblings", [
-      ...new Set(rows.flatMap((entry) => (entry.kind === "issue" ? [entry.issue.id] : []))),
-    ])
-    ui.go({ name: "issue", issueId })
+    const route = { name: "issue", issueId } as const
+    const issueIds = [...new Set(rows.flatMap((entry) => (entry.kind === "issue" ? [entry.issue.id] : [])))]
+    ui.memory.set("issue.opened-from", { route, list: id, issueIds } satisfies OpenedFrom)
+    ui.go(route)
   }
   const open = (index: number) => {
     const target = rows[index]

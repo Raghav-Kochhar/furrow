@@ -14,7 +14,7 @@ import {
   toggleFavorite,
 } from "../src/core/actions/organize.ts"
 import { archiveProject } from "../src/core/actions/projects.ts"
-import { findIssue, issueKey } from "../src/core/model.ts"
+import { findIssue, isLive, issueKey } from "../src/core/model.ts"
 import { DEFAULT_DISPLAY, NO_FILTER } from "../src/core/query.ts"
 import { TABLE_NAMES, type Issue } from "../src/core/schema.ts"
 import type { Workspace } from "../src/core/workspace.ts"
@@ -194,10 +194,10 @@ describe("documents", () => {
     await app.type("Half a thought. ")
     await app.press("escape")
     expect(app.ws.get("documents", before.id)).toBe(before)
-    expect(app.frame()).toContain("unsaved text")
+    expect(app.frame()).toContain("Not saved yet")
     await app.press("e", "ctrl+s")
     expect(app.ws.get("documents", before.id)!.body).toBe(`Half a thought. ${before.body}`)
-    expect(app.frame()).not.toContain("unsaved text")
+    expect(app.frame()).not.toContain("Not saved yet")
   })
 
   test("v groups by project, initiative and team", async () => {
@@ -262,7 +262,7 @@ describe("documents", () => {
     await app.press("return")
     expect(app.frame()).toContain("🎉 1")
     await app.press("shift+r")
-    expect(app.frame()).toContain("resolved")
+    expect(app.frame()).toMatch(/▸ +Resolved +Robin: First words +1 reply/)
     expect(app.frame()).not.toContain("Not An answer")
     await app.press("return", "j", "delete")
     expect(comments().map((comment) => comment.body)).toEqual(["First words"])
@@ -285,7 +285,7 @@ describe("documents", () => {
 describe("search", () => {
   test("finds an issue by key, by word and by comment", async () => {
     const app = await open({ name: "search" })
-    const issue = app.ws.all("issues")[40]!
+    const issue = app.ws.all("issues").filter(isLive)[40]!
     await app.type(issueKey(app.ws, issue).toLowerCase())
     expect(app.frame()).toContain(issue.title)
     await app.press("return", "return")
@@ -380,14 +380,14 @@ describe("archive", () => {
     const hidden = () =>
       [...ws.all("issues"), ...ws.all("projects"), ...ws.all("documents")].filter((row) => row.archivedAt !== null)
         .length
-    expect(hidden()).toBe(4)
+    const before = hidden()
     for (const heading of ["Issues", "Projects", "Documents"])
       expect(lines(app).some((line) => new RegExp(` ${heading} *$`).test(line))).toBe(true)
     await app.press("ctrl+a", "r")
     expect(hidden()).toBe(0)
     expect(app.frame()).toContain("Nothing is archived")
     await app.press("z")
-    expect(hidden()).toBe(4)
+    expect(hidden()).toBe(before)
   })
 
   test("restores from the trash only what is selected", async () => {
@@ -438,8 +438,10 @@ describe("archive", () => {
     await app.press("shift+delete", "return")
     expect(pointing()).toEqual([])
     expect(ws.get("issues", child.id)!.parentId).toBeNull()
-    expect(app.frame()).toContain("The trash is empty")
+    expect(app.frame()).not.toContain("To be forgotten")
     expect(app.frame()).not.toContain("undo")
+    await app.press("ctrl+a", "shift+delete", "return")
+    expect(app.frame()).toContain("The trash is empty")
   })
 })
 

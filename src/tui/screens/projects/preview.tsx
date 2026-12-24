@@ -1,10 +1,10 @@
 import { projectMilestones, updatesOf } from "../../../core/model.ts"
 import type { Project } from "../../../core/schema.ts"
 import { formatDate, plural } from "../../../core/util.ts"
+import { UpdateView } from "../../comments/update.tsx"
 import { useServices, useSize, useTheme, useToday } from "../../context.tsx"
 import { percent, progressSegs, projectGlyph } from "../../kit/glyphs.ts"
 import { Line, wrapText } from "../../kit/line.tsx"
-import { UpdateView } from "../project/update-view.tsx"
 import { milestoneTally, projectFacts } from "./facts.ts"
 
 /** The milestones and the latest update of a project, next to the list. */

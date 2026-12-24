@@ -6,23 +6,16 @@ import { healthOf, issueKey, progressOf, projectIssues, projectStatusName } from
 import type { Comment, Notification, Project, Update } from "../../../core/schema.ts"
 import { formatAge, formatDate, plural } from "../../../core/util.ts"
 import type { Workspace } from "../../../core/workspace.ts"
-import {
-  SizeProvider,
-  useMemory,
-  useNow,
-  useServices,
-  useSize,
-  useTheme,
-  useToday,
-  useWorkspace,
-} from "../../context.tsx"
+import { shortName } from "../../comments/entry.tsx"
+import { commentName } from "../../comments/thread.tsx"
+import { SizeProvider, useNow, useServices, useSize, useTheme, useToday, useWorkspace } from "../../context.tsx"
 import { IssuePreview } from "../../issues/preview.tsx"
-import { MarkdownEditor } from "../../kit/editor.tsx"
+import { MarkdownEditor, UnsavedLine, useDraft } from "../../kit/editor.tsx"
+import { useCommands } from "../../keys.tsx"
 import { avatarSeg, healthSegs, percent, progressSegs, projectGlyph } from "../../kit/glyphs.ts"
-import { Line, wrapText, type Segs } from "../../kit/line.tsx"
+import { Line, Rule, wrapText, type Segs } from "../../kit/line.tsx"
 import { Markdown } from "../../kit/markdown.tsx"
-import { firstWords } from "./split.tsx"
-import { updateOf } from "./words.ts"
+import { firstWords, updateOf } from "./words.ts"
 
 const EDITOR_ROWS = 5
 
@@ -31,6 +24,7 @@ interface ContextProps {
   replying: boolean
   /** Returns false when the reply could not be saved. */
   onReply: (text: string) => boolean
+  /** Runs after replying and on escape. */
   onCancel: () => void
 }
 
@@ -38,23 +32,27 @@ export function NotificationContext({ item, replying, onReply, onCancel }: Conte
   const ws = useWorkspace()
   const theme = useTheme()
   const { width, height } = useSize()
-  const [draft, setDraft] = useMemory(`inbox.draft.${item.id}`, "")
   const [measured, setMeasured] = useState<number | null>(null)
   const body = useRef<BoxRenderable>(null)
   const inner = width - 3
   const comment = ws.get("comments", item.commentId)
   const cause = comment ?? updateOf(ws, item)
   const issue = ws.get("issues", item.issueId)
+  // The page of the issue has the same name for it, so an answer can be continued there.
+  const name = commentName(comment?.parentId ?? cause?.id ?? item.issueId ?? item.id)
+  const draft = useDraft(name)
+  useCommands([draft.discard], { priority: 2 })
+  const unsent = !replying && draft.text !== null
   const project = ws.get("projects", item.projectId)
   const answers = comment ? ownAnswers(ws, comment) : []
 
-  const editorRows = replying ? EDITOR_ROWS + 3 : 0
+  const editorRows = replying ? EDITOR_ROWS + 3 : unsent ? 2 : 0
   const room = height - editorRows - (cause ? 3 + answers.length : 0)
   // The height of rendered Markdown is only known after it was drawn. The guess keeps the first frame steady.
   const wanted = cause ? (measured ?? guessRows(cause.body, inner)) : 0
   const bodyRows = Math.max(1, Math.min(wanted, issue || project ? Math.floor(room * 0.45) : room))
   const rest = room - (cause ? bodyRows : 0)
-  const target = comment ? ws.get("users", comment.authorId)?.name.split(" ")[0] : null
+  const target = comment ? shortName(ws.get("users", comment.authorId)) : null
 
   return (
     <box flexDirection="column" width={width} height={height}>
@@ -94,28 +92,31 @@ export function NotificationContext({ item, replying, onReply, onCancel }: Conte
             ]}
           />
           <MarkdownEditor
-            initial={draft}
+            name={name}
             placeholder="Write in Markdown. @name mentions someone."
             width={inner}
             height={EDITOR_ROWS}
             fileName="reply.md"
-            onSave={(text) => {
-              if (!onReply(text)) return false
-              setDraft("")
-            }}
-            onCancel={(text) => {
-              setDraft(text)
-              onCancel()
-            }}
+            onSave={onReply}
+            onClose={onCancel}
           />
           <Line width={inner} segs={[]} />
         </box>
       )}
-      {(cause || replying) && rest > 0 && (issue || project) && (
-        <Line width={width} segs={[{ text: "─", grow: true, fill: true, fg: theme.line }]} />
+      {unsent && (
+        <box flexDirection="column" paddingLeft={2} flexShrink={0}>
+          <UnsavedLine draft={draft} width={inner} keys="r" />
+          <Line width={inner} segs={[]} />
+        </box>
       )}
+      {(cause || replying || unsent) && rest > 0 && (issue || project) && <Rule width={width} />}
       <SizeProvider value={{ width, height: Math.max(0, rest) }}>
-        {rest > 3 && (issue ? <IssuePreview issueId={issue.id} /> : project && <ProjectSummary project={project} />)}
+        {rest > 3 &&
+          (issue ? (
+            <IssuePreview issueId={issue.id} shownId={comment?.id} />
+          ) : (
+            project && <ProjectSummary project={project} />
+          ))}
       </SizeProvider>
     </box>
   )

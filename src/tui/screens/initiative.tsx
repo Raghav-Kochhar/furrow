@@ -1,15 +1,14 @@
-import { useState, type ReactNode } from "react"
-import { deleteUpdate, updateInitiative } from "../../core/actions/projects.ts"
+import type { ReactNode } from "react"
+import { updateInitiative } from "../../core/actions/projects.ts"
 import { INITIATIVE_STATUSES, healthOf, initiativeProjects, updatesOf } from "../../core/model.ts"
-import type { Initiative, Project, Update } from "../../core/schema.ts"
+import type { Initiative, Project } from "../../core/schema.ts"
 import { formatAge, plural } from "../../core/util.ts"
-import { SizeProvider, useMemory, useNow, useServices, useSize, useTheme, useToday, useWorkspace } from "../context.tsx"
-import { Confirm } from "../kit/dialog.tsx"
-import { MarkdownEditor } from "../kit/editor.tsx"
+import { NewUpdate, UpdateStop } from "../comments/update.tsx"
+import { SizeProvider, useNow, useServices, useSize, useTheme, useToday, useWorkspace } from "../context.tsx"
+import { DescriptionStop, usePageEditor, type PageEditor } from "../kit/editor.tsx"
 import { avatarSeg, dueSeg, healthSegs, initiativeGlyph, percent, progressSegs } from "../kit/glyphs.ts"
 import { Line, wrapText, type Segs } from "../kit/line.tsx"
-import { Markdown } from "../kit/markdown.tsx"
-import { Aside, Page, Stop } from "../kit/page.tsx"
+import { Aside, Heading, Page, Stop } from "../kit/page.tsx"
 import { Empty, Screen } from "../kit/screen.tsx"
 import { EditInitiative } from "../overlays/edit-initiative.tsx"
 import { useInitiativeCommands } from "./initiative/commands.tsx"
@@ -30,10 +29,12 @@ export function InitiativeScreen({ initiativeId }: { initiativeId: string }) {
   const theme = useTheme()
   const { width, height } = useSize()
   const initiative = ws.get("initiatives", initiativeId)
+  const pageId = `initiative.${initiativeId}`
+  const page = usePageEditor(pageId)
   useInitiativeCommands(initiative, () => ui.back())
   if (!initiative) return <Empty title="This initiative is gone" text="It was deleted." />
   const wide = width >= PANEL_MIN_WIDTH
-  const page = { width: wide ? width - PANEL : width, height: height - 1 }
+  const room = { width: wide ? width - PANEL : width, height: height - 1 }
   return (
     <Screen
       title={[
@@ -44,9 +45,9 @@ export function InitiativeScreen({ initiativeId }: { initiativeId: string }) {
       ]}
     >
       <box flexDirection="row" width={width} height={height - 1}>
-        <SizeProvider value={page}>
-          <Page id={`initiative.${initiative.id}`}>
-            <Content initiative={initiative} showFacts={!wide} />
+        <SizeProvider value={room}>
+          <Page id={pageId}>
+            <Content initiative={initiative} page={page} showFacts={!wide} />
           </Page>
         </SizeProvider>
         {wide && (
@@ -112,42 +113,23 @@ function Facts({ initiative, inline = false }: { initiative: Initiative; inline?
   ))
 }
 
-function Heading({ text, aside = "" }: { text: string; aside?: string }) {
-  const theme = useTheme()
-  const { width } = useSize()
-  return (
-    <Aside>
-      <Line width={width} segs={[]} />
-      <Line
-        width={width}
-        segs={[
-          { text, bold: true, fg: theme.soft },
-          { text: aside ? ` ${aside} ` : " ", fg: theme.faint },
-          { text: "─", grow: true, fill: true, fg: theme.line },
-        ]}
-      />
-    </Aside>
-  )
+interface ContentProps {
+  initiative: Initiative
+  page: PageEditor
+  showFacts: boolean
 }
 
-function Content({ initiative, showFacts }: { initiative: Initiative; showFacts: boolean }) {
+function Content({ initiative, page, showFacts }: ContentProps) {
   const ws = useWorkspace()
   const { ui } = useServices()
   const theme = useTheme()
   const today = useToday()
   const { width } = useSize()
-  const [editing, setEditing] = useState(false)
-  const draftKey = `initiative.${initiative.id}.description`
-  const [draft, setDraft] = useMemory<string | null>(draftKey, null)
   const projects = initiativeProjects(ws, initiative)
   const [latest, ...older] = updatesOf(ws, initiative.id)
   const progress = initiativeProgress(ws, initiative)
   const color = theme.hues[initiative.hue]
-  const save = (description: string) => {
-    if (!ui.perform(() => updateInitiative(ws, initiative.id, { description }))) return
-    setDraft(null)
-    setEditing(false)
-  }
+  const writeUpdate = () => ui.open(<WriteUpdate initiative={initiative} />)
   const removeProject = (project: Project) =>
     ui.perform(() =>
       updateInitiative(ws, initiative.id, { projectIds: initiative.projectIds.filter((id) => id !== project.id) }),
@@ -202,9 +184,10 @@ function Content({ initiative, showFacts }: { initiative: Initiative; showFacts:
         />
       </Stop>
 
-      <Heading text="Latest update" />
+      <Heading name="Latest update" />
+      <NewUpdate subjectId={initiative.id} onContinue={writeUpdate} />
       {latest ? (
-        <UpdateStop initiative={initiative} update={latest} />
+        <UpdateStop page={page} update={latest} />
       ) : (
         <Stop
           id="no-update"
@@ -215,7 +198,7 @@ function Content({ initiative, showFacts }: { initiative: Initiative; showFacts:
               keys: ["return"],
               hint: "write",
               hidden: true,
-              run: () => ui.open(<WriteUpdate initiative={initiative} />),
+              run: writeUpdate,
             },
           ]}
         >
@@ -223,7 +206,7 @@ function Content({ initiative, showFacts }: { initiative: Initiative; showFacts:
         </Stop>
       )}
 
-      <Heading text="Projects" aside={String(projects.length)} />
+      <Heading name="Projects" note={projects.length} />
       {projects.length === 0 && <Aside>{placeholder("No projects yet. Press ", "n", " to add some.")}</Aside>}
       {projects.map((project) => (
         <Stop
@@ -265,101 +248,26 @@ function Content({ initiative, showFacts }: { initiative: Initiative; showFacts:
         </Aside>
       )}
 
-      <Heading text="Description" />
-      <Stop
-        id="description"
-        commands={[
-          {
-            id: "description.edit",
-            title: "Edit the description",
-            keys: ["return"],
-            hint: "edit",
-            group: "Initiative",
-            when: !editing,
-            run: () => setEditing(true),
-          },
-        ]}
-      >
-        {editing ? (
-          <MarkdownEditor
-            initial={draft ?? initiative.description}
-            placeholder="What this is about, and how you will know that it worked"
-            width={width}
-            height={12}
-            fileName="initiative.md"
-            onSave={save}
-            onCancel={(text) => {
-              setDraft(text === initiative.description ? null : text)
-              setEditing(false)
-            }}
-          />
-        ) : initiative.description ? (
-          <Markdown text={initiative.description} width={Math.min(width, 100)} />
-        ) : (
-          placeholder("No description yet. Press ", "enter", " to write one.")
-        )}
-      </Stop>
+      <Heading name="Description" />
+      <DescriptionStop
+        page={page}
+        name={`initiative.${initiative.id}.description`}
+        saved={initiative.description}
+        placeholder="What this is about, and how you will know that it worked"
+        fileName="initiative.md"
+        group="Initiative"
+        onSave={(description) => ui.perform(() => updateInitiative(ws, initiative.id, { description }))}
+      />
 
-      {older.length > 0 && <Heading text="Earlier updates" aside={String(older.length)} />}
+      {older.length > 0 && <Heading name="Earlier updates" note={older.length} />}
       {older.map((update, i) => (
         <box key={update.id} flexDirection="column" flexShrink={0}>
           {i > 0 && <Line width={width} segs={[]} />}
-          <UpdateStop initiative={initiative} update={update} />
+          <UpdateStop page={page} update={update} />
         </box>
       ))}
       <Line width={width} segs={[]} />
     </>
-  )
-}
-
-function UpdateStop({ initiative, update }: { initiative: Initiative; update: Update }) {
-  const { ws, ui } = useServices()
-  const theme = useTheme()
-  const now = useNow()
-  const { width } = useSize()
-  const author = ws.get("users", update.authorId)
-  const age = formatAge(update.createdAt, now)
-  return (
-    <Stop
-      id={update.id}
-      commands={[
-        {
-          id: "update.edit",
-          title: "Edit this update",
-          keys: ["return"],
-          hint: "edit",
-          group: "Update",
-          run: () => ui.open(<WriteUpdate initiative={initiative} update={update} />),
-        },
-        {
-          id: "update.delete",
-          title: "Delete this update",
-          keys: ["delete"],
-          group: "Update",
-          run: () =>
-            ui.open(
-              <Confirm
-                title="Delete this update?"
-                text={`${author?.name ?? "Someone"} wrote it ${age} ago.`}
-                action="Delete"
-                onConfirm={() => ui.perform(() => deleteUpdate(ws, update.id))}
-              />,
-            ),
-        },
-      ]}
-    >
-      <Line
-        width={width}
-        segs={[
-          ...healthSegs(theme, update.health),
-          { text: "   " },
-          avatarSeg(theme, author),
-          { text: ` ${author?.name ?? ""}`, fg: theme.soft },
-          { text: `   ${age} ago${update.editedAt ? ", edited" : ""}`, fg: theme.faint },
-        ]}
-      />
-      <Markdown text={update.body} width={Math.min(width, 100)} />
-    </Stop>
   )
 }
 

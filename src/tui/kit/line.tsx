@@ -187,3 +187,9 @@ export const Line = memo(function Line({ segs, width, bg, id, onClick, onDoubleC
     />
   )
 })
+
+/** A thin line across the whole width. */
+export function Rule({ width }: { width: number }) {
+  const theme = useTheme()
+  return <Line width={width} segs={[{ text: "─", grow: true, fill: true, fg: theme.line }]} />
+}

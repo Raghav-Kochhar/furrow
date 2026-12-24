@@ -5,7 +5,7 @@ import type { Priority, Team, Template, TemplateFields } from "../../../core/sch
 import { slugify } from "../../../core/util.ts"
 import { useClose, useMemory, useServices, useSize, useTheme, useWorkspace } from "../../context.tsx"
 import { useCommands } from "../../keys.tsx"
-import { MarkdownEditor } from "../../kit/editor.tsx"
+import { MarkdownEditor, UnsavedLine, useDraft, type Draft } from "../../kit/editor.tsx"
 import { labelSegs, priorityBar, prioritySegs } from "../../kit/glyphs.ts"
 import { Line } from "../../kit/line.tsx"
 import { Picker } from "../../kit/picker.tsx"
@@ -106,11 +106,14 @@ function TemplateForm({ teamId: startTeam, template }: { teamId: string; templat
   const [description, setDescription] = useState(template?.description ?? "")
   const [fields, setFields] = useState(template?.fields ?? EMPTY)
   const [writing, setWriting] = useState(false)
+  const textName = `template.${template?.id ?? "new"}`
+  const draft = useDraft(textName)
+  useCommands([{ ...draft.discard, when: draft.text !== null && !writing }], { typing: true })
   const team = ws.get("teams", teamId)!
   const set = (patch: Partial<TemplateFields>) => setFields((current) => ({ ...current, ...patch }))
   const labels = teamLabels(ws, teamId).filter((label) => fields.labelIds.includes(label.id))
 
-  const save = (text = fields.description) =>
+  const save = (text = draft.text ?? fields.description) =>
     ui.perform(() => {
       const labelIds = labels.map((label) => label.id)
       saveTemplate(ws, {
@@ -192,21 +195,24 @@ function TemplateForm({ teamId: startTeam, template }: { teamId: string; templat
       title={template ? `Edit ${template.name}` : "New template"}
       verb="save"
       fields={rows}
-      onSave={() => save()}
+      onSave={() => {
+        const saved = save()
+        if (saved) draft.discard.run()
+        return saved
+      }}
       paused={writing}
       below={{
         height: EDITOR_HEIGHT + 1,
         content: (
           <TemplateText
-            text={fields.description}
+            name={textName}
+            saved={fields.description}
+            draft={draft}
             fileName={`${slugify(name) || "template"}.md`}
             writing={writing}
             onWrite={() => setWriting(true)}
             onSave={save}
-            onLeave={(text) => {
-              set({ description: text })
-              setWriting(false)
-            }}
+            onLeave={() => setWriting(false)}
           />
         ),
       }}
@@ -215,34 +221,38 @@ function TemplateForm({ teamId: startTeam, template }: { teamId: string; templat
 }
 
 interface TemplateTextProps {
-  text: string
+  /** Names the text in memory while it is not saved. */
+  name: string
+  saved: string
+  draft: Draft
   fileName: string
   writing: boolean
   onWrite: () => void
   onSave: (text: string) => boolean
-  onLeave: (text: string) => void
+  onLeave: () => void
 }
 
 /** The start of the text, or the editor in the same place. */
-function TemplateText({ text, fileName, writing, onWrite, onSave, onLeave }: TemplateTextProps) {
+function TemplateText(props: TemplateTextProps) {
+  const { name, saved, draft, fileName, writing, onWrite, onSave, onLeave } = props
   const theme = useTheme()
   const close = useClose()
   const { width } = useSize()
   if (writing) {
     return (
       <MarkdownEditor
-        initial={text}
+        name={name}
+        saved={saved}
         placeholder="The description that the new issue starts with"
         width={width}
         height={EDITOR_HEIGHT}
         fileName={fileName}
-        onSave={(edited) => {
-          if (onSave(edited)) close()
-        }}
-        onCancel={onLeave}
+        onSave={onSave}
+        onClose={(done) => (done ? close() : onLeave())}
       />
     )
   }
+  const text = draft.text ?? saved
   const lines = (text || "No text yet").split("\n").slice(0, EDITOR_HEIGHT)
   return (
     <box flexDirection="column" height={EDITOR_HEIGHT + 1}>
@@ -254,6 +264,7 @@ function TemplateText({ text, fileName, writing, onWrite, onSave, onLeave }: Tem
           segs={[{ text: line, fg: text ? theme.soft : theme.faint, grow: true }]}
         />
       ))}
+      {draft.text !== null && <UnsavedLine draft={draft} width={width} />}
     </box>
   )
 }

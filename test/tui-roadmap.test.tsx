@@ -1,7 +1,7 @@
 // The timeline as plain numbers, and the roadmap and initiative screens in the real app.
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { healthOf, projectMilestones, projectedEnd } from "../src/core/model.ts"
+import { healthOf, projectMilestones, projectedEnd, updatesOf } from "../src/core/model.ts"
 import type { Workspace } from "../src/core/workspace.ts"
 import { barCells, dayNumber, headerOf, type Scale, type Zoom, ZOOMS } from "../src/tui/screens/roadmap/scale.ts"
 import type { Route } from "../src/tui/state.ts"
@@ -230,6 +230,23 @@ describe("initiatives", () => {
     expect(initiative(ws).projectIds.at(-1)).toBe(project(ws).id)
   })
 
+  test("an update that was not finished waits on the page with its health, and ctrl+x drops it", async () => {
+    const { ws, press, type, frame } = await open({ name: "initiatives" })
+    const { id } = initiative(ws)
+    const count = updatesOf(ws, id).length
+    await press("return", "u")
+    await type("Half a thought")
+    await press("tab", "escape")
+    expect(frame()).toContain("Not saved yet")
+    await press("j", "return", "ctrl+s")
+    expect(updatesOf(ws, id)[0]).toMatchObject({ body: "Half a thought", health: "off_track" })
+    await press("u")
+    await type("Another one")
+    await press("escape", "g", "g", "j", "ctrl+x")
+    expect(frame()).not.toContain("Not saved yet")
+    expect(updatesOf(ws, id)).toHaveLength(count + 1)
+  })
+
   test("u posts an update with the chosen health, and return edits the description in place", async () => {
     const { ws, press, type, frame, ui } = await open({ name: "initiatives" })
     const { id } = initiative(ws)
@@ -239,6 +256,18 @@ describe("initiatives", () => {
     // It was at risk, and tab goes one step further.
     expect(healthOf(ws, id)).toBe("off_track")
     expect(frame()).toContain("The beta slips")
+    // Changes it in place and comments on it.
+    await press("j", "e")
+    await type("Sadly: ")
+    await press("escape")
+    expect(frame()).toContain("Not saved yet")
+    await press("e", "ctrl+s")
+    const [update] = updatesOf(ws, id)
+    expect(update).toMatchObject({ body: "Sadly: The beta slips", health: "off_track" })
+    await press("return")
+    await type("By how much?")
+    await press("ctrl+s")
+    expect(ws.where("comments", "subjectId", update!.id)).toMatchObject([{ subject: "update", body: "By how much?" }])
     for (let i = 0; i < 20 && ui.memory.get(`initiative.${id}.stop`) !== "description"; i++) await press("j")
     await press("return")
     await type("First words. ")

@@ -1,12 +1,15 @@
-import { useState, type ReactNode } from "react"
-import { restoreIssues } from "../../../core/actions/issues.ts"
+import type { ReactNode } from "react"
+import { restoreIssues, updateIssues } from "../../../core/actions/issues.ts"
 import { isFavorite } from "../../../core/actions/organize.ts"
 import { issueKey } from "../../../core/model.ts"
 import type { Issue } from "../../../core/schema.ts"
 import type { Workspace } from "../../../core/workspace.ts"
-import { SizeProvider, useMemory, useServices, useSize, useTheme, useWorkspace } from "../../context.tsx"
+import { newComment } from "../../comments/thread.tsx"
+import { SizeProvider, useRoute, useServices, useSize, useTheme, useWorkspace } from "../../context.tsx"
+import type { OpenedFrom } from "../../issues/browser.tsx"
 import { useIssueCommands } from "../../issues/commands.tsx"
 import { useCommands } from "../../keys.tsx"
+import { DescriptionStop, PROSE_WIDTH, usePageEditor } from "../../kit/editor.tsx"
 import { projectGlyph } from "../../kit/glyphs.ts"
 import { Line, type Segs } from "../../kit/line.tsx"
 import { Aside, Page } from "../../kit/page.tsx"
@@ -14,16 +17,13 @@ import { Empty, Screen } from "../../kit/screen.tsx"
 import { CreateIssue } from "../../overlays/create-issue.tsx"
 import type { UiStore } from "../../state.ts"
 import type { Theme } from "../../theme/themes.ts"
-import { Description, Title } from "./content.tsx"
-import type { IssuePage } from "./parts.tsx"
 import { PANEL_WIDTH, PropertyPanel } from "./properties.tsx"
 import { Links, Relations, SubIssues } from "./related.tsx"
-import { COMPOSER, Stream, commentEditor } from "./stream.tsx"
+import { Stream } from "./stream.tsx"
+import { Title } from "./title.tsx"
 
 /** Narrower screens show the properties under the title instead of in a panel. */
 const PANEL_MIN_WIDTH = 108
-/** Longer lines are hard to read. */
-const MAX_TEXT_WIDTH = 100
 
 /** One issue with everything about it. */
 export function IssueScreen({ issueId }: { issueId: string }) {
@@ -37,38 +37,29 @@ function IssueContent({ issue }: { issue: Issue }) {
   const { ws, ui } = useServices()
   const theme = useTheme()
   const { width } = useSize()
-  const [, setStop] = useMemory(`issue.${issue.id}.stop`, "title")
-  const [editing, setEditing] = useState<string | null>(null)
-  const page: IssuePage = {
-    editing,
-    edit: (editor, at) => {
-      setStop(at)
-      setEditing(editor)
-    },
-    closeEditor: () => setEditing(null),
-    goTo: setStop,
-  }
+  const pageId = `issue.${issue.id}`
+  const page = usePageEditor(pageId)
 
   useIssueCommands([issue.id])
 
-  const siblings = (ui.memory.get("issue.siblings") as string[] | undefined) ?? []
+  // The list only counts for the visit that began there, and not when the same issue is opened from elsewhere.
+  const route = useRoute()
+  const opened = ui.memory.get("issue.opened-from") as OpenedFrom | undefined
+  const siblings = opened?.route === route ? opened.issueIds : []
   const at = siblings.indexOf(issue.id)
   const step = (by: number) => {
-    const next = siblings[at + by]
-    if (next) ui.replace({ name: "issue", issueId: next })
+    const issueId = siblings[at + by]
+    if (!issueId) return
+    const next = { name: "issue", issueId } as const
+    ui.memory.set("issue.opened-from", { ...opened!, route: next } satisfies OpenedFrom)
+    ui.memory.set(`${opened!.list}.cursor`, issueId)
+    ui.replace(next)
   }
   const gone = issue.deletedAt !== null || issue.archivedAt !== null
   const restore = () => ui.perform(() => restoreIssues(ws, [issue.id]))
   useCommands(
     [
-      {
-        id: "issue.comment",
-        title: "Write a comment",
-        keys: ["n"],
-        hint: "comment",
-        group: "Issue page",
-        run: () => page.edit(commentEditor(issue.id), COMPOSER),
-      },
+      newComment(page, issue.id),
       {
         id: "issue.next",
         title: "Next issue in the list",
@@ -124,13 +115,21 @@ function IssueContent({ issue }: { issue: Issue }) {
       }
     >
       <Columns panel={panel ? <PropertyPanel issue={issue} /> : null}>
-        <Page id={`issue.${issue.id}`} start="title">
+        <Page id={pageId} start="title">
           <Readable>
             {gone && <GoneLine deleted={issue.deletedAt !== null} onRestore={restore} />}
             <Gap />
             <Title issue={issue} properties={!panel} />
             <Gap />
-            <Description issue={issue} page={page} />
+            <DescriptionStop
+              page={page}
+              name={`issue.${issue.id}.description`}
+              saved={issue.description}
+              placeholder="What is this about?"
+              fileName={`${issueKey(ws, issue)}.md`}
+              group="Issue page"
+              onSave={(description) => ui.perform(() => updateIssues(ws, [issue.id], { description }))}
+            />
             <SubIssues issue={issue} />
             <Relations issue={issue} page={page} />
             <Links issue={issue} page={page} />
@@ -200,7 +199,7 @@ function Columns({ panel, children }: { panel: ReactNode; children: ReactNode })
 /** Keeps a blank cell between the text and the scrollbar. */
 function Readable({ children }: { children: ReactNode }) {
   const { width, height } = useSize()
-  return <SizeProvider value={{ width: Math.min(width - 1, MAX_TEXT_WIDTH), height }}>{children}</SizeProvider>
+  return <SizeProvider value={{ width: Math.min(width - 1, PROSE_WIDTH), height }}>{children}</SizeProvider>
 }
 
 const Gap = () => <Line width={1} segs={[]} />

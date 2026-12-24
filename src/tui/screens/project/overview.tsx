@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useMemo } from "react"
 import {
   createMilestone,
   deleteMilestone,
@@ -12,15 +12,15 @@ import { NO_FILTER } from "../../../core/query.ts"
 import type { Milestone, Project } from "../../../core/schema.ts"
 import { clamp, formatAge, formatDate, plural } from "../../../core/util.ts"
 import { BurnChart } from "../../charts/burn-chart.tsx"
+import { UpdateView } from "../../comments/update.tsx"
 import { SizeProvider, useNow, useServices, useSize, useTheme, useToday, useWorkspace } from "../../context.tsx"
 import { dateItems } from "../../issues/pickers.tsx"
 import { useCommands } from "../../keys.tsx"
 import { Prompt } from "../../kit/dialog.tsx"
-import { MarkdownEditor } from "../../kit/editor.tsx"
+import { DescriptionStop, PROSE_WIDTH, usePageEditor } from "../../kit/editor.tsx"
 import { healthSegs, initiativeGlyph, percent, progressSegs } from "../../kit/glyphs.ts"
 import { Line, wrapText, type Segs } from "../../kit/line.tsx"
-import { Markdown } from "../../kit/markdown.tsx"
-import { Aside, Page, Stop } from "../../kit/page.tsx"
+import { Aside, Heading, Page, Stop } from "../../kit/page.tsx"
 import { Picker } from "../../kit/picker.tsx"
 import { EditProject } from "../../overlays/edit-project.tsx"
 import { InitiativesMenu, openField } from "../projects/commands.tsx"
@@ -28,7 +28,6 @@ import { milestoneTally, projectFacts, projectIsOpen } from "../projects/facts.t
 import { FIELD_NAMES, fieldSegs, type ProjectField } from "../projects/fields.tsx"
 import { ActivityLines } from "./activity.tsx"
 import { startUpdate, updatesPage } from "./draft.tsx"
-import { PROSE_WIDTH, UpdateView } from "./update-view.tsx"
 
 /** From this width on, the properties stand in a panel of their own instead of above the text. */
 const PANEL_MIN_WIDTH = 120
@@ -130,23 +129,6 @@ function PropertyStrip({ project, width }: { project: Project; width: number }) 
   ))
 }
 
-function Heading({ text, aside, width }: { text: string; aside?: string; width: number }) {
-  const theme = useTheme()
-  return (
-    <Aside>
-      <Line width={width} segs={[]} />
-      <Line
-        width={width}
-        segs={[
-          { text, bold: true },
-          { text: aside ? `  ${aside} ` : " ", fg: theme.faint },
-          { text: "─", grow: true, fill: true, fg: theme.line },
-        ]}
-      />
-    </Aside>
-  )
-}
-
 function Overview({ project, strip }: { project: Project; strip: boolean }) {
   const ws = useWorkspace()
   const { ui } = useServices()
@@ -155,6 +137,7 @@ function Overview({ project, strip }: { project: Project; strip: boolean }) {
   const { width, height } = useSize()
   const inner = width - 3
   const pageId = `project.${project.id}.overview`
+  const page = usePageEditor(pageId)
   const facts = projectFacts(ws, project)
   const latest = updatesOf(ws, project.id)[0]
   const milestones = projectMilestones(ws, project.id)
@@ -215,7 +198,7 @@ function Overview({ project, strip }: { project: Project; strip: boolean }) {
         </Aside>
       )}
 
-      <Heading text="Progress" width={inner} />
+      <Heading name="Progress" />
       <Stop
         id="progress"
         commands={[
@@ -249,7 +232,7 @@ function Overview({ project, strip }: { project: Project; strip: boolean }) {
         )}
       </Stop>
 
-      <Heading text="Latest update" width={inner} />
+      <Heading name="Latest update" />
       <Stop
         id="update"
         commands={[
@@ -274,7 +257,7 @@ function Overview({ project, strip }: { project: Project; strip: boolean }) {
         )}
       </Stop>
 
-      <Heading text="Milestones" aside={String(milestones.length)} width={inner} />
+      <Heading name="Milestones" note={milestones.length} />
       {milestones.length === 0 && (
         <Aside>
           <Line width={inner} segs={[{ text: "No milestones. Press n to add one", fg: theme.faint }]} />
@@ -284,10 +267,18 @@ function Overview({ project, strip }: { project: Project; strip: boolean }) {
         <MilestoneStop key={milestone.id} milestone={milestone} project={project} pageId={pageId} width={inner} />
       ))}
 
-      <Heading text="Description" width={inner} />
-      <Description project={project} width={inner} rows={clamp(height - 6, 4, 20)} />
+      <Heading name="Description" />
+      <DescriptionStop
+        page={page}
+        name={`project.${project.id}.description`}
+        saved={project.description}
+        placeholder="Why this project exists, what is in and what is out"
+        fileName="project.md"
+        group={project.name}
+        onSave={(text) => ui.perform(() => updateProject(ws, project.id, { description: text.trim() }))}
+      />
 
-      {documents.length > 0 && <Heading text="Documents" aside={String(documents.length)} width={inner} />}
+      {documents.length > 0 && <Heading name="Documents" note={documents.length} />}
       {documents.map((document) => {
         const open = () => ui.go({ name: "document", documentId: document.id })
         return (
@@ -320,51 +311,11 @@ function Overview({ project, strip }: { project: Project; strip: boolean }) {
         )
       })}
 
-      <Heading text="Recent activity" width={inner} />
+      <Heading name="Recent activity" />
       <Stop id="activity">
         <ActivityLines project={project} width={inner} />
       </Stop>
     </Page>
-  )
-}
-
-function Description({ project, width, rows }: { project: Project; width: number; rows: number }) {
-  const { ws, ui } = useServices()
-  const theme = useTheme()
-  const [open, setOpen] = useState(false)
-  return (
-    <Stop
-      id="description"
-      commands={[
-        {
-          id: "project.describe",
-          title: "Edit the description",
-          keys: ["return"],
-          hint: "edit",
-          group: project.name,
-          when: !open,
-          run: () => setOpen(true),
-        },
-      ]}
-    >
-      {open ? (
-        <MarkdownEditor
-          initial={project.description}
-          placeholder="Why this project exists, what is in and what is out"
-          width={Math.min(width, PROSE_WIDTH)}
-          height={rows}
-          fileName="project.md"
-          onSave={(description) =>
-            ui.perform(() => updateProject(ws, project.id, { description: description.trim() })) && setOpen(false)
-          }
-          onCancel={() => setOpen(false)}
-        />
-      ) : project.description ? (
-        <Markdown text={project.description} width={Math.min(width, PROSE_WIDTH)} />
-      ) : (
-        <Line width={width} segs={[{ text: "No description. Press enter to write one", fg: theme.faint }]} />
-      )}
-    </Stop>
   )
 }
 

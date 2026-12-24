@@ -4,23 +4,15 @@ import { HEALTH, healthOf, issueKey, projectChanges, updatesOf } from "../../../
 import type { Health, Issue } from "../../../core/schema.ts"
 import { formatDate, toDate } from "../../../core/util.ts"
 import type { Workspace } from "../../../core/workspace.ts"
+import { NEW_UPDATE, newUpdateName } from "../../comments/update.tsx"
 import { useTheme, type Services } from "../../context.tsx"
+import { draftOf, editOnPage } from "../../kit/editor.tsx"
 import { healthSegs } from "../../kit/glyphs.ts"
 import { Picker } from "../../kit/picker.tsx"
 
-/** An update that is being written. It stays in memory when the user leaves, until it is posted. */
-export interface UpdateDraft {
-  health: Health
-  body: string
-  /** False when the user left the editor and kept the text. */
-  open: boolean
-}
-
-export const draftKey = (projectId: string) => `project.${projectId}.draft`
 export const updatesPage = (projectId: string) => `project.${projectId}.updates`
-/** The part of the updates page that holds the editor. */
-export const EDITOR_STOP = "editor"
-export const COMMENT_STOP = "comment-editor"
+/** Remembers the health that was chosen before the editor opened. */
+export const chosenHealth = (projectId: string) => `project.${projectId}.health`
 
 const LISTED = 6
 
@@ -50,26 +42,24 @@ export function updateOutline(ws: Workspace, projectId: string, now: number): st
   return lines.length > 0 ? `\n${lines.join("\n")}\n` : ""
 }
 
-/** Goes to the updates of a project and opens the editor there. */
-export function openEditor({ ui }: Services, projectId: string, draft: UpdateDraft): void {
-  ui.memory.set(draftKey(projectId), draft)
-  ui.memory.set(`${updatesPage(projectId)}.stop`, EDITOR_STOP)
-  const route = { name: "project", projectId, tab: "updates" } as const
-  if (ui.route.name === "project" && ui.route.projectId === projectId) ui.replace(route)
-  else ui.go(route)
-}
-
-/** Continues the draft that was kept, or asks for the health and starts a new one. */
-export function startUpdate(services: Services, projectId: string): void {
-  const { ws, ui } = services
-  const kept = ui.memory.get(draftKey(projectId)) as UpdateDraft | null | undefined
-  if (kept) return openEditor(services, projectId, { ...kept, open: true })
-  const body = updateOutline(ws, projectId, ui.get().now)
+/** Continues the update that was not finished, or asks for the health and starts a new one. */
+export function startUpdate({ ws, ui }: Services, projectId: string): void {
+  const name = newUpdateName(projectId)
+  const open = () => {
+    editOnPage(ui, updatesPage(projectId), name, NEW_UPDATE)
+    const route = { name: "project", projectId, tab: "updates" } as const
+    if (ui.route.name === "project" && ui.route.projectId === projectId) ui.replace(route)
+    else ui.go(route)
+  }
+  if (draftOf(ui, name) !== null) return open()
   ui.open(
     <HealthPicker
       title={`How is ${ws.get("projects", projectId)!.name} going?`}
       current={healthOf(ws, projectId)}
-      onPick={(health) => openEditor(services, projectId, { health, body, open: true })}
+      onPick={(health) => {
+        ui.memory.set(chosenHealth(projectId), health)
+        open()
+      }}
     />,
   )
 }

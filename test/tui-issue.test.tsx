@@ -1,7 +1,7 @@
 // Reads, discusses and changes issues on the issue page of the real app.
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { addComment } from "../src/core/actions/comments.ts"
+import { addComment, resolveComment } from "../src/core/actions/comments.ts"
 import { toggleLabel, updateIssues } from "../src/core/actions/issues.ts"
 import { createUser } from "../src/core/actions/organize.ts"
 import { cycleName, findIssue, issueKey, issueLabels, statusOf, subIssues, teamCycles } from "../src/core/model.ts"
@@ -61,7 +61,7 @@ describe("title and description", () => {
     expect(fresh(issue).description).toBe("")
   })
 
-  test("unsaved changes to the description are offered again, and u drops them", async () => {
+  test("unsaved changes to the description are offered again, and ctrl+x drops them", async () => {
     const issue = await open(PLAIN)
     await app.press("j", "return")
     await app.type("Half a thought")
@@ -69,7 +69,7 @@ describe("title and description", () => {
     expect(app.frame()).toContain("Not saved yet")
     expect(app.frame()).toContain("Half a thought")
     expect(fresh(issue).description).toBe("")
-    await app.press("u")
+    await app.press("ctrl+x")
     expect(app.frame()).not.toContain("Half a thought")
   })
 })
@@ -159,6 +159,30 @@ describe("comments", () => {
     expect(app.ws.get("comments", root)!.resolvedAt).toBeNull()
   })
 
+  test("an empty reply goes away on escape, and the cursor returns to the comment", async () => {
+    const issue = await open()
+    const root = comments(issue).find((comment) => comment.parentId === null)!
+    await pointAt(issue, root.id)
+    await app.press("return")
+    expect(app.frame()).toContain("Reply to")
+    await app.press("escape")
+    expect(app.frame()).not.toContain("Reply to")
+    expect(cursor(issue)).toBe(root.id)
+  })
+
+  test("deleting the first comment of a thread skips resolved threads, whose comments are not on the page", async () => {
+    const issue = await open(PLAIN)
+    const ids: string[] = []
+    const add = (body: string) => ids.push(addComment(app.ws, { subject: "issue", subjectId: issue.id, body }).id)
+    await app.run(() => {
+      for (const body of ["First", "Second", "Third"]) add(body)
+      resolveComment(app.ws, ids[1]!, true)
+    })
+    await pointAt(issue, ids[0]!)
+    await app.press("delete")
+    expect(cursor(issue)).toBe(ids[2]!)
+  })
+
   test("unsent text survives a visit to another screen", async () => {
     const issue = await open()
     const count = comments(issue).length
@@ -246,7 +270,7 @@ describe("other issues", () => {
   const list = (ws: Workspace) => ({ name: "issues", teamId: ws.all("teams")[0]!.id, tab: "active" }) as const
   const shown = () => (app.ui.route.name === "issue" ? app.ui.route.issueId : null)
 
-  test("] and [ go through the list the user came from, and escape returns to it", async () => {
+  test("] and [ go through the list the user came from, and escape returns to the last issue there", async () => {
     app = await openApp({ start: list })
     const keys = [...app.frame().matchAll(/[█▊▌▎ ].([A-Z]+-\d+) /g)].map((match) => match[1]!)
     await app.press("j", "return")
@@ -256,8 +280,23 @@ describe("other issues", () => {
     expect(shown()).toBe(findIssue(app.ws, keys[2]!)!.id)
     await app.press("[", "[")
     expect(shown()).toBe(findIssue(app.ws, keys[0]!)!.id)
-    await app.press("escape")
+    await app.press("]", "]", "]", "escape")
     expect(app.ui.route.name).toBe("issues")
+    expect(/▸ ?([A-Z]+-\d+)/.exec(app.frame())?.[1]).toBe(keys[3]!)
+  })
+
+  test("the place in the list only shows when the issue was opened from it", async () => {
+    app = await openApp({ start: list })
+    await app.press("return")
+    const issueId = shown()!
+    const place = /\[ +1 of \d+ +\]/
+    expect(app.frame()).toMatch(place)
+    await app.run(() => app.ui.go({ name: "views" }))
+    await app.run(() => app.ui.go({ name: "issue", issueId }))
+    expect(app.frame()).not.toMatch(place)
+    await app.press("escape", "escape")
+    expect(shown()).toBe(issueId)
+    expect(app.frame()).toMatch(place)
   })
 
   test("a sub-issue opens, and escape returns to its row", async () => {

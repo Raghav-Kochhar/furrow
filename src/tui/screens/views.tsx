@@ -10,7 +10,7 @@ import { useCommands } from "../keys.tsx"
 import { START, useCursor } from "../kit/cursor.ts"
 import { Prompt } from "../kit/dialog.tsx"
 import { avatarSeg } from "../kit/glyphs.ts"
-import { Line, wrapText, type Seg } from "../kit/line.tsx"
+import { Line, Rule, wrapText, type Seg } from "../kit/line.tsx"
 import { Empty, Screen } from "../kit/screen.tsx"
 import { Split } from "../kit/split.tsx"
 import { VirtualList } from "../kit/virtual-list.tsx"
@@ -245,7 +245,7 @@ function ViewPreview({ view, issues }: { view: View; issues: Issue[] }) {
       {about.map((text, i) => (
         <Line key={i} width={inner} segs={[{ text: ` ${text}`, fg: theme.soft }]} />
       ))}
-      <Line width={inner} segs={[{ text: "─", grow: true, fill: true, fg: theme.line }]} />
+      <Rule width={inner} />
       {shown.map((issue) => (
         <Line
           key={issue.id}

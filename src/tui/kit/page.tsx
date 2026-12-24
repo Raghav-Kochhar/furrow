@@ -5,6 +5,8 @@ import type { BoxRenderable, ScrollBoxRenderable } from "@opentui/core"
 import { createContext, useContext, useEffect, useRef, type ReactNode } from "react"
 import { SizeProvider, useMemory, useSize, useTheme } from "../context.tsx"
 import { useCommands, type Command } from "../keys.tsx"
+import { Line, type Segs } from "./line.tsx"
+import { headingSegs } from "./screen.tsx"
 
 interface PageState {
   current: string
@@ -124,6 +126,18 @@ export function Aside({ children }: { children: ReactNode }) {
     <box paddingLeft={GUTTER - 1} flexDirection="column" flexShrink={0}>
       {children}
     </box>
+  )
+}
+
+/** Starts a section of the page. The cursor skips it. */
+export function Heading({ name, note }: { name: string; note?: string | number | Segs }) {
+  const theme = useTheme()
+  const { width } = useSize()
+  return (
+    <Aside>
+      <Line width={width} segs={[]} />
+      <Line width={width} segs={headingSegs(theme, name, note)} />
+    </Aside>
   )
 }
 

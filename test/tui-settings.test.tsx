@@ -253,6 +253,22 @@ test("a template written in the form exists in the workspace, and undo brings a 
   expect(saved()).toBeDefined()
 })
 
+test("the text of a template survives closing the form, until ctrl+x drops it", async () => {
+  await open("templates")
+  const before = app.ws.get("templates", app.ws.where("templates", "teamId", navigation().id)[0]!.id)!
+  await goTo(before.name)
+  await app.press("return", "shift+tab", "return")
+  await app.type("Half a thought. ")
+  await app.press("escape", "escape")
+  await app.press("return")
+  expect(app.frame()).toContain("Half a thought.")
+  expect(app.frame()).toContain("Not saved yet")
+  await app.press("ctrl+x")
+  expect(app.frame()).not.toContain("Half a thought.")
+  await app.press("ctrl+s")
+  expect(app.ws.get("templates", before.id)!.fields).toEqual(before.fields)
+})
+
 describe("github", () => {
   /** Opens the section with a sync that ends when the test says so. It covers the screen of the app. */
   const openWithSync = async () => {

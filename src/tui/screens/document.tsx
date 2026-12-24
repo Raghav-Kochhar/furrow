@@ -3,16 +3,16 @@ import { useRef } from "react"
 import { updateDocument } from "../../core/actions/organize.ts"
 import type { Document } from "../../core/schema.ts"
 import { formatAge } from "../../core/util.ts"
+import { CommentField, Thread, newComment, threadsOf } from "../comments/thread.tsx"
 import { SizeProvider, useMemory, useNow, useServices, useSize, useTheme, useWorkspace } from "../context.tsx"
 import { useCommands } from "../keys.tsx"
-import { MarkdownEditor } from "../kit/editor.tsx"
+import { MarkdownEditor, UnsavedLine, useDraft, usePageEditor, type PageEditor } from "../kit/editor.tsx"
 import { avatarSeg, initiativeGlyph, projectGlyph } from "../kit/glyphs.ts"
-import { Line, wrapText, type Seg, type Segs } from "../kit/line.tsx"
+import { Line, Rule, wrapText, type Seg, type Segs } from "../kit/line.tsx"
 import { Markdown } from "../kit/markdown.tsx"
-import { Page, Stop } from "../kit/page.tsx"
+import { Heading, Page, Stop } from "../kit/page.tsx"
 import { Empty, Screen } from "../kit/screen.tsx"
 import { useDocumentCommands } from "./document/commands.tsx"
-import { DocumentComments, WRITING_STOP, type Writing } from "./document/comments.tsx"
 import { Outline, OutlineMenu } from "./document/outline.tsx"
 import { readingMinutes, splitSections, type Section } from "./document/text.ts"
 
@@ -76,62 +76,37 @@ export function DocumentScreen({ documentId }: { documentId: string }) {
 function DocumentPage({ document, home }: { document: Document; home: Seg[] }) {
   const { ws, ui } = useServices()
   const theme = useTheme()
-  const { width, height } = useSize()
+  const { width, height: screenHeight } = useSize()
   const pageId = `document.${document.id}`
   const [editing, setEditing] = useMemory(EDITING(document.id), false)
-  // Text that was not saved waits here until the user edits the document again.
-  const [unsaved, setUnsaved] = useMemory<string | null>(`${pageId}.unsaved`, null)
-  const [writing, setWriting] = useMemory<Writing>(`${pageId}.writing`, null)
-  // The page keeps its cursor under this key, so changing it moves the cursor.
-  const stopKey = `${pageId}.stop`
-  const [, setStop] = useMemory(stopKey, "")
-  const currentStop = () => (ui.memory.get(stopKey) as string | undefined) ?? ""
-  const beforeWriting = useRef("")
+  const draft = useDraft(`${pageId}.body`)
+  const page = usePageEditor(pageId)
   const frame = useRef<BoxRenderable>(null)
   const parts = useRef(new Map<string, BoxRenderable>())
 
-  const sections = splitSections(document.body)
+  const unsaved = draft.text !== null && !editing
+  const height = unsaved ? screenHeight - 1 : screenHeight
+  const sections = splitSections(draft.text ?? document.body)
   const headings = sections.filter((section) => section.level > 0)
   const outlined = width >= OUTLINE_MIN_WIDTH && headings.length > 1
   const room = outlined ? width - OUTLINE_WIDTH : width
-  const page = { width: Math.min(TEXT_WIDTH + PAGE_EDGES, room), height }
-  const margin = Math.floor((room - page.width) / 2)
+  const pageWidth = Math.min(TEXT_WIDTH + PAGE_EDGES, room)
+  const margin = Math.floor((room - pageWidth) / 2)
 
   const scroller = () => frame.current!.getChildren()[0] as ScrollBoxRenderable
   const jump = (sectionId: string) => {
-    setStop(sectionId)
+    page.goTo(sectionId)
     scroller().scrollChildIntoView(parts.current.get(sectionId)!, { align: "start", inset: 1 })
   }
   /** Finds the section with the cursor, or the one at the top when the user scrolled away from the cursor. */
   const reading = () => {
     const { y, height: rows } = scroller().viewport
-    const cursor = currentStop()
+    const cursor = (ui.memory.get(`${pageId}.stop`) as string | undefined) ?? ""
     const own = parts.current.get(cursor)
     const visible = own && own.y < y + rows && own.y + own.height > y
     const above = headings.findLast((section) => (parts.current.get(section.id)?.y ?? Infinity) <= y + 1)
     return visible ? cursor : (above?.id ?? "")
   }
-  const write = (next: Writing) => {
-    beforeWriting.current = currentStop()
-    setWriting(next)
-    setStop(WRITING_STOP)
-  }
-  const finishWriting = (addedId: string) => {
-    setWriting(null)
-    setStop(addedId || beforeWriting.current)
-  }
-  const save = (text: string) => {
-    if (text !== document.body && !ui.perform(() => updateDocument(ws, document.id, { body: text }))) return false
-    setUnsaved(null)
-    setEditing(false)
-  }
-  const cancel = (text: string) => {
-    const changed = text !== document.body
-    setUnsaved(changed ? text : null)
-    setEditing(false)
-    if (changed) ui.toast("Kept what you wrote. Press e to go on")
-  }
-
   useDocumentCommands(document)
   const group = "Document"
   useCommands(
@@ -144,17 +119,7 @@ function DocumentPage({ document, home }: { document: Document; home: Seg[] }) {
         group,
         run: () => setEditing(true),
       },
-      {
-        id: "document.discard",
-        title: "Discard unsaved text",
-        keys: ["shift+e"],
-        group,
-        when: unsaved !== null,
-        run: () => {
-          setUnsaved(null)
-          ui.toast("Discarded the unsaved text")
-        },
-      },
+      draft.discard,
       {
         id: "document.outline",
         title: "Jump to a heading",
@@ -164,41 +129,35 @@ function DocumentPage({ document, home }: { document: Document; home: Seg[] }) {
         when: headings.length > 0,
         run: () => ui.open(<OutlineMenu headings={headings} reading={reading()} onJump={jump} />),
       },
-      {
-        id: "document.comment",
-        title: "Write a comment",
-        keys: ["n"],
-        hint: "comment",
-        group,
-        run: () => write({ kind: "new" }),
-      },
+      newComment(page, document.id),
     ],
     { priority: 1 },
   )
 
-  const inner = page.width - PAGE_EDGES
-  const head = <Heading document={document} home={home} unsaved={unsaved !== null} />
+  const inner = pageWidth - PAGE_EDGES
+  const head = <Head document={document} home={home} />
   if (editing) {
     const titleRows = wrapText(document.title, inner, 3).length
     return (
-      <box flexDirection="column" marginLeft={margin} paddingLeft={PAGE_EDGES - 1} width={page.width} height={height}>
+      <box flexDirection="column" marginLeft={margin} paddingLeft={PAGE_EDGES - 1} width={pageWidth} height={height}>
         <SizeProvider value={{ width: inner, height }}>{head}</SizeProvider>
         <MarkdownEditor
-          initial={unsaved ?? document.body}
+          name={`${pageId}.body`}
+          saved={document.body}
           placeholder="Write in Markdown. Start a line with # for a heading."
           width={inner}
           height={Math.max(3, height - titleRows - 5)}
           fileName="document.md"
-          onSave={save}
-          onCancel={cancel}
+          onSave={(body) => ui.perform(() => updateDocument(ws, document.id, { body }))}
+          onClose={() => setEditing(false)}
         />
       </box>
     )
   }
-  return (
+  const text = (
     <box flexDirection="row" width={width} height={height}>
-      <box ref={frame} marginLeft={margin} width={page.width} height={height}>
-        <SizeProvider value={page}>
+      <box ref={frame} marginLeft={margin} width={pageWidth} height={height}>
+        <SizeProvider value={{ width: pageWidth, height }}>
           <Page id={pageId}>
             <Stop id="title">{head}</Stop>
             {sections.map((section) => (
@@ -224,13 +183,7 @@ function DocumentPage({ document, home }: { document: Document; home: Seg[] }) {
                 />
               </Stop>
             )}
-            <DocumentComments
-              documentId={document.id}
-              writing={writing}
-              onWrite={write}
-              onDone={finishWriting}
-              onPoint={(id) => setStop(id ?? sections.at(-1)?.id ?? "title")}
-            />
+            <Comments documentId={document.id} page={page} />
           </Page>
         </SizeProvider>
       </box>
@@ -242,6 +195,35 @@ function DocumentPage({ document, home }: { document: Document; home: Seg[] }) {
         </box>
       )}
     </box>
+  )
+  return (
+    <box flexDirection="column" width={width} height={screenHeight}>
+      {unsaved && (
+        <box marginLeft={margin} paddingLeft={PAGE_EDGES - 1} height={1}>
+          <UnsavedLine draft={draft} width={inner} keys="e" />
+        </box>
+      )}
+      {text}
+    </box>
+  )
+}
+
+/** The threads under the text and the field for a new one. */
+function Comments({ documentId, page }: { documentId: string; page: PageEditor }) {
+  const ws = useWorkspace()
+  const { width } = useSize()
+  const count = ws.where("comments", "subjectId", documentId).length
+  return (
+    <>
+      <Heading name="Comments" note={count || ""} />
+      {threadsOf(ws, documentId).map((thread, i) => (
+        <box key={thread.root.id} flexDirection="column" flexShrink={0}>
+          {i > 0 && <Line width={width} segs={[]} />}
+          <Thread page={page} {...thread} />
+        </box>
+      ))}
+      <CommentField page={page} subject="document" subjectId={documentId} />
+    </>
   )
 }
 
@@ -255,7 +237,7 @@ function SectionText({ section, attach }: { section: Section; attach: (box: BoxR
 }
 
 /** The title with a quiet line about who wrote it, and a rule. */
-function Heading({ document, home, unsaved }: { document: Document; home: Seg[]; unsaved: boolean }) {
+function Head({ document, home }: { document: Document; home: Seg[] }) {
   const { ws } = useServices()
   const theme = useTheme()
   const now = useNow()
@@ -271,7 +253,6 @@ function Heading({ document, home, unsaved }: { document: Document; home: Seg[];
     { text: home.length > 0 ? "   " : "" },
     { text: `edited ${formatAge(document.updatedAt, now)} ago${by}`, fg: theme.faint, drop: 2 },
     { text: "", grow: true },
-    unsaved && { text: "unsaved text  ", fg: theme.warn },
     { text: `${readingMinutes(document.body)} min read`, fg: theme.faint, drop: 1 },
   ]
   return (
@@ -281,7 +262,7 @@ function Heading({ document, home, unsaved }: { document: Document; home: Seg[];
         <Line key={i} width={width} segs={[{ text, bold: true, fg: theme.accent }]} />
       ))}
       <Line width={width} segs={facts} />
-      <Line width={width} segs={[{ text: "─", grow: true, fill: true, fg: theme.line }]} />
+      <Rule width={width} />
       <Line width={width} segs={[]} />
     </box>
   )

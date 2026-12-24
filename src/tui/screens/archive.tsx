@@ -11,7 +11,7 @@ import { useCommands } from "../keys.tsx"
 import { START, useCursor } from "../kit/cursor.ts"
 import { Confirm } from "../kit/dialog.tsx"
 import { projectGlyph, statusSeg } from "../kit/glyphs.ts"
-import { Line, wrapText, type Seg } from "../kit/line.tsx"
+import { Line, Rule, wrapText, type Seg } from "../kit/line.tsx"
 import { Markdown } from "../kit/markdown.tsx"
 import { Empty, Screen } from "../kit/screen.tsx"
 import { Split } from "../kit/split.tsx"
@@ -311,7 +311,7 @@ function ProjectPreview({ project }: { project: Project }) {
       {wrapText(project.summary, inner, 3).map((text, i) => (
         <Line key={i} width={inner} segs={[{ text, fg: theme.soft }]} />
       ))}
-      <Line width={inner} segs={[{ text: "─", grow: true, fill: true, fg: theme.line }]} />
+      <Rule width={inner} />
       <Markdown text={project.description} width={inner} />
     </box>
   )

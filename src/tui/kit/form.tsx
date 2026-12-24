@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react"
 import { useClose, useServices, useSize, useTheme } from "../context.tsx"
 import { useCommands } from "../keys.tsx"
 import { Dialog, Field } from "./dialog.tsx"
-import { Line, textWidth, type Seg, type Segs } from "./line.tsx"
+import { Line, Rule, textWidth, type Seg, type Segs } from "./line.tsx"
 
 export type FormField = {
   label: string
@@ -93,7 +93,7 @@ export function Form({ title, fields, verb, onSave, below, paused = false }: For
       {fields.map((entry, i) => (
         <FormRow key={entry.label} field={entry} on={i === index && !paused} onFocus={() => setIndex(i)} />
       ))}
-      {below && <Rule />}
+      {below && <Divider />}
       {below?.content}
     </Dialog>
   )
@@ -152,8 +152,7 @@ function FormRow({ field, on, onFocus }: { field: FormField; on: boolean; onFocu
   )
 }
 
-function Rule() {
-  const theme = useTheme()
-  const { width } = useSize()
-  return <Line width={width} segs={[{ text: "─", grow: true, fill: true, fg: theme.line }]} />
+/** The dialog says how wide its content is, so only a part of it can ask. */
+function Divider() {
+  return <Rule width={useSize().width} />
 }

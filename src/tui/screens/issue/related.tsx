@@ -8,12 +8,12 @@ import { useNow, useServices, useSize, useTheme, useWorkspace } from "../../cont
 import { useIssueCommands } from "../../issues/commands.tsx"
 import { useGlow } from "../../issues/list.tsx"
 import { issueRow, rowLayout } from "../../issues/row.tsx"
+import type { PageEditor } from "../../kit/editor.tsx"
 import { avatarSeg, linkSegs, progressSegs, statusSeg } from "../../kit/glyphs.ts"
 import { Line, textWidth, type Seg } from "../../kit/line.tsx"
-import { Stop } from "../../kit/page.tsx"
+import { Heading, Stop } from "../../kit/page.tsx"
 import { mix } from "../../theme/color.ts"
 import type { Theme } from "../../theme/themes.ts"
-import { Heading, neighbor, type IssuePage } from "./parts.tsx"
 
 const SUB_ISSUE_PROPS: IssueProp[] = ["id", "status", "priority", "labels", "links", "estimate", "due", "assignee"]
 
@@ -34,10 +34,10 @@ export function SubIssues({ issue }: { issue: Issue }) {
   return (
     <>
       <Heading
-        title="Sub-issues"
-        segs={[
+        name="Sub-issues"
+        note={[
           ...progressSegs(theme, progress, Math.min(10, Math.max(4, progress.total))),
-          { text: `  ${progress.done} of ${progress.total} done `, fg: theme.faint },
+          { text: `  ${progress.done} of ${progress.total} done`, fg: theme.faint },
         ]}
       />
       {children.map((child) => {
@@ -85,7 +85,7 @@ function SubIssueKeys({ issueId }: { issueId: string }) {
   return null
 }
 
-export function Relations({ issue, page }: { issue: Issue; page: IssuePage }) {
+export function Relations({ issue, page }: { issue: Issue; page: PageEditor }) {
   const { ui } = useServices()
   const ws = useWorkspace()
   const theme = useTheme()
@@ -96,13 +96,13 @@ export function Relations({ issue, page }: { issue: Issue; page: IssuePage }) {
   const keyWidth = Math.max(...relations.map(({ other }) => issueKey(ws, other).length)) + 1
   return (
     <>
-      <Heading title="Relations" />
+      <Heading name="Relations" />
       {relations.map(({ relation, side, other }, i) => {
         const open = () => ui.go({ name: "issue", issueId: other.id })
         const pending = isOpen(ws, other)
         const remove = () => {
           const stops = relations.map((entry) => entry.relation.id)
-          if (ui.perform(() => removeRelation(ws, relation.id))) page.goTo(neighbor(stops, relation.id, "description"))
+          if (ui.perform(() => removeRelation(ws, relation.id))) page.leave(relation.id, stops)
         }
         return (
           <Stop
@@ -170,7 +170,7 @@ export function linkWords(theme: Theme, link: Link): Seg[] {
   return words.flatMap((word, i) => (i === 0 ? [word] : [{ text: ", ", fg: theme.faint }, word]))
 }
 
-export function Links({ issue, page }: { issue: Issue; page: IssuePage }) {
+export function Links({ issue, page }: { issue: Issue; page: PageEditor }) {
   const { ui, openUrl } = useServices()
   const ws = useWorkspace()
   const theme = useTheme()
@@ -181,12 +181,12 @@ export function Links({ issue, page }: { issue: Issue; page: IssuePage }) {
   const column = Math.max(...links.map(markWidth)) + 1
   return (
     <>
-      <Heading title="Links" />
+      <Heading name="Links" />
       {links.map((link) => {
         const open = () => void openUrl(link.url)
         const remove = () => {
           const stops = links.map((entry) => entry.id)
-          if (ui.perform(() => removeLink(ws, link.id))) page.goTo(neighbor(stops, link.id, "description"))
+          if (ui.perform(() => removeLink(ws, link.id))) page.leave(link.id, stops)
         }
         return (
           <Stop

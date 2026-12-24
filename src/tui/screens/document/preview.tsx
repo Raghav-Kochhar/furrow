@@ -2,7 +2,7 @@ import type { Document } from "../../../core/schema.ts"
 import { formatAge } from "../../../core/util.ts"
 import { useNow, useServices, useSize, useTheme } from "../../context.tsx"
 import { avatarSeg } from "../../kit/glyphs.ts"
-import { Line, wrapText } from "../../kit/line.tsx"
+import { Line, Rule, wrapText } from "../../kit/line.tsx"
 import { Markdown } from "../../kit/markdown.tsx"
 import { readingMinutes } from "./text.ts"
 
@@ -29,7 +29,7 @@ export function DocumentPreview({ document }: { document: Document }) {
           { text: ` · ${readingMinutes(document.body)} min read`, fg: theme.faint, drop: 2 },
         ]}
       />
-      <Line width={inner} segs={[{ text: "─", grow: true, fill: true, fg: theme.line }]} />
+      <Rule width={inner} />
       {document.body ? (
         <Markdown text={document.body} width={inner} />
       ) : (

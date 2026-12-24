@@ -20,7 +20,7 @@ import { useCommands } from "../keys.tsx"
 import { START, useCursor } from "../kit/cursor.ts"
 import { Form } from "../kit/form.tsx"
 import { progressSegs } from "../kit/glyphs.ts"
-import { Line, textWidth } from "../kit/line.tsx"
+import { Line, Rule, textWidth } from "../kit/line.tsx"
 import { Empty, Screen, headingSegs } from "../kit/screen.tsx"
 import { VirtualList } from "../kit/virtual-list.tsx"
 
@@ -180,7 +180,7 @@ export function CyclesScreen({ teamId }: { teamId: string }) {
                   }))}
                 />
               </box>
-              <Line width={width} segs={[{ text: "─", grow: true, fill: true, fg: theme.line }]} />
+              <Rule width={width} />
             </>
           )}
           <Line

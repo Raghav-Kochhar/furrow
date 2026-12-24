@@ -21,7 +21,7 @@ import { useCommands, type Command } from "../../keys.tsx"
 import { Prompt } from "../../kit/dialog.tsx"
 import { categorySeg, statusSeg } from "../../kit/glyphs.ts"
 import { Line, type Segs } from "../../kit/line.tsx"
-import { Aside, Page, Stop } from "../../kit/page.tsx"
+import { Aside, Heading, Page, Stop } from "../../kit/page.tsx"
 import { Picker } from "../../kit/picker.tsx"
 import { headingSegs } from "../../kit/screen.tsx"
 import { HuePicker } from "../../overlays/hue-picker.tsx"
@@ -45,6 +45,7 @@ export function TeamPage({ team, onClose }: { team: Team; onClose: () => void })
   const ws = useWorkspace()
   const { ui } = useServices()
   const theme = useTheme()
+  const { width } = useSize()
   const id = `settings.team.${team.id}`
   const statuses = teamStatuses(ws, team.id)
   const change = (patch: Parameters<typeof updateTeam>[2]) => ui.perform(() => updateTeam(ws, team.id, patch))
@@ -220,35 +221,20 @@ export function TeamPage({ team, onClose }: { team: Team; onClose: () => void })
   return (
     <Page id={id} start="name">
       <Aside>
-        <Heading name={team.name} note="esc goes back to all teams" />
+        <Line width={width} segs={headingSegs(theme, team.name, "esc goes back to all teams")} />
       </Aside>
       {settings.map((setting) => (
         <Setting key={setting.id} {...setting} />
       ))}
-      <Aside>
-        <Heading spaced name="How the team works" />
-      </Aside>
+      <Heading name="How the team works" />
       {work.map((setting) => (
         <Setting key={setting.id} {...setting} />
       ))}
-      <Aside>
-        <Heading spaced name="Statuses" note="Automation uses the first one of a type" />
-      </Aside>
+      <Heading name="Statuses" note="Automation uses the first one of a type" />
       {statuses.map((status, i) => (
         <StatusRow key={status.id} status={status} first={statuses[i - 1]?.category !== status.category} />
       ))}
     </Page>
-  )
-}
-
-function Heading({ name, note, spaced }: { name: string; note?: string; spaced?: boolean }) {
-  const theme = useTheme()
-  const { width } = useSize()
-  return (
-    <>
-      {spaced && <Line width={width} segs={[]} />}
-      <Line width={width} segs={headingSegs(theme, name, note)} />
-    </>
   )
 }
 

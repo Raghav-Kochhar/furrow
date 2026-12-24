@@ -2,7 +2,7 @@ import { useState } from "react"
 import { useSize, useTheme } from "../context.tsx"
 import type { ListedCommand } from "../keys.tsx"
 import { Dialog, Field } from "../kit/dialog.tsx"
-import { Line, type Segs } from "../kit/line.tsx"
+import { Line, Rule, type Segs } from "../kit/line.tsx"
 import { VirtualList } from "../kit/virtual-list.tsx"
 import { useCommands } from "../keys.tsx"
 
@@ -91,7 +91,7 @@ function HelpBody({ columns, rows, top, query, onQuery }: HelpBodyProps) {
   return (
     <>
       <Field value={query} onChange={onQuery} placeholder="Find a shortcut" width={width} focused />
-      <Line width={width} segs={[{ text: "─", grow: true, fill: true, fg: theme.line }]} />
+      <Rule width={width} />
       <VirtualList
         count={rows}
         cursor={top}

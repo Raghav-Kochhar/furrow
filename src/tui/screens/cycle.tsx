@@ -13,7 +13,7 @@ import { IssueBrowser } from "../issues/browser.tsx"
 import { useCommands } from "../keys.tsx"
 import { Prompt } from "../kit/dialog.tsx"
 import { progressSegs } from "../kit/glyphs.ts"
-import { Line, wrapText, type Segs } from "../kit/line.tsx"
+import { Line, Rule, wrapText, type Segs } from "../kit/line.tsx"
 import { Empty, Screen } from "../kit/screen.tsx"
 
 /** The band with the chart needs this many rows of content, which a terminal with 24 rows has. */
@@ -160,7 +160,7 @@ function CycleView({ cycle }: { cycle: Cycle }) {
       {band ? (
         <>
           <Band {...{ data, cycle, pace, split, focused, table }} width={width} height={bandHeight} />
-          <Line width={width} segs={[{ text: "─", grow: true, fill: true, fg: theme.line }]} />
+          <Rule width={width} />
         </>
       ) : (
         <Line width={width} segs={[{ text: " " }, paceMark(theme, pace.tone), { text: ` ${pace.text}` }]} />

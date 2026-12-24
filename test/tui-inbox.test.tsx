@@ -155,6 +155,34 @@ describe("inbox", () => {
     expect(app.frame()).toContain("You answered:")
   })
 
+  test("an unsent answer can be continued on the page of the issue", async () => {
+    await open("inbox")
+    const first = notification()
+    await app.press("r")
+    await app.type("Halfway")
+    await app.press("escape")
+    expect(app.frame()).toContain("Not saved yet")
+    await app.press("return")
+    const cause = app.ws.get("comments", first.commentId)!
+    const stop = `comment.${cause.parentId ?? cause.id}`
+    app.ui.memory.set(`issue.${first.issueId}.stop`, stop)
+    await app.press("escape", "return")
+    expect(app.frame()).toContain("Halfway")
+    await app.press("return", "ctrl+s")
+    expect(app.ws.all("comments").at(-1)).toMatchObject({ body: "Halfway", subjectId: first.issueId! })
+  })
+
+  test("the preview leaves out the comment that is shown above it", async () => {
+    await open("inbox")
+    const cause = app.ws.get("comments", notification().commentId)!
+    const all = app.ws.where("comments", "subjectId", cause.subjectId)
+    expect(all.every((comment) => comment.createdAt <= cause.createdAt)).toBe(true)
+    const words = cause.body.slice(0, 20)
+    // Once in the list and once as the cause.
+    expect(app.frame().split(words)).toHaveLength(3)
+    expect(app.frame()).toContain(`Latest of ${all.length - 1} other comments`)
+  })
+
   test("commands of the issue work on the notification's issue", async () => {
     await open("inbox")
     const issue = app.ws.get("issues", notification().issueId)!

@@ -22,8 +22,7 @@ import { VirtualList } from "../kit/virtual-list.tsx"
 import { NotificationContext } from "./inbox/context.tsx"
 import { SnoozeMenu, formatReturn } from "./inbox/snooze.tsx"
 import type { Theme } from "../theme/themes.ts"
-import { firstWords } from "./inbox/split.tsx"
-import { arrivedAt, describe, subjectOf, updateOf } from "./inbox/words.ts"
+import { arrivedAt, describe, firstWords, subjectOf, updateOf } from "./inbox/words.ts"
 
 type InboxTab = "unread" | "all" | "snoozed"
 

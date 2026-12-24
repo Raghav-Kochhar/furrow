@@ -81,11 +81,13 @@ export function Screen({ title, tabs = [], tab, onTab, meta = [], toolbar, child
   )
 }
 
-/** The heading of a section or a group of rows: its name, a quiet note such as a count, and a rule to the edge. */
-export function headingSegs(theme: Theme, name: string, note: string | number = ""): Segs {
+/** The heading of a section or a group of rows: its name, a note such as a count, and a rule to the edge. */
+export function headingSegs(theme: Theme, name: string, note: string | number | Segs = ""): Segs {
   return [
     { text: name, bold: true },
-    note !== "" && { text: `  ${note}`, fg: theme.faint, drop: 1 },
+    ...(typeof note === "object"
+      ? [{ text: "  " }, ...note]
+      : [note !== "" && { text: `  ${note}`, fg: theme.faint, drop: 1 }]),
     { text: " " },
     { text: "─", grow: true, fill: true, fg: theme.line },
     { text: " " },
