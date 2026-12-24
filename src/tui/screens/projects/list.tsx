@@ -2,7 +2,7 @@ import type { Project } from "../../../core/schema.ts"
 import { formatDate, plural } from "../../../core/util.ts"
 import { useServices, useSize, useTheme, useToday } from "../../context.tsx"
 import { avatarSeg, healthSegs, percent, priorityBar, progressSegs, projectGlyph } from "../../kit/glyphs.ts"
-import { Line, textWidth, type Segs } from "../../kit/line.tsx"
+import { Line, cutSegs, textWidth, type Segs } from "../../kit/line.tsx"
 import { headingSegs } from "../../kit/screen.tsx"
 import { VirtualList } from "../../kit/virtual-list.tsx"
 import { milestoneTally, projectFacts, projectIsOpen, type ProjectGroup } from "./facts.ts"
@@ -149,7 +149,11 @@ function ProjectRow({ project, half, width, nameWidth, cursor, onClick, onDouble
                   MILESTONE_WIDTH - 2,
                 ),
               ]
-            : [...milestone, { text: nextDate && `  ${nextDate}`, grow: true, fg: nextColor }]),
+            : [
+                // The date, the progress and the count next to it take the other cells.
+                ...cutSegs(milestone, Math.max(12, width - 50)),
+                { text: nextDate && `  ${nextDate}`, grow: true, fg: nextColor },
+              ]),
           { text: "  " },
           ...(progress.issues > 0
             ? [...progressSegs(theme, progress, 10, color), { text: ` ${percent(progress)}`, width: 7, fg: theme.soft }]
