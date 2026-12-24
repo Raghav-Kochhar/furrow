@@ -1,5 +1,4 @@
 import { useState } from "react"
-import { buildSample } from "../sample/build.ts"
 import { useServices, useSize, useTheme } from "./context.tsx"
 import { useCommands } from "./keys.tsx"
 import { Canvas } from "./kit/canvas.tsx"
@@ -21,7 +20,11 @@ export function Welcome() {
     {
       name: "Look around",
       text: "A sample team of 12 with 450 issues, projects and charts",
-      run: () => ws.replaceAll("Loaded the sample workspace", buildSample(ui.wallTime())),
+      run: async () => {
+        // The sample is a lot of text, so it only loads when someone asks for it.
+        const { buildSample } = await import("../sample/build.ts")
+        ws.replaceAll("Loaded the sample workspace", buildSample(ui.wallTime()))
+      },
     },
     {
       name: "Start my own workspace",

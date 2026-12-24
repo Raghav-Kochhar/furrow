@@ -183,22 +183,19 @@ export interface RasterOptions {
   cursor?: string
 }
 
-export function rasterize(screen: CapturedFrame, options: RasterOptions = {}): Canvas {
+/** Draws a series of screens of one size. Rows that did not change since the last screen are kept. */
+export function createRasterizer(cols: number, rows: number, options: RasterOptions = {}) {
   const { size = 20, padding = 0 } = options
   const w = Math.round(size * 0.6)
   const h = Math.round(size * 1.3)
-  const canvas = createCanvas(screen.cols * w + padding * 2, screen.rows * h + padding * 2)
-  const g = canvas.getContext("2d")
-  const corner = screen.lines[0]?.spans[0]
-  if (corner) {
-    g.fillStyle = css(corner.bg)
-    g.fillRect(0, 0, canvas.width, canvas.height)
-  }
-  g.textBaseline = "alphabetic"
   const baseline = Math.round(h * 0.76)
-  screen.lines.forEach((line, row) => {
+  const canvas = createCanvas(cols * w + padding * 2, rows * h + padding * 2)
+  const g = canvas.getContext("2d")
+  g.textBaseline = "alphabetic"
+  const drawn: string[] = []
+
+  const drawRow = (line: CapturedFrame["lines"][number], y: number) => {
     let column = 0
-    const y = padding + row * h
     for (const span of line.spans) {
       const inverse = (span.attributes & TextAttributes.INVERSE) !== 0
       const [ink, paper] = inverse ? [span.bg, span.fg] : [span.fg, span.bg]
@@ -215,18 +212,44 @@ export function rasterize(screen: CapturedFrame, options: RasterOptions = {}): C
         if (segment !== " " && cells > 0) drawGlyph(g, segment, padding + column * w, y, w * cells, h, baseline)
         column += cells
       }
-      if (span.attributes & TextAttributes.UNDERLINE)
-        g.fillRect(padding + start * w, y + baseline + 3, (column - start) * w, 1.5)
-      if (span.attributes & TextAttributes.STRIKETHROUGH)
-        g.fillRect(padding + start * w, y + Math.round(h * 0.53), (column - start) * w, 1.5)
+      const rule = (at: number) => g.fillRect(padding + start * w, y + at, (column - start) * w, 1.5)
+      if (span.attributes & TextAttributes.UNDERLINE) rule(baseline + 3)
+      if (span.attributes & TextAttributes.STRIKETHROUGH) rule(Math.round(h * 0.53))
     }
-  })
-  const [cursorX, cursorY] = screen.cursor
-  if (options.cursor && cursorX >= 0 && cursorY >= 0) {
-    g.fillStyle = options.cursor
-    g.fillRect(padding + cursorX * w, padding + cursorY * h + 2, 2.5, h - 4)
   }
-  return canvas
+
+  const draw = (screen: CapturedFrame): Canvas => {
+    const [cursorX, cursorY] = screen.cursor
+    const corner = screen.lines[0]?.spans[0]
+    if (corner && padding > 0 && drawn.length === 0) {
+      g.fillStyle = css(corner.bg)
+      g.fillRect(0, 0, canvas.width, canvas.height)
+    }
+    screen.lines.forEach((line, row) => {
+      const cursor = options.cursor && row === cursorY && cursorX >= 0 ? cursorX : -1
+      const key = `${cursor} ${line.spans.map((span) => `${span.text}\0${css(span.fg)}${css(span.bg)}${span.attributes}`).join("\0")}`
+      if (drawn[row] === key) return
+      drawn[row] = key
+      const y = padding + row * h
+      g.save()
+      g.beginPath()
+      g.rect(0, y, canvas.width, h)
+      g.clip()
+      drawRow(line, y)
+      if (cursor >= 0) {
+        g.fillStyle = options.cursor!
+        g.fillRect(padding + cursor * w, y + 2, 2.5, h - 4)
+      }
+      g.restore()
+    })
+    return canvas
+  }
+  return { canvas, draw }
+}
+
+/** One screen as an image. */
+export function rasterize(screen: CapturedFrame, options: RasterOptions = {}): Canvas {
+  return createRasterizer(screen.cols, screen.rows, options).draw(screen)
 }
 
 function drawGlyph(g: SKRSContext2D, char: string, x: number, y: number, w: number, h: number, baseline: number): void {
