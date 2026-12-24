@@ -22,6 +22,7 @@ import {
   useWorkspace,
 } from "./context.tsx"
 import { ScopeContext, createKeys, listCommands, useCommands, type Keys } from "./keys.tsx"
+import { keepDrafts } from "./kit/editor.tsx"
 import { Line, wrapText } from "./kit/line.tsx"
 import { CreateIssue } from "./overlays/create-issue.tsx"
 import { Help } from "./overlays/help.tsx"
@@ -63,6 +64,7 @@ export function mountApp(options: AppOptions): { ui: UiStore; keymap: Keys; unmo
   const { clock } = renderer
   maintainCycles(ws, ws.now())
   const ui = new UiStore(ws, clock, options.start ?? HOME)
+  keepDrafts(ws, ui)
   const keymap = createKeys(renderer)
   const syncScope = () => keymap.setData("scope", ui.scope)
   const stops = [ui.subscribe(syncScope), ws.subscribe((commit) => ui.observe(commit))]
@@ -88,6 +90,7 @@ export function mountApp(options: AppOptions): { ui: UiStore; keymap: Keys; unmo
     ui,
     keymap,
     unmount() {
+      for (const save of ui.onQuit) save()
       clock.clearInterval(syncTimer)
       clock.clearInterval(tickTimer)
       for (const stop of stops) stop()

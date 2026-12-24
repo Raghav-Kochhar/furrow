@@ -34,8 +34,8 @@ export function TeamIssues({ route }: { route: RouteOf<"issues"> }) {
     cycle && progress
       ? [
           { text: `${cycleName(cycle)}  `, fg: theme.soft, onClick: () => ui.go({ name: "cycle", cycleId: cycle.id }) },
-          ...progressSegs(theme, progress, 12),
-          { text: `  ${plural(daysBetween(today, cycle.endDate) + 1, "day")} left`, fg: theme.faint },
+          ...progressSegs(theme, progress, 12).map((seg) => ({ ...seg, drop: 1 })),
+          { text: `  ${plural(daysBetween(today, cycle.endDate) + 1, "day")} left`, fg: theme.faint, drop: 2 },
         ]
       : []
   return (

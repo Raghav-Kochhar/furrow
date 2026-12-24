@@ -11,7 +11,7 @@ export function mentionedHandles(text: string): Set<string> {
 }
 
 /** People named with @handle in a text. */
-export function mentionedUsers(ws: Workspace, text: string): User[] {
+function mentionedUsers(ws: Workspace, text: string): User[] {
   const handles = mentionedHandles(text)
   return ws.all("users").filter((user) => handles.has(user.handle.toLowerCase()))
 }

@@ -1,14 +1,17 @@
 // What a user can do with one or more issues, wherever they are shown.
 
+import { useState } from "react"
 import { archiveIssues, deleteIssues, setSubscribed, updateIssues } from "../../core/actions/issues.ts"
-import { isFavorite, remindAboutIssue, toggleFavorite } from "../../core/actions/organize.ts"
+import { addLink, isFavorite, linkProblem, remindAboutIssue, toggleFavorite } from "../../core/actions/organize.ts"
 import { branchName, issueKey } from "../../core/model.ts"
 import { dateMs, plural } from "../../core/util.ts"
 import { useServices, useTheme, useToday, type Services } from "../context.tsx"
 import { useCommands, type Command } from "../keys.tsx"
 import { Prompt } from "../kit/dialog.tsx"
+import { Form } from "../kit/form.tsx"
 import { cutText } from "../kit/line.tsx"
 import { Picker } from "../kit/picker.tsx"
+import { CreateIssue } from "../overlays/create-issue.tsx"
 import {
   AssigneePicker,
   CyclePicker,
@@ -82,6 +85,29 @@ function LinkMenu({ issueId }: { issueId: string }) {
         aside: [{ text: link.state ?? "link", fg: theme.faint }],
       }))}
       onPick={(id) => void openUrl(ws.get("links", id)!.url)}
+    />
+  )
+}
+
+function AddLink({ issueId }: { issueId: string }) {
+  const { ws, ui } = useServices()
+  const [url, setUrl] = useState("")
+  const [title, setTitle] = useState("")
+  return (
+    <Form
+      title={`Add a link to ${issueKey(ws, ws.get("issues", issueId)!)}`}
+      verb="add"
+      fields={[
+        {
+          label: "Address",
+          value: url,
+          onChange: setUrl,
+          placeholder: "https://example.com/design",
+          problem: linkProblem(url) ?? false,
+        },
+        { label: "Title", value: title, onChange: setTitle, placeholder: "Shown in place of the address" },
+      ]}
+      onSave={() => ui.perform(() => addLink(ws, issueId, url, title))}
     />
   )
 }
@@ -209,6 +235,20 @@ export function useIssueCommands(ids: string[], options: { priority?: number } =
       keys: ["o"],
       when: single && links.length > 0,
       run: () => (links.length === 1 ? void openUrl(links[0]!.url) : ui.open(<LinkMenu issueId={ids[0]!} />)),
+    },
+    {
+      id: "issue.link",
+      title: "Add a link",
+      keys: ["shift+l"],
+      when: single,
+      run: () => ui.open(<AddLink issueId={ids[0]!} />),
+    },
+    {
+      id: "issue.duplicate",
+      title: "Make a copy",
+      keys: [],
+      when: single,
+      run: () => ui.open(<CreateIssue teamId={first!.teamId} defaults={{ ...first!, statusId: null, repeat: null }} />),
     },
     {
       id: "issue.watch",

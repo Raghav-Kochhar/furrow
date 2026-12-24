@@ -53,6 +53,7 @@ describe("introduction", () => {
     const { client, tools } = await connect(workspace())
     expect(tools.map((tool) => tool.name).toSorted()).toEqual([
       "add_comment",
+      "add_link",
       "create_issue",
       "create_project",
       "get_document",

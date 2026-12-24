@@ -285,6 +285,22 @@ describe("history", () => {
   })
 })
 
+test("a link is added with its address and title", async () => {
+  const issue = await open()
+  await app.press("shift+l")
+  await app.type("example")
+  await app.press("ctrl+s")
+  expect(app.frame()).toContain("A link starts with http://")
+  await app.press("home")
+  await app.type("https://")
+  await app.press("tab")
+  await app.type("Notes from the harbor")
+  await app.press("return")
+  const added = app.ws.where("links", "issueId", issue.id).at(-1)!
+  expect([added.url, added.title]).toEqual(["https://example", "Notes from the harbor"])
+  expect(app.frame()).toContain(`Added a link to ${issueKey(app.ws, issue)}`)
+})
+
 describe("other issues", () => {
   const list = (ws: Workspace) => ({ name: "issues", teamId: ws.all("teams")[0]!.id, tab: "active" }) as const
   const shown = () => (app.ui.route.name === "issue" ? app.ui.route.issueId : null)

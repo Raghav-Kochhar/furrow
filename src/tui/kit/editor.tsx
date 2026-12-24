@@ -4,6 +4,7 @@ import type { TextareaRenderable } from "@opentui/core"
 import { useEffect, useRef, useState, type RefObject } from "react"
 import type { User } from "../../core/schema.ts"
 import { clamp } from "../../core/util.ts"
+import type { Workspace } from "../../core/workspace.ts"
 import { useMemory, useServices, useSize, useTheme, useUi } from "../context.tsx"
 import { useCommands, type Command } from "../keys.tsx"
 import type { UiStore } from "../state.ts"
@@ -19,6 +20,24 @@ const draftKey = (name: string) => `draft.${name}`
 /** The unsaved text with this name, outside of a component. */
 export function draftOf(ui: UiStore, name: string): string | null {
   return (ui.memory.get(draftKey(name)) as string | null | undefined) ?? null
+}
+
+/** The setting with the texts that were not saved when the app was closed, by their name. */
+const UNSAVED = "unsavedTexts"
+
+/** Brings back the unsaved texts of the last time, and stores those of this time when the app closes. */
+export function keepDrafts(ws: Workspace, ui: UiStore): void {
+  const earlier = ws.setting<Record<string, string>>(UNSAVED, {})
+  for (const [name, text] of Object.entries(earlier)) ui.memory.set(draftKey(name), text)
+  ui.onQuit.add(() => {
+    const stored = ws.setting<Record<string, string>>(UNSAVED, {})
+    // Another window of the app may have stored texts since then. They stay.
+    const texts = Object.fromEntries(Object.entries(stored).filter(([name]) => !(name in earlier)))
+    const prefix = draftKey("")
+    for (const [key, text] of ui.memory)
+      if (key.startsWith(prefix) && typeof text === "string") texts[key.slice(prefix.length)] = text
+    if (!Bun.deepEquals(texts, stored)) ws.setSetting(UNSAVED, texts)
+  })
 }
 
 export interface Draft {

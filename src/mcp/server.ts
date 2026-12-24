@@ -7,7 +7,7 @@ import { z } from "zod"
 import pkg from "../../package.json"
 import { addComment } from "../core/actions/comments.ts"
 import { createIssue, relateIssues } from "../core/actions/issues.ts"
-import { createDocument, ensureAgent, updateDocument } from "../core/actions/organize.ts"
+import { addLink, createDocument, ensureAgent, updateDocument } from "../core/actions/organize.ts"
 import { createProject, postUpdate } from "../core/actions/projects.ts"
 import {
   InputError,
@@ -347,6 +347,27 @@ export function createMcpServer(ws: Workspace): McpServer {
       return { ...issueDetail(ws, issue).comments.find((entry) => entry.id === id)!, key: issueKey(ws, issue) }
     },
     ({ key, id }) => `Commented on ${key} (${id})`,
+  )
+
+  tool(
+    "add_link",
+    {
+      title: "Add link",
+      description: "Adds a web address to an issue, such as a design or a log. Pull requests link themselves.",
+      input: z.strictObject({
+        key: issueKeyInput,
+        url: text.describe("Address that starts with http:// or https://"),
+        title: text.describe("Shown in place of the address").optional(),
+      }),
+      output: z.object({ key: z.string(), url: z.string(), title: z.string() }),
+      annotations: ADD,
+    },
+    ({ key, url, title }) => {
+      const issue = resolveIssue(ws, key)
+      const link = addLink(ws, issue.id, url, title)
+      return { key: issueKey(ws, issue), url: link.url, title: link.title }
+    },
+    ({ key, title }) => `Added ${title} to ${key}`,
   )
 
   tool(

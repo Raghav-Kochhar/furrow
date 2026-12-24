@@ -181,6 +181,14 @@ describe("changing issues", () => {
     expect((await run(["issue", "comment", "NAV-1", " "])).code).toBe(1)
   })
 
+  test("adds a link, and refuses what is not a web address", async () => {
+    expect((await run(["issue", "link", "NAV-1", "https://example.com/a", "--title", "The chart"])).code).toBe(0)
+    const { links } = JSON.parse((await run(["issue", "view", "NAV-1", "--json"])).out)
+    expect(links).toMatchObject([{ url: "https://example.com/a", title: "The chart" }])
+    const { code, err } = await run(["issue", "link", "NAV-1", "example"])
+    expect([code, err]).toEqual([1, expect.stringContaining("starts with http")])
+  })
+
   test("prints only the branch name", async () => {
     expect((await run(["issue", "branch", "nav-3"])).out).toBe("robin/nav-3-old-chart\n")
   })

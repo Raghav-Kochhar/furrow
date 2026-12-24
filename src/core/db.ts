@@ -106,7 +106,7 @@ function decode(kind: ColumnKind, value: SqlValue): unknown {
   return kind === "json" ? JSON.parse(value as string) : value
 }
 
-export function decodeRow<T extends TableName>(table: T, raw: Record<string, SqlValue>): Tables[T] {
+function decodeRow<T extends TableName>(table: T, raw: Record<string, SqlValue>): Tables[T] {
   const row: Record<string, unknown> = {}
   for (const [name, kind] of Object.entries(TABLES[table]) as [string, ColumnKind][])
     row[name] = decode(kind, raw[name] ?? null)

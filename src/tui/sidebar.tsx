@@ -30,7 +30,7 @@ type Item =
       open?: boolean
     }
 
-export function favoriteItem(
+function favoriteItem(
   ws: Workspace,
   theme: Theme,
   favorite: Favorite,

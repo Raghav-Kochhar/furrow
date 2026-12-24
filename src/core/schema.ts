@@ -289,7 +289,7 @@ export type IssueProp = (typeof ISSUE_PROPS)[number]
 export interface Display {
   layout: "list" | "board"
   groupBy: GroupBy
-  /** Rows inside each list group, or swimlanes on a board. */
+  /** Groups inside the groups of a list. A board has none. */
   subGroupBy: GroupBy
   orderBy: OrderBy
   descending: boolean

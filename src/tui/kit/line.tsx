@@ -55,7 +55,7 @@ export function cutText(text: string, width: number): string {
 }
 
 /** Cuts or pads text to exactly `width` cells. */
-export function fitText(text: string, width: number, align: "left" | "right" = "left"): string {
+function fitText(text: string, width: number, align: "left" | "right" = "left"): string {
   const cut = cutText(text, width)
   const pad = " ".repeat(Math.max(0, width - textWidth(cut)))
   return align === "left" ? cut + pad : pad + cut
@@ -100,7 +100,7 @@ export function cutSegs(segs: Segs, width: number): Segs {
 }
 
 /** Fits segments into `width` cells: drops, cuts and pads them. The result always fills the width. */
-export function placeSegs(segs: Segs, width: number): Placed[] {
+function placeSegs(segs: Segs, width: number): Placed[] {
   let list = segs.filter((seg): seg is Seg => Boolean(seg))
   const fixedWidth = () => segsWidth(list.filter((seg) => !seg.grow))
   const growing = list.find((seg) => seg.grow)

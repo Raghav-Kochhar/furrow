@@ -25,6 +25,8 @@ interface ScreenProps {
   children: ReactNode
 }
 
+/** Keeps the facts on the right away from the tabs. */
+const GAP = { text: "  " }
 /** Cells that the title keeps on a narrow screen. */
 const MIN_TITLE = 16
 
@@ -69,13 +71,22 @@ export function Screen({ title, tabs = [], tab, onTab, meta = [], toolbar, child
   const rows = toolbar ? 2 : 1
   // A long title gives way to the tabs and to the facts on the right that always show.
   const beside = segsWidth(tabSegs) + segsWidth(meta.filter((seg) => seg && !seg.drop))
-  const head = cutSegs(title, Math.max(MIN_TITLE, width - beside - 4))
+  const head = cutSegs(title, Math.max(MIN_TITLE, width - beside - 6))
   return (
     <box width={width} height={height} flexDirection="column">
       <Line
         width={width}
         bg={theme.side}
-        segs={[{ text: " " }, ...head, { text: "  " }, ...tabSegs, { text: "", grow: true }, ...meta, { text: " " }]}
+        segs={[
+          { text: " " },
+          ...head,
+          { text: "  " },
+          ...tabSegs,
+          GAP,
+          { text: "", grow: true },
+          ...meta,
+          { text: " " },
+        ]}
       />
       {toolbar}
       <SizeProvider value={{ width, height: height - rows }}>

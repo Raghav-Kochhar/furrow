@@ -879,14 +879,13 @@ export const VIEWS: ViewSeed[] = [
   },
   {
     name: "Road to the offline beta",
-    description: "Open work on offline routing: a column per milestone, a lane per person",
+    description: "Open work on offline routing, with a column per milestone",
     hue: "teal",
     by: "robin",
     rules: [OPEN, { field: "project", op: "is", values: ["offline-routing"] }],
     display: {
       layout: "board",
       groupBy: "milestone",
-      subGroupBy: "assignee",
       props: ["id", "status", "priority", "estimate", "due", "links"],
     },
   },

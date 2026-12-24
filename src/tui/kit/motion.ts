@@ -6,7 +6,7 @@ import { useUi } from "../context.tsx"
 
 const FPS = 30
 
-export const easeOut = (t: number): number => 1 - (1 - t) ** 3
+const easeOut = (t: number): number => 1 - (1 - t) ** 3
 
 /** Runs from 0 to 1 once after the component appears, and again whenever `key` changes. */
 export function useProgress(ms: number, key: unknown = null): number {

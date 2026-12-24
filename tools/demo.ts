@@ -64,10 +64,11 @@ const SCENES: Record<string, (stage: Stage) => Promise<void>> = {
     await rec.press("shift+v", 400)
   },
   async issue({ app, rec }) {
-    await visit(app, rec, "g m")
+    await visit(app, rec, "g m g g")
     rec.say("Everything about an issue on one page")
     await rec.press("j j return", 700)
-    await rec.press("j j j j", 420)
+    await rec.wait(500)
+    await rec.press("j j j j j", 420)
     rec.say("Talk about it where it lives")
     await rec.press("n", 600)
     await rec.type("Padding is gone, 1,600 miles now fit in 240 MB. Thanks @yu")
@@ -86,6 +87,13 @@ const SCENES: Record<string, (stage: Stage) => Promise<void>> = {
     await rec.type("safety")
     await rec.press("return", 500)
     await rec.press("ctrl+s", 1300)
+  },
+  async inbox({ rec }) {
+    rec.say("Go through the news and clear it")
+    await rec.press("g i", 900)
+    await rec.press("j", 1100)
+    await rec.press("e e", 650)
+    await rec.wait(300)
   },
   async cycle({ rec }) {
     rec.say("See early whether a cycle is on course")

@@ -41,7 +41,7 @@ export function statusSeg(ws: Workspace, theme: Theme, status: Status): Seg {
 
 const PRIORITY_BARS: Record<Priority, string> = { 1: "█", 2: "▊", 3: "▌", 4: "▎", 0: " " }
 
-export function priorityColor(theme: Theme, priority: Priority): string {
+function priorityColor(theme: Theme, priority: Priority): string {
   return { 1: theme.danger, 2: theme.warn, 3: theme.hues.wheat, 4: theme.hues.stone, 0: theme.faint }[priority]
 }
 
@@ -55,7 +55,7 @@ export function prioritySegs(theme: Theme, priority: Priority): Seg[] {
   return [bar, { text: ` ${priorityName(priority)}`, fg: priority === 0 ? theme.faint : theme.text }]
 }
 
-export function initials(name: string): string {
+function initials(name: string): string {
   const words = name.split(/\s+/)
   return (words.length > 1 ? words[0]![0]! + words.at(-1)![0]! : name.slice(0, 2)).toUpperCase()
 }

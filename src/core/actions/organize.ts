@@ -1,6 +1,6 @@
 // Teams, people, statuses, labels, views, favorites, documents, templates, drafts, links and the inbox.
 
-import { everyRow, firstStatus, teamLabels, teamStatuses } from "../model.ts"
+import { everyRow, firstStatus, issueKey, teamLabels, teamStatuses } from "../model.ts"
 import type {
   Display,
   Document,
@@ -411,9 +411,14 @@ export function deleteDraft(ws: Workspace, id: string): void {
 
 // Links
 
+/** Why a typed address cannot be a link, or null when it can. */
+export const linkProblem = (url: string): string | null =>
+  /^https?:\/\/\S+$/.test(url.trim()) ? null : "A link starts with http:// or https://"
+
 export function addLink(ws: Workspace, issueId: string, url: string, title = ""): Link {
-  if (!/^https?:\/\/\S+$/.test(url.trim())) throw new Error("A link starts with http:// or https://")
-  return ws.transact("Added a link", () => {
+  const problem = linkProblem(url)
+  if (problem) throw new Error(problem)
+  return ws.transact(`Added a link to ${issueKey(ws, ws.get("issues", issueId)!)}`, () => {
     const link = ws.insert("links", {
       id: newId("lnk"),
       issueId,

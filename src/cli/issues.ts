@@ -1,5 +1,6 @@
 import { addComment } from "../core/actions/comments.ts"
 import { createIssue } from "../core/actions/issues.ts"
+import { addLink } from "../core/actions/organize.ts"
 import {
   InputError,
   issueDetail,
@@ -326,6 +327,20 @@ const comment = command({
   },
 })
 
+const link = command({
+  name: "issue link",
+  usage: "KEY ADDRESS",
+  about: "Add a web address to an issue",
+  words: { min: 2, max: 2, missing: "Give an issue key and an address" },
+  options: { title: { type: "string", hint: "TEXT", about: "Shown in place of the address" } },
+  examples: ['furrow issue link NAV-12 https://example.com/chart --title "Test passage"'],
+  run({ ws, values, words: [key, address], ui }) {
+    const issue = resolveIssue(ws, key!)
+    addLink(ws, issue.id, address!, values.title)
+    printSaved(ws, ui, "Added a link to", [issue])
+  },
+})
+
 const branch = command({
   name: "issue branch",
   usage: "KEY",
@@ -344,6 +359,7 @@ export const issueCommands = [
   create,
   update,
   comment,
+  link,
   moveCommand("start", "Move issues to the first started status", "started", "Started"),
   moveCommand("done", "Complete issues", "completed", "Completed"),
   branch,

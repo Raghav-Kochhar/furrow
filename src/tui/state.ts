@@ -70,6 +70,8 @@ export class UiStore {
   private nextId = 1
   /** What screens keep while the user is elsewhere: cursor positions, filters, collapsed groups. */
   readonly memory = new Map<string, unknown>()
+  /** Runs when the app closes, for text that nobody saved yet. */
+  readonly onQuit = new Set<() => void>()
 
   constructor(
     private readonly ws: Workspace,

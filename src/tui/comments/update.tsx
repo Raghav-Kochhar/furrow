@@ -169,8 +169,8 @@ export function UpdateEditor({ name, health: start, saved, width, height, onSave
   const { ui } = useServices()
   const theme = useTheme()
   const memoryKey = `${name}.health`
-  const [health, setHealth] = useState(() =>
-    draftOf(ui, name) === null ? start : (ui.memory.get(memoryKey) as Health),
+  const [health, setHealth] = useState(
+    () => (draftOf(ui, name) === null ? undefined : (ui.memory.get(memoryKey) as Health | undefined)) ?? start,
   )
   useEffect(() => void ui.memory.set(memoryKey, health), [ui, memoryKey, health])
   const step = (by: number) => {

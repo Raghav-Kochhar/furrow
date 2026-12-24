@@ -102,7 +102,7 @@ export function resolveProject(ws: Workspace, text: string): Project {
 }
 
 /** A status by name, or by type such as "started". */
-export function resolveStatus(ws: Workspace, teamId: string, text: string): Status {
+function resolveStatus(ws: Workspace, teamId: string, text: string): Status {
   const statuses = teamStatuses(ws, teamId)
   const wanted = text.trim().toLowerCase()
   const byCategory = statuses.find((status) => status.category === wanted)
@@ -110,12 +110,12 @@ export function resolveStatus(ws: Workspace, teamId: string, text: string): Stat
   return pick("status", text, statuses, (status) => [status.name])
 }
 
-export function resolveLabel(ws: Workspace, teamId: string | null, text: string): Label {
+function resolveLabel(ws: Workspace, teamId: string | null, text: string): Label {
   return pick("label", text, teamId === null ? ws.all("labels") : teamLabels(ws, teamId), (label) => [label.name])
 }
 
 /** A cycle by number or name, or "current", "next" and "previous". */
-export function resolveCycle(ws: Workspace, teamId: string, text: string, today: string): Cycle {
+function resolveCycle(ws: Workspace, teamId: string, text: string, today: string): Cycle {
   const cycles = teamCycles(ws, teamId)
   const wanted = text.trim().toLowerCase()
   const named: Record<string, Cycle | undefined> = {
@@ -132,7 +132,7 @@ export function resolveCycle(ws: Workspace, teamId: string, text: string, today:
 }
 
 /** A milestone of one project, or of any project when `projectId` is null. */
-export function resolveMilestone(ws: Workspace, projectId: string | null, text: string): Milestone {
+function resolveMilestone(ws: Workspace, projectId: string | null, text: string): Milestone {
   if (projectId) return pick("milestone", text, projectMilestones(ws, projectId), (milestone) => [milestone.name])
   return pick("milestone", text, ws.all("milestones"), (milestone) => [
     `${milestone.name} (${ws.get("projects", milestone.projectId)?.name})`,

@@ -96,6 +96,27 @@ describe("creating an issue", () => {
     expect(statusOf(app.ws, created("From a board")).category).toBe("started")
   })
 
+  test("a copy starts with the fields of the issue, and closing it untouched leaves nothing behind", async () => {
+    await open()
+    const original = app.ws.all("issues").find((issue) => issue.title.startsWith("Settle the file format"))!
+    const count = () => [app.ws.all("issues").length, app.ws.all("drafts").length]
+    const before = count()
+    const copy = async () => {
+      await app.press("ctrl+k")
+      await app.type("make a copy")
+      await app.press("return")
+    }
+    await copy()
+    await app.press("escape")
+    expect(count()).toEqual(before)
+    await copy()
+    await app.type(", again")
+    await app.press("ctrl+s")
+    const issue = created(`${original.title}, again`)
+    const { description, priority, projectId, labelIds, estimate, assigneeId } = original
+    expect(issue).toMatchObject({ description, priority, projectId, labelIds, estimate, assigneeId, startedAt: null })
+  })
+
   test("the remaining alt keys open their menus", async () => {
     await open()
     await app.press("c")

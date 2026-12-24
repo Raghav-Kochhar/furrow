@@ -137,7 +137,7 @@ interface RuleMenuProps extends FilterProps {
 }
 
 /** Changes one condition: its values, whether it is reversed, or removes it. */
-export function RuleMenu({ teamId, filter, index, onChange }: RuleMenuProps) {
+function RuleMenu({ teamId, filter, index, onChange }: RuleMenuProps) {
   const { ws, ui } = useServices()
   const theme = useTheme()
   const today = useToday()

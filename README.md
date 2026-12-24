@@ -75,8 +75,8 @@ once, under the agent's own name, and light up for a moment.
 claude mcp add furrow -- bun /path/to/furrow/src/main.ts mcp
 ```
 
-An agent can create, change, relate and comment on issues, create projects, write project updates and edit documents. It
-cannot delete.
+An agent can create, change, relate, link and comment on issues, create projects, write project updates and edit
+documents. It cannot delete.
 
 ## Pull requests
 

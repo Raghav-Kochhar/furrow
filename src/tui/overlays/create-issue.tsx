@@ -1,6 +1,6 @@
 import { decodePasteBytes, type TextareaRenderable } from "@opentui/core"
 import { usePaste, useRenderer } from "@opentui/react"
-import { useContext, useRef, useState, type RefObject } from "react"
+import { useContext, useEffect, useRef, useState, type RefObject } from "react"
 import { createIssue, type NewIssue } from "../../core/actions/issues.ts"
 import { deleteDraft, saveDraft } from "../../core/actions/organize.ts"
 import { issueKey } from "../../core/model.ts"
@@ -47,7 +47,11 @@ export function CreateIssue({ teamId, defaults }: CreateIssueProps) {
   const [form, setForm] = useState(() => fitForm(ws, { teamId, ...defaults }))
   const [stop, setStop] = useState<Stop>("title")
   const [draftId, setDraftId] = useState<string | null>(null)
-  const [used, setUsed] = useState<UsedTemplate | null>(null)
+  // Text that the form opens with, such as that of a copied issue, does not count until the user changes it.
+  const [used, setUsed] = useState<UsedTemplate | null>({
+    filled: form,
+    before: { ...form, title: "", description: "" },
+  })
   const [more, setMore] = useState(false)
   const [untitled, setUntitled] = useState(false)
   // The description field only reads its text once, so text that comes from elsewhere needs a new field.
@@ -137,6 +141,10 @@ export function CreateIssue({ teamId, defaults }: CreateIssueProps) {
   const leave = () => {
     if (keep()) close()
   }
+  useEffect(() => {
+    ui.onQuit.add(keep)
+    return () => void ui.onQuit.delete(keep)
+  })
   const resume = (draft: Draft) => {
     if (!keep()) return
     setDraftId(draft.id)

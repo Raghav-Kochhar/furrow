@@ -20,7 +20,6 @@ import type {
   Tables,
   Team,
   Update,
-  User,
 } from "./schema.ts"
 import { TABLE_NAMES } from "./schema.ts"
 import { addDays, daysBetween, slugify } from "./util.ts"
@@ -125,15 +124,6 @@ export function findIssue(ws: Workspace, idOrKey: string): Issue | undefined {
 export function findTeam(ws: Workspace, text: string): Team | undefined {
   const wanted = text.trim().toLowerCase()
   return ws.all("teams").find((team) => [team.id, team.key, team.name].some((value) => value.toLowerCase() === wanted))
-}
-
-/** Finds a person by id, handle, name or email, in any letter case. "me" is the current user. */
-export function findUser(ws: Workspace, text: string): User | undefined {
-  const wanted = text.trim().toLowerCase().replace(/^@/, "")
-  if (wanted === "me") return ws.me
-  return ws
-    .all("users")
-    .find((user) => [user.id, user.handle, user.name, user.email].some((value) => value.toLowerCase() === wanted))
 }
 
 export function statusOf(ws: Workspace, issue: Issue): Status {
