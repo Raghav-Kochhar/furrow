@@ -1,0 +1,355 @@
+import {
+  categoryOf,
+  compareStatus,
+  cycleName,
+  defaultStatus,
+  estimateName,
+  firstStatus,
+  isBlocked,
+  issueKey,
+  priorityName,
+  teamStatuses,
+  type RelationSide,
+} from "../model.ts"
+import type { Issue, Relation, RelationType, Status } from "../schema.ts"
+import { newId, plural } from "../util.ts"
+import type { Workspace } from "../workspace.ts"
+import { notifyIssue, recordActivity } from "./events.ts"
+
+export interface NewIssue {
+  teamId: string
+  title: string
+  description?: string
+  statusId?: string | null
+  priority?: Issue["priority"]
+  assigneeId?: string | null
+  estimate?: number | null
+  dueDate?: string | null
+  cycleId?: string | null
+  projectId?: string | null
+  milestoneId?: string | null
+  parentId?: string | null
+  labelIds?: string[]
+}
+
+export type IssuePatch = Partial<
+  Pick<
+    Issue,
+    | "teamId"
+    | "title"
+    | "description"
+    | "statusId"
+    | "priority"
+    | "assigneeId"
+    | "estimate"
+    | "dueDate"
+    | "cycleId"
+    | "projectId"
+    | "milestoneId"
+    | "parentId"
+    | "labelIds"
+    | "snoozedUntil"
+  >
+>
+
+/** When the issue entered its current phase. Reopening an issue clears its completion time. */
+function statusTimes(issue: Pick<Issue, "startedAt" | "completedAt" | "canceledAt">, status: Status, now: number) {
+  const { category } = status
+  return {
+    startedAt: category === "started" ? (issue.startedAt ?? now) : category === "completed" || category === "canceled" ? issue.startedAt : null,
+    completedAt: category === "completed" ? (issue.completedAt ?? now) : null,
+    canceledAt: category === "canceled" ? (issue.canceledAt ?? now) : null,
+  }
+}
+
+function takeNumber(ws: Workspace, teamId: string): number {
+  const team = ws.get("teams", teamId)
+  if (!team) throw new Error(`There is no team with id ${teamId}`)
+  ws.update("teams", teamId, { nextNumber: team.nextNumber + 1 })
+  return team.nextNumber
+}
+
+export function createIssue(ws: Workspace, input: NewIssue): Issue {
+  const title = input.title.trim()
+  if (!title) throw new Error("An issue needs a title")
+  return ws.transact(
+    (issue: Issue) => `Created ${issueKey(ws, issue)}`,
+    () => {
+      const now = Date.now()
+      const status = ws.get("statuses", input.statusId) ?? defaultStatus(ws, input.teamId)
+      const milestone = ws.get("milestones", input.milestoneId)
+      const lowest = ws.where("issues", "teamId", input.teamId).reduce((min, issue) => Math.min(min, issue.sortOrder), 0)
+      const issue = ws.insert("issues", {
+        id: newId("iss"),
+        teamId: input.teamId,
+        number: takeNumber(ws, input.teamId),
+        title,
+        description: input.description ?? "",
+        statusId: status.id,
+        priority: input.priority ?? 0,
+        assigneeId: input.assigneeId ?? null,
+        creatorId: ws.actorId,
+        estimate: input.estimate ?? null,
+        dueDate: input.dueDate ?? null,
+        cycleId: input.cycleId ?? null,
+        projectId: milestone?.projectId ?? input.projectId ?? null,
+        milestoneId: milestone?.id ?? null,
+        parentId: input.parentId ?? null,
+        labelIds: input.labelIds ?? [],
+        subscriberIds: [...new Set([ws.actorId, ...(input.assigneeId ? [input.assigneeId] : [])])],
+        // New issues go to the top of a manually ordered list.
+        sortOrder: lowest - 1024,
+        createdAt: now,
+        updatedAt: now,
+        ...statusTimes({ startedAt: null, completedAt: null, canceledAt: null }, status, now),
+        archivedAt: null,
+        deletedAt: null,
+        snoozedUntil: null,
+      })
+      recordActivity(ws, "issue", issue.id, "created", null, null)
+      if (issue.assigneeId) notifyIssue(ws, issue, "assigned")
+      return issue
+    },
+  )
+}
+
+/** The status in the issue's own team that corresponds to `status`: the same name, else the same category. */
+export function matchStatus(ws: Workspace, teamId: string, status: Status): Status {
+  if (status.teamId === teamId) return status
+  const options = teamStatuses(ws, teamId)
+  return (
+    options.find((option) => option.name.toLowerCase() === status.name.toLowerCase()) ??
+    options.find((option) => option.category === status.category) ??
+    defaultStatus(ws, teamId)
+  )
+}
+
+function isAncestor(ws: Workspace, candidateId: string, issueId: string): boolean {
+  let current = ws.get("issues", issueId)
+  while (current) {
+    if (current.id === candidateId) return true
+    current = ws.get("issues", current.parentId)
+  }
+  return false
+}
+
+/** Fields whose changes appear in the issue history. */
+const TRACKED = ["teamId", "title", "statusId", "priority", "assigneeId", "estimate", "dueDate", "cycleId", "projectId", "milestoneId", "parentId"] as const
+
+function patchIssue(ws: Workspace, issue: Issue, patch: IssuePatch): void {
+  const now = Date.now()
+  const next: Partial<Issue> = { ...patch }
+
+  if (patch.teamId && patch.teamId !== issue.teamId) {
+    next.number = takeNumber(ws, patch.teamId)
+    next.statusId = matchStatus(ws, patch.teamId, ws.get("statuses", patch.statusId ?? issue.statusId)!).id
+    next.cycleId = null
+    next.labelIds = issue.labelIds.filter((id) => ws.get("labels", id)?.teamId === null)
+  }
+  if (next.statusId) {
+    // A bulk edit can cover several teams, and each team has its own statuses.
+    const status = matchStatus(ws, next.teamId ?? issue.teamId, ws.get("statuses", next.statusId)!)
+    next.statusId = status.id
+    if (status.id !== issue.statusId) Object.assign(next, statusTimes(issue, status, now))
+    if (status.category !== "triage") next.snoozedUntil = null
+  }
+  const cycle = ws.get("cycles", next.cycleId)
+  if (cycle && cycle.teamId !== (next.teamId ?? issue.teamId)) delete next.cycleId
+  if (next.milestoneId) next.projectId = ws.get("milestones", next.milestoneId)!.projectId
+  else if (next.projectId !== undefined && next.projectId !== issue.projectId) next.milestoneId = null
+  if (next.parentId && isAncestor(ws, issue.id, next.parentId)) {
+    throw new Error(`${issueKey(ws, issue)} cannot be a sub-issue of itself or of its own sub-issues`)
+  }
+  if (next.title !== undefined && !next.title.trim()) throw new Error("An issue needs a title")
+  if (next.assigneeId) next.subscriberIds = [...new Set([...issue.subscriberIds, next.assigneeId])]
+
+  if (ws.update("issues", issue.id, next) === issue) return
+  const saved = ws.update("issues", issue.id, { updatedAt: now })
+
+  for (const field of TRACKED) {
+    if (saved[field] === issue[field]) continue
+    recordActivity(ws, "issue", issue.id, field, textOf(issue[field]), textOf(saved[field]))
+  }
+  if (saved.description !== issue.description) recordActivity(ws, "issue", issue.id, "description", null, null)
+  for (const id of saved.labelIds) if (!issue.labelIds.includes(id)) recordActivity(ws, "issue", issue.id, "label", null, id)
+  for (const id of issue.labelIds) if (!saved.labelIds.includes(id)) recordActivity(ws, "issue", issue.id, "label", id, null)
+
+  if (saved.assigneeId !== issue.assigneeId && saved.assigneeId) notifyIssue(ws, saved, "assigned")
+  if (saved.statusId !== issue.statusId) {
+    const status = ws.get("statuses", saved.statusId)!
+    notifyIssue(ws, saved, "status", status.name)
+    if (status.category === "completed" || status.category === "canceled") notifyUnblocked(ws, saved)
+  }
+}
+
+function textOf(value: string | number | null): string | null {
+  return value === null ? null : String(value)
+}
+
+function notifyUnblocked(ws: Workspace, finished: Issue): void {
+  for (const relation of ws.where("relations", "issueId", finished.id)) {
+    const blocked = ws.get("issues", relation.otherId)
+    if (relation.type === "blocks" && blocked && !isBlocked(ws, blocked)) notifyIssue(ws, blocked, "unblocked", issueKey(ws, finished))
+  }
+}
+
+/** Applies the same change to one or more issues as one undoable step. */
+export function updateIssues(ws: Workspace, ids: string[], patch: IssuePatch): void {
+  const issues = ids.flatMap((id) => ws.get("issues", id) ?? [])
+  ws.transact(describePatch(ws, issues, patch), () => {
+    for (const { id } of issues) patchIssue(ws, ws.get("issues", id)!, patch)
+  })
+}
+
+function describePatch(ws: Workspace, issues: Issue[], patch: IssuePatch): string {
+  const subject = issues.length === 1 ? issueKey(ws, issues[0]!) : plural(issues.length, "issue")
+  if (patch.teamId) return `Moved ${subject} to ${ws.get("teams", patch.teamId)?.name}`
+  if (patch.statusId) return `Moved ${subject} to ${ws.get("statuses", patch.statusId)?.name}`
+  if (patch.priority !== undefined) return `Set ${subject} to ${priorityName(patch.priority).toLowerCase()}`
+  if (patch.assigneeId !== undefined) return patch.assigneeId ? `Assigned ${subject} to ${ws.get("users", patch.assigneeId)?.name}` : `Unassigned ${subject}`
+  if (patch.estimate !== undefined) {
+    const scale = ws.get("teams", issues[0]?.teamId)?.estimates ?? "linear"
+    return patch.estimate === null ? `Cleared the estimate of ${subject}` : `Estimated ${subject} at ${estimateName(scale, patch.estimate)}`
+  }
+  if (patch.dueDate !== undefined) return patch.dueDate ? `Set ${subject} due ${patch.dueDate}` : `Cleared the due date of ${subject}`
+  if (patch.cycleId !== undefined) {
+    const cycle = ws.get("cycles", patch.cycleId)
+    return cycle ? `Added ${subject} to ${cycleName(cycle)}` : `Removed ${subject} from its cycle`
+  }
+  if (patch.milestoneId) return `Added ${subject} to ${ws.get("milestones", patch.milestoneId)?.name}`
+  if (patch.projectId !== undefined) {
+    return patch.projectId ? `Added ${subject} to ${ws.get("projects", patch.projectId)?.name}` : `Removed ${subject} from its project`
+  }
+  if (patch.parentId !== undefined) {
+    const parent = ws.get("issues", patch.parentId)
+    return parent ? `Made ${subject} a sub-issue of ${issueKey(ws, parent)}` : `Removed the parent of ${subject}`
+  }
+  if (patch.title !== undefined) return `Renamed ${subject}`
+  if (patch.labelIds) return `Changed the labels of ${subject}`
+  return `Edited ${subject}`
+}
+
+/** Adds the label to every issue, or removes it when they all have it. A grouped label replaces its siblings. */
+export function toggleLabel(ws: Workspace, ids: string[], labelId: string): void {
+  const label = ws.get("labels", labelId)
+  if (!label) return
+  const issues = ids.flatMap((id) => ws.get("issues", id) ?? [])
+  const remove = issues.every((issue) => issue.labelIds.includes(labelId))
+  const subject = issues.length === 1 ? issueKey(ws, issues[0]!) : plural(issues.length, "issue")
+  ws.transact(remove ? `Removed ${label.name} from ${subject}` : `Labeled ${subject} ${label.name}`, () => {
+    for (const issue of issues) {
+      if (label.teamId !== null && label.teamId !== issue.teamId) continue
+      const others = issue.labelIds.filter((id) => {
+        const other = ws.get("labels", id)
+        return id !== labelId && !(label.group !== null && other?.group === label.group)
+      })
+      patchIssue(ws, issue, { labelIds: remove ? others : [...others, labelId] })
+    }
+  })
+}
+
+/** Places an issue between two neighbors in a manually ordered list. */
+export function reorderIssue(ws: Workspace, id: string, previousId: string | null, nextId: string | null): void {
+  const previous = ws.get("issues", previousId)?.sortOrder
+  const next = ws.get("issues", nextId)?.sortOrder
+  const sortOrder =
+    previous === undefined ? (next === undefined ? 0 : next - 1024) : next === undefined ? previous + 1024 : (previous + next) / 2
+  ws.transact(`Moved ${issueKey(ws, ws.get("issues", id)!)}`, () => ws.update("issues", id, { sortOrder }))
+}
+
+function eachIssue(ws: Workspace, ids: string[], verb: string, change: (issue: Issue) => void): void {
+  const issues = ids.flatMap((id) => ws.get("issues", id) ?? [])
+  ws.transact(`${verb} ${issues.length === 1 ? issueKey(ws, issues[0]!) : plural(issues.length, "issue")}`, () => issues.forEach(change))
+}
+
+export function archiveIssues(ws: Workspace, ids: string[]): void {
+  eachIssue(ws, ids, "Archived", (issue) => {
+    ws.update("issues", issue.id, { archivedAt: Date.now() })
+    recordActivity(ws, "issue", issue.id, "archived", null, null)
+  })
+}
+
+/** Moves issues to the trash. `restoreIssues` brings them back. */
+export function deleteIssues(ws: Workspace, ids: string[]): void {
+  eachIssue(ws, ids, "Deleted", (issue) => ws.update("issues", issue.id, { deletedAt: Date.now() }))
+}
+
+export function restoreIssues(ws: Workspace, ids: string[]): void {
+  eachIssue(ws, ids, "Restored", (issue) => {
+    ws.update("issues", issue.id, { archivedAt: null, deletedAt: null })
+    recordActivity(ws, "issue", issue.id, "restored", null, null)
+  })
+}
+
+export function setSubscribed(ws: Workspace, ids: string[], subscribed: boolean): void {
+  const me = ws.actorId
+  eachIssue(ws, ids, subscribed ? "Subscribed to" : "Unsubscribed from", (issue) => {
+    const others = issue.subscriberIds.filter((id) => id !== me)
+    ws.update("issues", issue.id, { subscriberIds: subscribed ? [...others, me] : others })
+  })
+}
+
+// Relations
+
+/** Relates two issues, seen from `issueId`. Marking a duplicate also cancels it. */
+export function relateIssues(ws: Workspace, issueId: string, side: RelationSide, otherId: string): Relation {
+  if (issueId === otherId) throw new Error("An issue cannot be related to itself")
+  const reversed = side === "blocked_by" || side === "duplicated_by"
+  const type: RelationType = side === "blocked_by" || side === "blocks" ? "blocks" : side === "relates" ? "relates" : "duplicates"
+  const [from, to] = reversed ? [otherId, issueId] : [issueId, otherId]
+  const existing = ws
+    .all("relations")
+    .find((relation) => relation.type === type && ((relation.issueId === from && relation.otherId === to) || (type === "relates" && relation.issueId === to && relation.otherId === from)))
+  if (existing) return existing
+  const key = (id: string) => issueKey(ws, ws.get("issues", id)!)
+  const verb = { blocks: "blocks", relates: "relates to", duplicates: "duplicates" }[type]
+  return ws.transact(`${key(from)} ${verb} ${key(to)}`, () => {
+    const relation = ws.insert("relations", { id: newId("rel"), issueId: from, otherId: to, type, createdAt: Date.now() })
+    recordActivity(ws, "issue", from, "relation", type, to)
+    recordActivity(ws, "issue", to, "relation", type === "blocks" ? "blocked_by" : type === "duplicates" ? "duplicated_by" : "relates", from)
+    if (type === "duplicates") {
+      const duplicate = ws.get("issues", from)!
+      const canceled = duplicateStatus(ws, duplicate.teamId)
+      if (canceled) patchIssue(ws, duplicate, { statusId: canceled.id })
+    }
+    if (type === "blocks") notifyIssue(ws, ws.get("issues", to)!, "blocked", key(from))
+    return relation
+  })
+}
+
+function duplicateStatus(ws: Workspace, teamId: string): Status | undefined {
+  const canceled = teamStatuses(ws, teamId).filter((status) => status.category === "canceled")
+  return canceled.find((status) => /duplicate/i.test(status.name)) ?? canceled.toSorted(compareStatus)[0]
+}
+
+export function removeRelation(ws: Workspace, relationId: string): void {
+  const relation = ws.get("relations", relationId)
+  if (!relation) return
+  const key = (id: string) => issueKey(ws, ws.get("issues", id)!)
+  ws.transact(`Removed the relation between ${key(relation.issueId)} and ${key(relation.otherId)}`, () => ws.remove("relations", relationId))
+}
+
+// Triage
+
+export function acceptIssues(ws: Workspace, ids: string[]): void {
+  eachIssue(ws, ids, "Accepted", (issue) => patchIssue(ws, issue, { statusId: defaultStatus(ws, issue.teamId).id }))
+}
+
+export function declineIssues(ws: Workspace, ids: string[]): void {
+  eachIssue(ws, ids, "Declined", (issue) => {
+    const canceled = firstStatus(ws, issue.teamId, "canceled")
+    if (canceled) patchIssue(ws, issue, { statusId: canceled.id })
+  })
+}
+
+export function snoozeIssues(ws: Workspace, ids: string[], until: number | null): void {
+  eachIssue(ws, ids, until ? "Snoozed" : "Unsnoozed", (issue) => ws.update("issues", issue.id, { snoozedUntil: until }))
+}
+
+/** Issues waiting for a decision in a team's triage, oldest snooze first, then newest. */
+export function triageIssues(ws: Workspace, teamId: string, now: number): Issue[] {
+  return ws
+    .where("issues", "teamId", teamId)
+    .filter((issue) => issue.archivedAt === null && issue.deletedAt === null && categoryOf(ws, issue) === "triage" && (issue.snoozedUntil ?? 0) <= now)
+    .toSorted((a, b) => b.createdAt - a.createdAt)
+}

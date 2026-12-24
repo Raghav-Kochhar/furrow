@@ -1,0 +1,35 @@
+{
+  "name": "furrow",
+  "version": "0.1.0",
+  "description": "A keyboard-first issue tracker for the terminal, with a command line and an MCP server",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "furrow": "src/main.ts"
+  },
+  "scripts": {
+    "start": "bun src/main.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint",
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@opentui/core": "0.9.19",
+    "@opentui/keymap": "0.9.19",
+    "@opentui/react": "0.9.19",
+    "react": "19",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "@types/bun": "^1.5.0",
+    "@types/react": "19",
+    "@xterm/headless": "^6.0.0",
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
+    "typescript": "^7.1.2"
+  }
+}

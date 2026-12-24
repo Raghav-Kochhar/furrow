@@ -1,0 +1,182 @@
+import { INITIATIVE_STATUSES, healthName, projectStatusName } from "../model.ts"
+import type { Health, Initiative, Milestone, Project, Update } from "../schema.ts"
+import { newId } from "../util.ts"
+import type { Workspace } from "../workspace.ts"
+import { notify, recordActivity } from "./events.ts"
+import { removeFavorites } from "./organize.ts"
+
+// Projects
+
+export type ProjectInput = Pick<Project, "name" | "teamIds"> &
+  Partial<Pick<Project, "summary" | "description" | "hue" | "status" | "priority" | "leadId" | "memberIds" | "startDate" | "targetDate">>
+
+export type ProjectPatch = Partial<Omit<Project, "id" | "createdAt" | "updatedAt" | "completedAt">>
+
+export function createProject(ws: Workspace, input: ProjectInput): Project {
+  const name = input.name.trim()
+  if (!name) throw new Error("A project needs a name")
+  if (input.teamIds.length === 0) throw new Error("A project needs at least one team")
+  return ws.transact(`Created the project ${name}`, () => {
+    const now = Date.now()
+    const project = ws.insert("projects", {
+      id: newId("prj"),
+      summary: "",
+      description: "",
+      hue: "wheat",
+      status: "planned",
+      priority: 0,
+      leadId: null,
+      memberIds: [],
+      startDate: null,
+      targetDate: null,
+      ...input,
+      name,
+      sortOrder: ws.all("projects").reduce((max, other) => Math.max(max, other.sortOrder), 0) + 1024,
+      createdAt: now,
+      updatedAt: now,
+      completedAt: input.status === "completed" ? now : null,
+      archivedAt: null,
+    })
+    recordActivity(ws, "project", project.id, "created", null, null)
+    return project
+  })
+}
+
+const TRACKED = ["name", "status", "priority", "leadId", "startDate", "targetDate"] as const
+
+export function updateProject(ws: Workspace, id: string, patch: ProjectPatch): void {
+  const project = ws.get("projects", id)
+  if (!project) throw new Error(`There is no project with id ${id}`)
+  if (patch.name !== undefined && !patch.name.trim()) throw new Error("A project needs a name")
+  const label = patch.status ? `Moved ${project.name} to ${projectStatusName(patch.status)}` : `Edited ${project.name}`
+  ws.transact(label, () => {
+    const now = Date.now()
+    const completedAt = patch.status ? (patch.status === "completed" ? (project.completedAt ?? now) : null) : project.completedAt
+    if (ws.update("projects", id, { ...patch, completedAt }) === project) return
+    const saved = ws.update("projects", id, { updatedAt: now })
+    for (const field of TRACKED) {
+      if (saved[field] === project[field]) continue
+      const text = (value: string | number | null) => (value === null ? null : String(value))
+      recordActivity(ws, "project", id, field, text(project[field]), text(saved[field]))
+    }
+  })
+}
+
+/** Archives a project. Its issues stay and keep pointing at it. */
+export function archiveProject(ws: Workspace, id: string): void {
+  updateProject(ws, id, { archivedAt: Date.now() })
+}
+
+// Milestones
+
+export function createMilestone(ws: Workspace, projectId: string, input: Pick<Milestone, "name"> & Partial<Milestone>): Milestone {
+  const name = input.name.trim()
+  if (!name) throw new Error("A milestone needs a name")
+  return ws.transact(`Created the milestone ${name}`, () => {
+    const siblings = ws.where("milestones", "projectId", projectId)
+    return ws.insert("milestones", {
+      id: newId("mls"),
+      projectId,
+      name,
+      description: input.description ?? "",
+      targetDate: input.targetDate ?? null,
+      position: siblings.reduce((max, other) => Math.max(max, other.position), 0) + 1,
+    })
+  })
+}
+
+export function updateMilestone(ws: Workspace, id: string, patch: Partial<Omit<Milestone, "id" | "projectId">>): void {
+  ws.transact(`Edited the milestone ${ws.get("milestones", id)?.name}`, () => ws.update("milestones", id, patch))
+}
+
+/** Deletes a milestone. Its issues stay in the project. */
+export function deleteMilestone(ws: Workspace, id: string): void {
+  ws.transact(`Deleted the milestone ${ws.get("milestones", id)?.name}`, () => {
+    for (const issue of ws.where("issues", "milestoneId", id)) ws.update("issues", issue.id, { milestoneId: null })
+    ws.remove("milestones", id)
+  })
+}
+
+// Status updates
+
+export function postUpdate(ws: Workspace, subject: Update["subject"], subjectId: string, health: Health, body: string): Update {
+  const text = body.trim()
+  if (!text) throw new Error("An update needs some text")
+  const name = (subject === "project" ? ws.get("projects", subjectId) : ws.get("initiatives", subjectId))?.name
+  return ws.transact(`Posted an update on ${name}`, () => {
+    const update = ws.insert("updates", {
+      id: newId("upd"),
+      subject,
+      subjectId,
+      authorId: ws.actorId,
+      health,
+      body: text,
+      reactions: {},
+      createdAt: Date.now(),
+      editedAt: null,
+    })
+    if (subject === "project") {
+      const project = ws.get("projects", subjectId)!
+      if (project.leadId === ws.me.id || project.memberIds.includes(ws.me.id)) {
+        notify(ws, { kind: "project_update", projectId: subjectId, detail: healthName(health) })
+      }
+    }
+    return update
+  })
+}
+
+export function editUpdate(ws: Workspace, id: string, health: Health, body: string): void {
+  const text = body.trim()
+  if (!text) throw new Error("An update needs some text")
+  ws.transact("Edited an update", () => ws.update("updates", id, { health, body: text, editedAt: Date.now() }))
+}
+
+export function deleteUpdate(ws: Workspace, id: string): void {
+  ws.transact("Deleted an update", () => ws.remove("updates", id))
+}
+
+// Initiatives
+
+export type InitiativeInput = Pick<Initiative, "name"> & Partial<Pick<Initiative, "summary" | "description" | "hue" | "status" | "ownerId" | "targetDate" | "projectIds">>
+
+export function createInitiative(ws: Workspace, input: InitiativeInput): Initiative {
+  const name = input.name.trim()
+  if (!name) throw new Error("An initiative needs a name")
+  return ws.transact(`Created the initiative ${name}`, () => {
+    const now = Date.now()
+    return ws.insert("initiatives", {
+      id: newId("ini"),
+      summary: "",
+      description: "",
+      hue: "teal",
+      status: "planned",
+      ownerId: null,
+      targetDate: null,
+      projectIds: [],
+      ...input,
+      name,
+      position: ws.all("initiatives").reduce((max, other) => Math.max(max, other.position), 0) + 1,
+      createdAt: now,
+      updatedAt: now,
+    })
+  })
+}
+
+export function updateInitiative(ws: Workspace, id: string, patch: Partial<Omit<Initiative, "id" | "createdAt" | "updatedAt">>): void {
+  const initiative = ws.get("initiatives", id)
+  if (!initiative) throw new Error(`There is no initiative with id ${id}`)
+  if (patch.name !== undefined && !patch.name.trim()) throw new Error("An initiative needs a name")
+  const status = INITIATIVE_STATUSES.find((entry) => entry.value === patch.status)?.name
+  ws.transact(status ? `Moved ${initiative.name} to ${status}` : `Edited ${initiative.name}`, () => {
+    if (ws.update("initiatives", id, patch) !== initiative) ws.update("initiatives", id, { updatedAt: Date.now() })
+  })
+}
+
+/** Deletes an initiative. Its projects stay. */
+export function deleteInitiative(ws: Workspace, id: string): void {
+  ws.transact(`Deleted the initiative ${ws.get("initiatives", id)?.name}`, () => {
+    for (const update of ws.where("updates", "subjectId", id)) ws.remove("updates", update.id)
+    removeFavorites(ws, id)
+    ws.remove("initiatives", id)
+  })
+}

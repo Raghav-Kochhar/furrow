@@ -1,0 +1,328 @@
+import { afterEach, describe, expect, test } from "bun:test"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { addComment } from "../src/core/actions/comments.ts"
+import { maintainCycles } from "../src/core/actions/cycles.ts"
+import { archiveIssues, createIssue, relateIssues, toggleLabel, updateIssues } from "../src/core/actions/issues.ts"
+import { createLabel, createTeam, createUser, createWorkspace, ensureAgent, inbox, linkPullRequest } from "../src/core/actions/organize.ts"
+import { createMilestone, createProject } from "../src/core/actions/projects.ts"
+import { currentCycle, findIssue, firstStatus, isBlocked, issueKey, mentionedIssues, statusOf, subIssues, teamCycles } from "../src/core/model.ts"
+import { DEFAULT_DISPLAY, NO_FILTER, queryIssues } from "../src/core/query.ts"
+import type { Display, Filter, Issue } from "../src/core/schema.ts"
+import { search } from "../src/core/search.ts"
+import { DAY, dateMs, formatAge, formatDue, fuzzy, parseDate, slugify, toDate } from "../src/core/util.ts"
+import { Workspace } from "../src/core/workspace.ts"
+
+const cleanups: (() => void)[] = []
+afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()))
+
+function workspace(path = ":memory:"): Workspace {
+  const ws = new Workspace(path)
+  createWorkspace(ws, { name: "Test", userName: "Robin Vale", teamName: "Navigation", teamKey: "NAV" })
+  cleanups.push(() => ws.close())
+  return ws
+}
+
+const team = (ws: Workspace) => ws.all("teams")[0]!
+const make = (ws: Workspace, title: string, input: Partial<Issue> = {}) => createIssue(ws, { teamId: team(ws).id, title, ...input })
+const to = (ws: Workspace, category: "backlog" | "unstarted" | "started" | "completed" | "canceled") => firstStatus(ws, team(ws).id, category)!.id
+
+describe("transactions", () => {
+  test("a failed change leaves memory and disk as they were", () => {
+    const ws = workspace()
+    const issue = make(ws, "Keep me")
+    expect(() =>
+      ws.transact("Broken", () => {
+        ws.update("issues", issue.id, { title: "Changed" })
+        throw new Error("stop")
+      }),
+    ).toThrow("stop")
+    expect(ws.get("issues", issue.id)!.title).toBe("Keep me")
+    expect(ws.db.query("SELECT title FROM issues WHERE id = ?").get(issue.id)).toEqual({ title: "Keep me" })
+  })
+
+  test("undo and redo restore issues together with their history", () => {
+    const ws = workspace()
+    const issue = make(ws, "Ship it")
+    const events = () => ws.where("activities", "subjectId", issue.id).length
+    updateIssues(ws, [issue.id], { statusId: to(ws, "completed") })
+    expect(ws.get("issues", issue.id)!.completedAt).not.toBeNull()
+    expect(events()).toBe(2)
+    expect(ws.undo()!.label).toBe("Moved NAV-1 to Done")
+    expect(ws.get("issues", issue.id)).toEqual(issue)
+    expect(events()).toBe(1)
+    ws.redo()
+    expect(statusOf(ws, ws.get("issues", issue.id)!).name).toBe("Done")
+    expect(events()).toBe(2)
+  })
+
+  test("undo keeps later edits to other fields", () => {
+    const ws = workspace()
+    const issue = make(ws, "Original")
+    updateIssues(ws, [issue.id], { priority: 1 })
+    ws.transact("Not undoable", () => ws.update("issues", issue.id, { title: "Renamed since" }), { undoable: false })
+    ws.undo()
+    expect(ws.get("issues", issue.id)).toMatchObject({ priority: 0, title: "Renamed since" })
+  })
+})
+
+describe("two processes on one file", () => {
+  function pair(): [Workspace, Workspace] {
+    const dir = mkdtempSync(join(tmpdir(), "furrow-"))
+    const path = join(dir, "test.db")
+    const a = workspace(path)
+    const b = new Workspace(path)
+    cleanups.unshift(() => b.close())
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
+    return [a, b]
+  }
+
+  test("sync brings in the other side's changes, with who made them", () => {
+    const [app, agent] = pair()
+    agent.actorId = ensureAgent(agent, "Helper").id
+    app.sync()
+    const seen: string[] = []
+    app.subscribe((commit) => seen.push(`${commit.origin}: ${app.get("users", commit.actorId)?.name} ${commit.label}`))
+    const issue = make(agent, "From the agent")
+    expect(app.get("issues", issue.id)).toBeUndefined()
+    expect(app.sync()).toBe(true)
+    expect(app.get("issues", issue.id)).toEqual(issue)
+    expect(seen).toEqual(["external: Helper Created NAV-1"])
+    expect(app.sync()).toBe(false)
+  })
+
+  test("both sides can create issues without reusing a number", () => {
+    const [a, b] = pair()
+    const keys = [make(a, "One"), make(b, "Two"), make(a, "Three")].map((issue) => issueKey(a.get("issues", issue.id) ? a : b, issue))
+    expect(keys).toEqual(["NAV-1", "NAV-2", "NAV-3"])
+  })
+
+  test("agents notify the user, and the user does not notify themselves", () => {
+    const [app, agent] = pair()
+    agent.actorId = ensureAgent(agent, "Helper").id
+    make(app, "Mine", { assigneeId: app.me.id })
+    expect(inbox(app, Date.now())).toHaveLength(0)
+    const issue = make(agent, "For you", { assigneeId: agent.me.id })
+    addComment(agent, { subject: "issue", subjectId: issue.id, body: "Take a look @robin" })
+    app.sync()
+    expect(inbox(app, Date.now() + 1000).map((item) => item.kind).toSorted()).toEqual(["assigned", "mentioned"])
+  })
+})
+
+describe("issues", () => {
+  test("a status change records when work started and finished", () => {
+    const ws = workspace()
+    const { id } = make(ws, "Track me")
+    updateIssues(ws, [id], { statusId: to(ws, "started") })
+    const { startedAt } = ws.get("issues", id)!
+    expect(startedAt).not.toBeNull()
+    updateIssues(ws, [id], { statusId: to(ws, "completed") })
+    expect(ws.get("issues", id)).toMatchObject({ startedAt, canceledAt: null })
+    expect(ws.get("issues", id)!.completedAt).not.toBeNull()
+    updateIssues(ws, [id], { statusId: to(ws, "unstarted") })
+    expect(ws.get("issues", id)).toMatchObject({ startedAt: null, completedAt: null })
+  })
+
+  test("moving to another team gives a new number and the matching status", () => {
+    const ws = workspace()
+    const apps = createTeam(ws, { key: "APP", name: "Apps" })
+    const local = createLabel(ws, { name: "Solver", teamId: team(ws).id })
+    const shared = createLabel(ws, { name: "Regression" })
+    const { id } = make(ws, "Wrong team", { statusId: to(ws, "started"), labelIds: [local.id, shared.id] })
+    updateIssues(ws, [id], { teamId: apps.id })
+    const moved = ws.get("issues", id)!
+    expect(issueKey(ws, moved)).toBe("APP-1")
+    expect(statusOf(ws, moved)).toMatchObject({ teamId: apps.id, name: "In progress" })
+    expect(moved.labelIds).toEqual([shared.id])
+  })
+
+  test("labels in one group replace each other", () => {
+    const ws = workspace()
+    const small = createLabel(ws, { name: "Small", group: "Size" })
+    const large = createLabel(ws, { name: "Large", group: "Size" })
+    const { id } = make(ws, "Sized")
+    toggleLabel(ws, [id], small.id)
+    toggleLabel(ws, [id], large.id)
+    expect(ws.get("issues", id)!.labelIds).toEqual([large.id])
+    toggleLabel(ws, [id], large.id)
+    expect(ws.get("issues", id)!.labelIds).toEqual([])
+  })
+
+  test("an issue cannot become a sub-issue of its own child", () => {
+    const ws = workspace()
+    const parent = make(ws, "Parent")
+    const child = make(ws, "Child", { parentId: parent.id })
+    expect(() => updateIssues(ws, [parent.id], { parentId: child.id })).toThrow("sub-issue of itself")
+    expect(subIssues(ws, parent.id).map((issue) => issue.id)).toEqual([child.id])
+  })
+
+  test("finishing the last blocker unblocks an issue, and a duplicate is canceled", () => {
+    const ws = workspace()
+    const blocker = make(ws, "Blocker")
+    const blocked = make(ws, "Blocked")
+    relateIssues(ws, blocked.id, "blocked_by", blocker.id)
+    expect(isBlocked(ws, ws.get("issues", blocked.id)!)).toBe(true)
+    updateIssues(ws, [blocker.id], { statusId: to(ws, "completed") })
+    expect(isBlocked(ws, ws.get("issues", blocked.id)!)).toBe(false)
+    const copy = make(ws, "Blocked again")
+    relateIssues(ws, copy.id, "duplicates", blocked.id)
+    expect(statusOf(ws, ws.get("issues", copy.id)!).name).toBe("Duplicate")
+  })
+
+  test("a milestone brings its project along, and leaving the project clears it", () => {
+    const ws = workspace()
+    const project = createProject(ws, { name: "Routing", teamIds: [team(ws).id] })
+    const milestone = createMilestone(ws, project.id, { name: "Beta" })
+    const { id } = make(ws, "Plan")
+    updateIssues(ws, [id], { milestoneId: milestone.id })
+    expect(ws.get("issues", id)!.projectId).toBe(project.id)
+    updateIssues(ws, [id], { projectId: null })
+    expect(ws.get("issues", id)!.milestoneId).toBeNull()
+  })
+
+  test("a merged pull request completes its issue once", () => {
+    const ws = workspace()
+    const { id } = make(ws, "Fix drift")
+    const pr = { url: "https://example.test/1", title: "Fix drift", repo: "o/r", number: 1, branch: "x", checks: null, review: null }
+    linkPullRequest(ws, id, { ...pr, state: "open" })
+    expect(statusOf(ws, ws.get("issues", id)!).category).toBe("started")
+    linkPullRequest(ws, id, { ...pr, state: "merged" })
+    expect(statusOf(ws, ws.get("issues", id)!).category).toBe("completed")
+    updateIssues(ws, [id], { statusId: to(ws, "started") })
+    linkPullRequest(ws, id, { ...pr, state: "merged" })
+    expect(statusOf(ws, ws.get("issues", id)!).category).toBe("started")
+    expect(ws.where("links", "issueId", id)).toHaveLength(1)
+  })
+})
+
+describe("cycles", () => {
+  test("an ended cycle closes and its open issues move on", () => {
+    const ws = workspace()
+    const start = dateMs("2026-03-04") + 12 * 3_600_000
+    maintainCycles(ws, start)
+    const first = currentCycle(ws, team(ws).id, toDate(start))!
+    expect(first).toMatchObject({ number: 1, startDate: "2026-03-02", endDate: "2026-03-15" })
+    const open = make(ws, "Open", { cycleId: first.id })
+    const done = make(ws, "Done", { cycleId: first.id, statusId: to(ws, "completed") })
+    const later = start + 14 * DAY
+    maintainCycles(ws, later)
+    const second = currentCycle(ws, team(ws).id, toDate(later))!
+    expect(second.number).toBe(2)
+    expect(ws.get("cycles", first.id)!.completedAt).toBe(later)
+    expect(ws.get("issues", open.id)!.cycleId).toBe(second.id)
+    expect(ws.get("issues", done.id)!.cycleId).toBe(first.id)
+    const { version } = ws
+    maintainCycles(ws, later)
+    expect(ws.version).toBe(version)
+  })
+
+  test("a team that was away for months gets a cycle for this week", () => {
+    const ws = workspace()
+    maintainCycles(ws, dateMs("2026-01-07"))
+    maintainCycles(ws, dateMs("2026-09-09"))
+    expect(currentCycle(ws, team(ws).id, "2026-09-09")).toMatchObject({ startDate: "2026-09-07" })
+    expect(teamCycles(ws, team(ws).id).filter((cycle) => cycle.completedAt === null)).toHaveLength(4)
+  })
+})
+
+describe("queries", () => {
+  const run = (ws: Workspace, filter: Filter = NO_FILTER, display: Partial<Display> = {}, now = Date.now()) =>
+    queryIssues(ws, { base: () => true, filter, display: { ...DEFAULT_DISPLAY, ...display }, now })
+  const titles = (issues: Issue[]) => issues.map((issue) => issue.title)
+
+  test("groups by status in working order and sorts by priority", () => {
+    const ws = workspace()
+    make(ws, "Low", { priority: 4, statusId: to(ws, "started") })
+    make(ws, "Urgent", { priority: 1, statusId: to(ws, "started") })
+    make(ws, "None", { statusId: to(ws, "started") })
+    make(ws, "Later", { statusId: to(ws, "backlog") })
+    const { groups } = run(ws)
+    expect(groups.map((group) => group.name)).toEqual(["In progress", "Backlog"])
+    expect(titles(groups[0]!.issues)).toEqual(["Urgent", "Low", "None"])
+  })
+
+  test("filters combine, negate and understand me, none and relative dates", () => {
+    const ws = workspace()
+    const now = dateMs("2026-06-10")
+    make(ws, "Mine", { assigneeId: ws.me.id, priority: 1, dueDate: "2026-06-12" })
+    make(ws, "Nobody's", { priority: 1, dueDate: "2026-07-20" })
+    make(ws, "No date")
+    const rule = (field: Filter["rules"][number]["field"], op: Filter["rules"][number]["op"], ...values: string[]) => ({ field, op, values })
+    const list = (match: Filter["match"], ...rules: Filter["rules"]) => titles(run(ws, { match, rules }, { orderBy: "title" }, now).issues)
+    expect(list("all", rule("priority", "is", "1"), rule("assignee", "is", "me"))).toEqual(["Mine"])
+    expect(list("any", rule("assignee", "is", "me"), rule("due", "is", "none"))).toEqual(["Mine", "No date"])
+    expect(list("all", rule("assignee", "not", "none"))).toEqual(["Mine"])
+    expect(list("all", rule("due", "before", "+7d"))).toEqual(["Mine"])
+    expect(list("all", rule("text", "is", "nobody"))).toEqual(["Nobody's"])
+    expect(list("all", rule("status", "is"))).toHaveLength(3)
+  })
+
+  test("old finished issues and archived issues stay out of the list", () => {
+    const ws = workspace()
+    const old = make(ws, "Finished long ago", { statusId: to(ws, "completed") })
+    ws.transact("Age it", () => ws.update("issues", old.id, { completedAt: Date.now() - 20 * DAY }))
+    make(ws, "Finished today", { statusId: to(ws, "completed") })
+    archiveIssues(ws, [make(ws, "Archived").id])
+    expect(titles(run(ws).issues)).toEqual(["Finished today"])
+    expect(titles(run(ws, NO_FILTER, { completed: "month", orderBy: "title" }).issues)).toEqual(["Finished long ago", "Finished today"])
+  })
+})
+
+describe("search", () => {
+  test("finds issues by key, by word stem and by comment, and follows edits", () => {
+    const ws = workspace()
+    const route = make(ws, "Routing stalls near islands", { description: "The solver never returns." })
+    const other = make(ws, "Dark theme")
+    addComment(ws, { subject: "issue", subjectId: other.id, body: "Looks wrong on the chartplotter" })
+    const ids = (text: string) => search(ws, text).map((hit) => hit.id)
+    expect(ids("nav-1")).toEqual([route.id])
+    expect(ids("stalled")).toEqual([route.id])
+    expect(ids("chartplot")).toEqual([other.id])
+    expect(search(ws, "island")[0]!.passage.find((part) => part.hit)!.text).toBe("islands")
+    updateIssues(ws, [route.id], { title: "Something else" })
+    expect(ids("islands")).toEqual([])
+    expect(ids('"')).toEqual([])
+  })
+})
+
+describe("text helpers", () => {
+  test("dates are read the way people type them", () => {
+    const today = "2026-12-24" // a Thursday
+    const cases: Record<string, string | null> = {
+      today: "2026-12-24",
+      tomorrow: "2026-12-25",
+      fri: "2026-12-25",
+      thursday: "2026-12-31",
+      "3d": "2026-12-27",
+      "in 2 weeks": "2027-01-07",
+      "1 month": "2027-01-24",
+      "jan 12": "2027-01-12",
+      "12 jan": "2027-01-12",
+      "dec 30": "2026-12-30",
+      eom: "2026-12-31",
+      "2027-02-29": null,
+      "feb 31": null,
+      soon: null,
+    }
+    for (const [text, expected] of Object.entries(cases)) expect([text, parseDate(text, today)]).toEqual([text, expected])
+  })
+
+  test("ages, due dates, slugs and fuzzy matches read well", () => {
+    expect(["2026-12-24", "2026-12-25", "2026-12-28", "2026-12-20", "2027-02-01"].map((date) => formatDue(date, "2026-12-24"))).toEqual(["Today", "Tomorrow", "Mon", "4d ago", "Feb 1 2027"])
+    expect(formatAge(0, 90 * 60_000)).toBe("1h")
+    expect(slugify("Crème brûlée: fix the (very) long title that goes on and on", 24)).toBe("creme-brulee-fix-the")
+    expect(fuzzy("gsi", "Go to status inbox")).not.toBeNull()
+    expect(fuzzy("zz", "Go to inbox")).toBeNull()
+    expect(fuzzy("inb", "Go to inbox")!.score).toBeGreaterThan(fuzzy("inb", "Win back users")!.score)
+  })
+
+  test("issue keys are found inside branch names and titles", () => {
+    const ws = workspace()
+    const issue = make(ws, "One")
+    for (const text of ["robin/nav-1-fix", "NAV-1: fix", "fixes nav-1"]) expect(mentionedIssues(ws, text)).toEqual([issue])
+    for (const text of ["nav-12", "xnav-1", "NAV1"]) expect(mentionedIssues(ws, text)).toEqual([])
+    expect(findIssue(ws, "nav-1")).toEqual(issue)
+    expect(createUser(ws, { name: "Ines Okafor" }).handle).toBe("ines")
+  })
+})
