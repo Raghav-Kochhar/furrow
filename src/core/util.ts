@@ -32,10 +32,10 @@ export function addDays(date: string, days: number): string {
 }
 
 /** The same day of a later month, or its last day when that month is shorter. */
-export function addMonths(date: string, months: number): string {
-  const [y, m, d] = date.split("-").map(Number)
+export function addMonths(date: string, months: number, day = Number(date.slice(8))): string {
+  const [y, m] = date.split("-").map(Number)
   const lastDay = new Date(y!, m! + months, 0).getDate()
-  return toDate(new Date(y!, m! - 1 + months, Math.min(d!, lastDay)).getTime())
+  return toDate(new Date(y!, m! - 1 + months, Math.min(day, lastDay)).getTime())
 }
 
 /** Whole days from `a` to `b`. Negative when `b` is earlier. */

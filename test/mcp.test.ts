@@ -151,6 +151,14 @@ describe("issues", () => {
     expect(["NAV-1", "OPS-1"].map((key) => statusOf(ws, findIssue(ws, key)!).name)).toEqual(["Ready", "Ready"])
   })
 
+  test("finishing a repeating issue names the next one", async () => {
+    const { call } = await connect(workspace())
+    await call("create_issue", { title: "Test the backup", repeat: "weekly", due: "2099-01-05" })
+    const { data, text } = await call("update_issues", { keys: ["NAV-1"], status: "Done" })
+    expect(data.next).toMatchObject([{ key: "NAV-2", due: "2099-01-12", status: "Ready" }])
+    expect(text).toContain("Next in the series\nNAV-2")
+  })
+
   test("a wrong name says what would work and changes nothing", async () => {
     const ws = workspace()
     const { call } = await connect(ws)

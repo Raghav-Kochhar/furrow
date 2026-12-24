@@ -311,17 +311,28 @@ export function createMcpServer(ws: Workspace): McpServer {
         title: text.describe("New title").optional(),
         ...issueFields,
       }),
-      output: z.object({ issues: z.array(issueRow) }),
-      annotations: { ...REPLACE, idempotentHint: true },
+      output: z.object({
+        issues: z.array(issueRow),
+        next: z.array(issueRow).describe("New issues that follow the repeating ones that are finished now"),
+      }),
+      annotations: REPLACE,
     },
     ({ keys, ...fields }) => {
       if (Object.values(fields).every((value) => value === undefined))
         throw new InputError("Give at least one field to change, such as status")
       const issues = [...new Set(keys.map((key) => resolveIssue(ws, key)))]
-      updateIssuesFromFields(ws, issues, fields)
-      return { issues: updatedIssues(issues.map((issue) => issue.id)) }
+      const next = updateIssuesFromFields(ws, issues, fields)
+      return {
+        issues: updatedIssues(issues.map((issue) => issue.id)),
+        next: updatedIssues(next.map((issue) => issue.id)),
+      }
     },
-    ({ issues }) => [`Updated ${plural(issues.length, "issue")}`, ...issues.map(issueLine)].join("\n"),
+    ({ issues, next }) =>
+      [
+        `Updated ${plural(issues.length, "issue")}`,
+        ...issues.map(issueLine),
+        ...(next.length > 0 ? ["Next in the series", ...next.map(issueLine)] : []),
+      ].join("\n"),
   )
 
   tool(

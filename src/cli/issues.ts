@@ -1,5 +1,5 @@
 import { addComment } from "../core/actions/comments.ts"
-import { createIssue } from "../core/actions/issues.ts"
+import { nextText, createIssue } from "../core/actions/issues.ts"
 import { addLink } from "../core/actions/organize.ts"
 import {
   InputError,
@@ -278,15 +278,16 @@ const update = command({
     "furrow issue update NAV-12 --status started --assignee me",
     "furrow issue update NAV-3 NAV-4 --cycle next",
   ],
-  async run({ ws, values, words, ui, readInput }) {
+  async run({ ws, values, words, ui, note, readInput }) {
     const fields = await readFields(values, readInput)
     if (Object.values(fields).every((value) => value === undefined))
       throw new UsageError("Say what to change, for example --status done")
     const issues = resolveIssues(ws, words)
-    updateIssuesFromFields(ws, issues, fields)
+    const next = updateIssuesFromFields(ws, issues, fields)
     const saved = reread(ws, issues)
     if (values.json) ui.json(saved.map((issue) => issueSummary(ws, issue)))
     else printSaved(ws, ui, "Updated", saved)
+    for (const issue of next) note(nextText(ws, issue))
   },
 })
 
@@ -304,8 +305,9 @@ function moveCommand(name: string, about: string, category: StatusCategory, verb
       const [already, moving] = [true, false].map((same) =>
         issues.filter((issue) => (categoryOf(ws, issue) === category) === same),
       ) as [Issue[], Issue[]]
-      if (moving.length) updateIssuesFromFields(ws, moving, { status: category })
+      const next = moving.length ? updateIssuesFromFields(ws, moving, { status: category }) : []
       printSaved(ws, ui, verb, reread(ws, moving))
+      for (const issue of next) note(nextText(ws, issue))
       for (const issue of already) note(`${issueKey(ws, issue)} is already ${statusOf(ws, issue).name.toLowerCase()}`)
     },
   })

@@ -18,7 +18,7 @@ import {
   teamStatuses,
   type RelationSide,
 } from "../../core/model.ts"
-import { COMMON_REPEATS, nextDue, parseRepeat, repeatName } from "../../core/repeat.ts"
+import { COMMON_REPEATS, continueRepeat, intervalOf, parseRepeat, repeatName } from "../../core/repeat.ts"
 import type { Issue, Priority } from "../../core/schema.ts"
 import { search } from "../../core/search.ts"
 import { addDays, formatDate, fuzzy, parseDate, plural, weekStart } from "../../core/util.ts"
@@ -243,7 +243,7 @@ export function repeatItems(theme: Theme, today: string, query: string, due: str
   const item = (repeat: string): PickerItem => ({
     id: repeat,
     name: repeatName(repeat),
-    aside: [{ text: `next ${formatDate(nextDue(due, repeat, today), today)}`, fg: theme.faint }],
+    aside: [{ text: `next ${formatDate(continueRepeat(due, repeat, today).dueDate, today)}`, fg: theme.faint }],
   })
   return [
     ...[...new Set([...(typed ? [typed] : []), ...common])].map(item),
@@ -272,7 +272,7 @@ export function RepeatPicker({ ids }: Target) {
           issues.some((issue) => issue.repeat !== null),
         )
       }
-      checked={issues.map((issue) => issue.repeat ?? NONE)}
+      checked={issues.map((issue) => (issue.repeat ? intervalOf(issue.repeat) : NONE))}
       onPick={(repeat) => apply(services, ids, { repeat: repeat === NONE ? null : repeat })}
     />
   )

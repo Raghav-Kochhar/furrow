@@ -230,8 +230,8 @@ export function toIssuePatch(
   return patch
 }
 
-/** Makes the same written change to several issues as one undoable step. */
-export function updateIssuesFromFields(ws: Workspace, issues: Issue[], fields: IssueFields): void {
+/** Makes the same written change to several issues as one undoable step. Returns what `updateIssues` returns. */
+export function updateIssuesFromFields(ws: Workspace, issues: Issue[], fields: IssueFields): Issue[] {
   // Every team has its own statuses, labels and cycles, and every project its own milestones.
   const groups = Map.groupBy(
     issues,
@@ -241,9 +241,8 @@ export function updateIssuesFromFields(ws: Workspace, issues: Issue[], fields: I
     ids: group.map((issue) => issue.id),
     patch: toIssuePatch(ws, group[0]!.teamId, fields, group[0]!.projectId),
   }))
-  const apply = () => changes.forEach(({ ids, patch }) => updateIssues(ws, ids, patch))
-  if (changes.length === 1) apply()
-  else ws.transact(`Edited ${plural(issues.length, "issue")}`, apply)
+  const apply = () => changes.flatMap(({ ids, patch }) => updateIssues(ws, ids, patch))
+  return changes.length === 1 ? apply() : ws.transact(`Edited ${plural(issues.length, "issue")}`, apply)
 }
 
 /** Every status that a name covers: "open", a type such as "started", or a status name in any of the teams. */

@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import { nextDue, parseRepeat, repeatName } from "../src/core/repeat.ts"
+import { continueRepeat, parseRepeat, repeatName } from "../src/core/repeat.ts"
+
+const nextDue = (due: string | null, repeat: string, today: string) => continueRepeat(due, repeat, today).dueDate
 
 describe("intervals", () => {
   test("are read the way people type them", () => {
@@ -27,9 +29,18 @@ describe("the next due date", () => {
     expect(nextDue(null, "2w", "2026-12-24")).toBe("2027-01-07")
   })
 
-  test("stays inside short months, and the series keeps its day after a late finish", () => {
-    expect(nextDue("2027-01-31", "1m", "2027-01-31")).toBe("2027-02-28")
-    expect(nextDue("2027-01-31", "1m", "2027-03-02")).toBe("2027-03-31")
-    expect(nextDue("2028-02-29", "1y", "2028-03-01")).toBe("2029-02-28")
+  test("stays inside short months, and goes back to the day that was meant", () => {
+    const series = (due: string, repeat: string, steps: number) =>
+      Array.from({ length: steps }, () => {
+        ;({ dueDate: due, repeat } = continueRepeat(due, repeat, due))
+        return due
+      })
+    expect(series("2027-01-31", "1m", 4)).toEqual(["2027-02-28", "2027-03-31", "2027-04-30", "2027-05-31"])
+    expect(series("2027-01-30", "1m", 3)).toEqual(["2027-02-28", "2027-03-30", "2027-04-30"])
+    expect(series("2027-01-28", "1m", 2)).toEqual(["2027-02-28", "2027-03-28"])
+    expect(series("2028-02-29", "1y", 4).at(-1)).toBe("2032-02-29")
+    // Somebody moved the date, so the day of before is forgotten.
+    expect(continueRepeat("2027-02-15", "1m@31", "2027-02-15")).toEqual({ dueDate: "2027-03-15", repeat: "1m" })
+    expect(repeatName("1m@31")).toBe("Every month")
   })
 })

@@ -14,7 +14,7 @@ import {
   type RelationSide,
 } from "../model.ts"
 import { compareIssues } from "../query.ts"
-import { nextDue, repeatName } from "../repeat.ts"
+import { continueRepeat, repeatName } from "../repeat.ts"
 import type { Issue, Relation, RelationType, Status } from "../schema.ts"
 import { cleanName, formatDate, newId, plural, toDate } from "../util.ts"
 import type { Workspace } from "../workspace.ts"
@@ -225,10 +225,17 @@ function patchIssue(ws: Workspace, issue: Issue, patch: IssuePatch): Issue | und
 
 /** Creates the issue that follows a finished one. It takes over the repeating, so each series has one open issue. */
 function continueSeries(ws: Workspace, done: Issue): Issue {
-  const dueDate = nextDue(done.dueDate, done.repeat!, toDate(ws.now()))
+  const { dueDate, repeat } = continueRepeat(done.dueDate, done.repeat!, toDate(ws.now()))
   // The steps of a checklist have to be done again.
   const description = done.description.replace(/^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[x\]/gim, "$1[ ]")
-  const { id, subscriberIds } = createIssue(ws, { ...done, description, statusId: null, cycleId: null, dueDate })
+  const { id, subscriberIds } = createIssue(ws, {
+    ...done,
+    description,
+    statusId: null,
+    cycleId: null,
+    dueDate,
+    repeat,
+  })
   recordActivity(ws, "issue", done.id, "repeated", null, id)
   ws.update("issues", done.id, { repeat: null })
   return ws.update("issues", id, { subscriberIds: [...new Set([...subscriberIds, ...done.subscriberIds])] })
@@ -246,15 +253,18 @@ function notifyUnblocked(ws: Workspace, finished: Issue): void {
   }
 }
 
-/** Applies the same change to one or more issues as one undoable step. */
-export function updateIssues(ws: Workspace, ids: string[], patch: IssuePatch): void {
+/**
+ * Applies the same change to one or more issues as one undoable step. Returns the issues that follow the repeating ones
+ * among them that are finished now.
+ */
+export function updateIssues(ws: Workspace, ids: string[], patch: IssuePatch): Issue[] {
   const found = ids.flatMap((id) => ws.get("issues", id) ?? [])
   // A cycle only takes the issues of its own team, and the message must not count the others.
   const cycle = patch.teamId ? undefined : ws.get("cycles", patch.cycleId)
   const issues = cycle ? found.filter((issue) => issue.teamId === cycle.teamId) : found
   if (cycle && issues.length === 0)
     throw new Error(`${cycleName(cycle)} is only for issues of ${ws.get("teams", cycle.teamId)!.name}`)
-  ws.transact(
+  return ws.transact(
     (next: Issue[]) => describePatch(ws, issues, patch) + describeNext(ws, next),
     () => issues.flatMap(({ id }) => patchIssue(ws, ws.get("issues", id)!, patch) ?? []),
   )
@@ -262,8 +272,12 @@ export function updateIssues(ws: Workspace, ids: string[], patch: IssuePatch): v
 
 function describeNext(ws: Workspace, next: Issue[]): string {
   if (next.length > 1) return `. ${next.length} of them repeat`
-  return next[0] ? `. ${issueKey(ws, next[0])} is next, due ${formatDate(next[0].dueDate!, toDate(ws.now()))}` : ""
+  return next[0] ? `. ${nextText(ws, next[0])}` : ""
 }
+
+/** "OPS-12 is next, due Jan 3" */
+export const nextText = (ws: Workspace, issue: Issue): string =>
+  `${issueKey(ws, issue)} is next, due ${formatDate(issue.dueDate!, toDate(ws.now()))}`
 
 function describePatch(ws: Workspace, issues: Issue[], patch: IssuePatch): string {
   const subject = issues.length === 1 ? issueKey(ws, issues[0]!) : plural(issues.length, "issue")
