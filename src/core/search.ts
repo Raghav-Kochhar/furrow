@@ -1,5 +1,5 @@
 import { SEARCHED, type SearchedTable } from "./db.ts"
-import { findIssue, isLive } from "./model.ts"
+import { findIssue } from "./model.ts"
 import type { Workspace } from "./workspace.ts"
 
 export interface SearchHit {
@@ -15,11 +15,23 @@ export interface SearchHit {
 const OPEN = "\u0001"
 const CLOSE = "\u0002"
 
-/** Turns typed text into an FTS5 query that matches every word, the last one as a prefix. */
+/** Longer text is pasted by accident, and matching every word of it takes seconds. */
+const MAX_WORDS = 16
+
+/** Turns typed text into an FTS5 query that matches the start of every word, without endings such as "-ing". */
 function toMatch(text: string): string | null {
-  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu)
+  const words = text
+    .normalize("NFC")
+    .toLowerCase()
+    .match(/[\p{L}\p{N}\p{M}]+/gu)
   if (!words) return null
-  return words.map((word, i) => (i === words.length - 1 ? `"${word}"*` : `"${word}"`)).join(" ")
+  const forms = words.map((word, i) => {
+    // The last word may still be incomplete. Of the others, a short one such as "in" only means itself.
+    if (word.length < 4 && i < words.length - 1) return `"${word}"`
+    const stem = /^(.{4,}?)(?:ing|ed|ies|es|s)$/u.exec(word)?.[1]
+    return stem ? `("${word}"* OR "${stem}"*)` : `"${word}"*`
+  })
+  return [...new Set(forms)].slice(0, MAX_WORDS).join(" AND ")
 }
 
 function splitPassage(snippet: string): SearchHit["passage"] {
@@ -28,6 +40,15 @@ function splitPassage(snippet: string): SearchHit["passage"] {
     .split(new RegExp(`(${OPEN}[^${CLOSE}]*${CLOSE})`))
     .filter(Boolean)
     .map((part) => (part.startsWith(OPEN) ? { text: part.slice(1, -1), hit: true } : { text: part, hit: false }))
+}
+
+/** Leaves out what is archived or in the trash. Comments are only searched on issues. */
+const LIVE_ISSUE = "archivedAt IS NULL AND deletedAt IS NULL"
+const LIVE: Record<SearchedTable, string> = {
+  issues: LIVE_ISSUE,
+  comments: `subject = 'issue' AND subjectId IN (SELECT id FROM issues WHERE ${LIVE_ISSUE})`,
+  projects: "archivedAt IS NULL",
+  documents: "archivedAt IS NULL",
 }
 
 type RawHit = { id: string; score: number; title: string; snippet: string }
@@ -40,7 +61,7 @@ function searchTable(ws: Workspace, table: SearchedTable, match: string, limit: 
       `SELECT t.id AS id, bm25(${table}_fts, ${weights}) AS score, highlight(${table}_fts, 0, char(1), char(2)) AS title,
          snippet(${table}_fts, -1, char(1), char(2), '…', 14) AS snippet
        FROM ${table}_fts JOIN ${table} t ON t.rowid = ${table}_fts.rowid
-       WHERE ${table}_fts MATCH ? ORDER BY score LIMIT ?`,
+       WHERE ${table}_fts MATCH ? AND ${LIVE[table]} ORDER BY score LIMIT ?`,
     )
     .all(match, limit)
 }
@@ -52,6 +73,8 @@ const whereFound = (raw: RawHit): SearchHit["source"] => (raw.title.includes(OPE
 export function search(ws: Workspace, text: string, limit = 50): SearchHit[] {
   const hits = new Map<string, SearchHit & { score: number }>()
   const add = (kind: SearchHit["kind"], id: string, raw: RawHit, source: SearchHit["source"]) => {
+    // The file can already hold rows of another process that this one has not read yet.
+    if (!ws.get(`${kind}s`, id)) return
     const existing = hits.get(id)
     if (existing && existing.score <= raw.score) return
     hits.set(id, { kind, id, passage: splitPassage(raw.snippet), source, score: raw.score })
@@ -68,21 +91,13 @@ export function search(ws: Workspace, text: string, limit = 50): SearchHit[] {
   }
   const match = toMatch(text)
   if (match) {
-    for (const raw of searchTable(ws, "issues", match, limit)) {
-      const issue = ws.get("issues", raw.id)
-      if (issue && isLive(issue)) add("issue", raw.id, raw, whereFound(raw))
-    }
+    for (const raw of searchTable(ws, "issues", match, limit)) add("issue", raw.id, raw, whereFound(raw))
     for (const raw of searchTable(ws, "comments", match, limit)) {
       const comment = ws.get("comments", raw.id)
-      const issue = comment?.subject === "issue" ? ws.get("issues", comment.subjectId) : undefined
-      if (issue && isLive(issue)) add("issue", issue.id, raw, "comment")
+      if (comment) add("issue", comment.subjectId, raw, "comment")
     }
-    for (const raw of searchTable(ws, "projects", match, limit)) {
-      if (ws.get("projects", raw.id)?.archivedAt === null) add("project", raw.id, raw, whereFound(raw))
-    }
-    for (const raw of searchTable(ws, "documents", match, limit)) {
-      if (ws.get("documents", raw.id)?.archivedAt === null) add("document", raw.id, raw, whereFound(raw))
-    }
+    for (const raw of searchTable(ws, "projects", match, limit)) add("project", raw.id, raw, whereFound(raw))
+    for (const raw of searchTable(ws, "documents", match, limit)) add("document", raw.id, raw, whereFound(raw))
   }
   return [...hits.values()]
     .toSorted((a, b) => a.score - b.score)

@@ -82,7 +82,7 @@ function createSearchIndex(db: Database, table: SearchedTable): void {
   const remove = `INSERT INTO ${index}(${index}, rowid, ${columns}) VALUES ('delete', old.rowid, ${values("old")});`
   const add = `INSERT INTO ${index}(rowid, ${columns}) VALUES (new.rowid, ${values("new")});`
   db.run(
-    `CREATE VIRTUAL TABLE IF NOT EXISTS ${index} USING fts5(${columns}, content='${table}', content_rowid='rowid', tokenize='porter unicode61')`,
+    `CREATE VIRTUAL TABLE IF NOT EXISTS ${index} USING fts5(${columns}, content='${table}', content_rowid='rowid', tokenize='unicode61')`,
   )
   db.run(`CREATE TRIGGER IF NOT EXISTS ${index}_insert AFTER INSERT ON ${table} BEGIN ${add} END`)
   db.run(`CREATE TRIGGER IF NOT EXISTS ${index}_delete AFTER DELETE ON ${table} BEGIN ${remove} END`)

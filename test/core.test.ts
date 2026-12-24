@@ -390,6 +390,26 @@ describe("search", () => {
     expect(ids("islands")).toEqual([])
     expect(ids('"')).toEqual([])
   })
+
+  test("a word is found at every letter while it is typed, and with accents typed in any way", () => {
+    const ws = workspace()
+    const { id } = make(ws, "Résumé of flipping positions")
+    const typed = ["flipping", "positions"].flatMap((word) => [...word].map((_, i) => word.slice(0, i + 1)))
+    for (const text of [...typed, "resume", "re\u0301sume\u0301"])
+      expect([text, search(ws, text).map((hit) => hit.id)]).toEqual([text, [id]])
+  })
+
+  test("archived issues do not crowd out the others, and a pasted text does not block the app", () => {
+    const ws = workspace()
+    const old = Array.from({ length: 5 }, () => make(ws, "Buoy").id)
+    const { id } = make(ws, "A longer title that mentions a buoy at the end")
+    archiveIssues(ws, old)
+    expect(search(ws, "buoy", 5).map((hit) => hit.id)).toEqual([id])
+    make(ws, "Long", { description: "word ".repeat(2000) })
+    const start = performance.now()
+    search(ws, "word ".repeat(5000))
+    expect(performance.now() - start).toBeLessThan(1000)
+  })
 })
 
 describe("text helpers", () => {
