@@ -254,7 +254,17 @@ export interface Filter {
   rules: FilterRule[]
 }
 
-export type GroupBy = "none" | "status" | "assignee" | "priority" | "project" | "milestone" | "cycle" | "label" | "team" | "parent"
+export type GroupBy =
+  | "none"
+  | "status"
+  | "assignee"
+  | "priority"
+  | "project"
+  | "milestone"
+  | "cycle"
+  | "label"
+  | "team"
+  | "parent"
 export type OrderBy = "manual" | "priority" | "updated" | "created" | "due" | "estimate" | "title" | "status"
 export const ISSUE_PROPS = [
   "id",

@@ -8,7 +8,12 @@ import { removeFavorites } from "./organize.ts"
 // Projects
 
 export type ProjectInput = Pick<Project, "name" | "teamIds"> &
-  Partial<Pick<Project, "summary" | "description" | "hue" | "status" | "priority" | "leadId" | "memberIds" | "startDate" | "targetDate">>
+  Partial<
+    Pick<
+      Project,
+      "summary" | "description" | "hue" | "status" | "priority" | "leadId" | "memberIds" | "startDate" | "targetDate"
+    >
+  >
 
 export type ProjectPatch = Partial<Omit<Project, "id" | "createdAt" | "updatedAt" | "completedAt">>
 
@@ -51,7 +56,11 @@ export function updateProject(ws: Workspace, id: string, patch: ProjectPatch): v
   const label = patch.status ? `Moved ${project.name} to ${projectStatusName(patch.status)}` : `Edited ${project.name}`
   ws.transact(label, () => {
     const now = Date.now()
-    const completedAt = patch.status ? (patch.status === "completed" ? (project.completedAt ?? now) : null) : project.completedAt
+    const completedAt = patch.status
+      ? patch.status === "completed"
+        ? (project.completedAt ?? now)
+        : null
+      : project.completedAt
     if (ws.update("projects", id, { ...patch, completedAt }) === project) return
     const saved = ws.update("projects", id, { updatedAt: now })
     for (const field of TRACKED) {
@@ -69,7 +78,11 @@ export function archiveProject(ws: Workspace, id: string): void {
 
 // Milestones
 
-export function createMilestone(ws: Workspace, projectId: string, input: Pick<Milestone, "name"> & Partial<Milestone>): Milestone {
+export function createMilestone(
+  ws: Workspace,
+  projectId: string,
+  input: Pick<Milestone, "name"> & Partial<Milestone>,
+): Milestone {
   const name = input.name.trim()
   if (!name) throw new Error("A milestone needs a name")
   return ws.transact(`Created the milestone ${name}`, () => {
@@ -99,7 +112,13 @@ export function deleteMilestone(ws: Workspace, id: string): void {
 
 // Status updates
 
-export function postUpdate(ws: Workspace, subject: Update["subject"], subjectId: string, health: Health, body: string): Update {
+export function postUpdate(
+  ws: Workspace,
+  subject: Update["subject"],
+  subjectId: string,
+  health: Health,
+  body: string,
+): Update {
   const text = body.trim()
   if (!text) throw new Error("An update needs some text")
   const name = (subject === "project" ? ws.get("projects", subjectId) : ws.get("initiatives", subjectId))?.name
@@ -137,7 +156,8 @@ export function deleteUpdate(ws: Workspace, id: string): void {
 
 // Initiatives
 
-export type InitiativeInput = Pick<Initiative, "name"> & Partial<Pick<Initiative, "summary" | "description" | "hue" | "status" | "ownerId" | "targetDate" | "projectIds">>
+export type InitiativeInput = Pick<Initiative, "name"> &
+  Partial<Pick<Initiative, "summary" | "description" | "hue" | "status" | "ownerId" | "targetDate" | "projectIds">>
 
 export function createInitiative(ws: Workspace, input: InitiativeInput): Initiative {
   const name = input.name.trim()
@@ -162,7 +182,11 @@ export function createInitiative(ws: Workspace, input: InitiativeInput): Initiat
   })
 }
 
-export function updateInitiative(ws: Workspace, id: string, patch: Partial<Omit<Initiative, "id" | "createdAt" | "updatedAt">>): void {
+export function updateInitiative(
+  ws: Workspace,
+  id: string,
+  patch: Partial<Omit<Initiative, "id" | "createdAt" | "updatedAt">>,
+): void {
   const initiative = ws.get("initiatives", id)
   if (!initiative) throw new Error(`There is no initiative with id ${id}`)
   if (patch.name !== undefined && !patch.name.trim()) throw new Error("An initiative needs a name")

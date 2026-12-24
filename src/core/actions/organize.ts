@@ -73,7 +73,8 @@ const DEFAULT_STATUSES: [string, StatusCategory, Hue][] = [
 
 export function createTeam(ws: Workspace, input: Pick<Team, "key" | "name"> & Partial<Team>): Team {
   const key = input.key.trim().toUpperCase()
-  if (!/^[A-Z][A-Z0-9]{0,6}$/.test(key)) throw new Error("A team key is 1 to 7 letters and digits, and starts with a letter")
+  if (!/^[A-Z][A-Z0-9]{0,6}$/.test(key))
+    throw new Error("A team key is 1 to 7 letters and digits, and starts with a letter")
   if (ws.all("teams").some((team) => team.key === key)) throw new Error(`The key ${key} is already in use`)
   if (!input.name.trim()) throw new Error("A team needs a name")
   return ws.transact(`Created the team ${input.name}`, () => {
@@ -100,7 +101,11 @@ export function createTeam(ws: Workspace, input: Pick<Team, "key" | "name"> & Pa
   })
 }
 
-export function updateTeam(ws: Workspace, id: string, patch: Partial<Omit<Team, "id" | "nextNumber" | "createdAt">>): void {
+export function updateTeam(
+  ws: Workspace,
+  id: string,
+  patch: Partial<Omit<Team, "id" | "nextNumber" | "createdAt">>,
+): void {
   if (patch.repo && !/^[\w.-]+\/[\w.-]+$/.test(patch.repo)) throw new Error('A repository looks like "owner/name"')
   ws.transact(`Edited the team ${ws.get("teams", id)?.name}`, () => ws.update("teams", id, patch))
 }
@@ -110,7 +115,15 @@ export function createStatus(ws: Workspace, teamId: string, name: string, catego
   return ws.transact(`Created the status ${name}`, () => {
     const siblings = ws.where("statuses", "teamId", teamId)
     const position = siblings.reduce((max, status) => Math.max(max, status.position), 0) + 1
-    return ws.insert("statuses", { id: newId("sts"), teamId, name: name.trim(), description: "", category, hue, position })
+    return ws.insert("statuses", {
+      id: newId("sts"),
+      teamId,
+      name: name.trim(),
+      description: "",
+      category,
+      hue,
+      position,
+    })
   })
 }
 
@@ -122,7 +135,9 @@ export function updateStatus(ws: Workspace, id: string, patch: Partial<Omit<Stat
 export function deleteStatus(ws: Workspace, id: string): void {
   const status = ws.get("statuses", id)
   if (!status) return
-  const siblings = ws.where("statuses", "teamId", status.teamId).filter((other) => other.id !== id && other.category === status.category)
+  const siblings = ws
+    .where("statuses", "teamId", status.teamId)
+    .filter((other) => other.id !== id && other.category === status.category)
   const replacement = siblings[0]
   if (!replacement) throw new Error(`${status.name} is the only status of its type, so it cannot be deleted`)
   ws.transact(`Deleted the status ${status.name}`, () => {
@@ -138,7 +153,15 @@ export function createLabel(ws: Workspace, input: Pick<Label, "name"> & Partial<
   const name = input.name.trim()
   if (!name) throw new Error("A label needs a name")
   return ws.transact(`Created the label ${name}`, () =>
-    ws.insert("labels", { id: newId("lbl"), teamId: null, description: "", hue: HUES[ws.all("labels").length % HUES.length]!, group: null, ...input, name }),
+    ws.insert("labels", {
+      id: newId("lbl"),
+      teamId: null,
+      description: "",
+      hue: HUES[ws.all("labels").length % HUES.length]!,
+      group: null,
+      ...input,
+      name,
+    }),
   )
 }
 
@@ -158,17 +181,32 @@ export function deleteLabel(ws: Workspace, id: string): void {
 
 // Views and favorites
 
-export function createView(ws: Workspace, input: { name: string; teamId: string | null; filter: Filter; display: Display } & Partial<View>): View {
+export function createView(
+  ws: Workspace,
+  input: { name: string; teamId: string | null; filter: Filter; display: Display } & Partial<View>,
+): View {
   const name = input.name.trim()
   if (!name) throw new Error("A view needs a name")
   const now = Date.now()
   return ws.transact(`Created the view ${name}`, () =>
-    ws.insert("views", { id: newId("viw"), description: "", hue: "teal", ownerId: ws.actorId, shared: true, createdAt: now, updatedAt: now, ...input, name }),
+    ws.insert("views", {
+      id: newId("viw"),
+      description: "",
+      hue: "teal",
+      ownerId: ws.actorId,
+      shared: true,
+      createdAt: now,
+      updatedAt: now,
+      ...input,
+      name,
+    }),
   )
 }
 
 export function updateView(ws: Workspace, id: string, patch: Partial<Omit<View, "id" | "createdAt">>): void {
-  ws.transact(`Edited the view ${ws.get("views", id)?.name}`, () => ws.update("views", id, { ...patch, updatedAt: Date.now() }))
+  ws.transact(`Edited the view ${ws.get("views", id)?.name}`, () =>
+    ws.update("views", id, { ...patch, updatedAt: Date.now() }),
+  )
 }
 
 export function deleteView(ws: Workspace, id: string): void {
@@ -200,7 +238,15 @@ export function removeFavorites(ws: Workspace, targetId: string): void {
 
 /** Favorites whose target still exists, in sidebar order. */
 export function favorites(ws: Workspace): Favorite[] {
-  const tables = { view: "views", project: "projects", cycle: "cycles", issue: "issues", document: "documents", initiative: "initiatives", label: "labels" } as const
+  const tables = {
+    view: "views",
+    project: "projects",
+    cycle: "cycles",
+    issue: "issues",
+    document: "documents",
+    initiative: "initiatives",
+    label: "labels",
+  } as const
   return ws
     .all("favorites")
     .filter((favorite) => ws.get(tables[favorite.kind], favorite.targetId))
@@ -231,8 +277,14 @@ export function createDocument(ws: Workspace, input: Pick<Document, "title"> & P
   )
 }
 
-export function updateDocument(ws: Workspace, id: string, patch: Partial<Pick<Document, "title" | "body" | "hue" | "projectId" | "initiativeId" | "teamId">>): void {
-  ws.transact(`Edited ${ws.get("documents", id)?.title}`, () => ws.update("documents", id, { ...patch, updatedById: ws.actorId, updatedAt: Date.now() }))
+export function updateDocument(
+  ws: Workspace,
+  id: string,
+  patch: Partial<Pick<Document, "title" | "body" | "hue" | "projectId" | "initiativeId" | "teamId">>,
+): void {
+  ws.transact(`Edited ${ws.get("documents", id)?.title}`, () =>
+    ws.update("documents", id, { ...patch, updatedById: ws.actorId, updatedAt: Date.now() }),
+  )
 }
 
 export function archiveDocument(ws: Workspace, id: string): void {
@@ -259,7 +311,11 @@ export function deleteTemplate(ws: Workspace, id: string): void {
 
 export function saveDraft(ws: Workspace, draft: Omit<Draft, "id" | "updatedAt"> & { id?: string }): Draft {
   const row = { ...draft, id: draft.id ?? newId("drf"), updatedAt: Date.now() }
-  return ws.transact("Saved a draft", () => (ws.get("drafts", row.id) ? ws.update("drafts", row.id, row) : ws.insert("drafts", row)), { undoable: false })
+  return ws.transact(
+    "Saved a draft",
+    () => (ws.get("drafts", row.id) ? ws.update("drafts", row.id, row) : ws.insert("drafts", row)),
+    { undoable: false },
+  )
 }
 
 export function deleteDraft(ws: Workspace, id: string): void {
@@ -303,7 +359,9 @@ export type PullRequest = Pick<Link, "url" | "title" | "repo" | "number" | "bran
  */
 export function linkPullRequest(ws: Workspace, issueId: string, pr: PullRequest): void {
   const issue = ws.get("issues", issueId)!
-  const existing = ws.where("links", "issueId", issueId).find((link) => link.kind === "pr" && link.repo === pr.repo && link.number === pr.number)
+  const existing = ws
+    .where("links", "issueId", issueId)
+    .find((link) => link.kind === "pr" && link.repo === pr.repo && link.number === pr.number)
   ws.transact(
     `Synced pull request #${pr.number}`,
     () => {
@@ -346,14 +404,22 @@ export function unreadCount(ws: Workspace, now: number): number {
 export function markRead(ws: Workspace, ids: string[], read: boolean): void {
   const stale = ids.filter((id) => (ws.get("notifications", id)?.readAt !== null) !== read)
   if (stale.length === 0) return
-  ws.transact(read ? "Marked as read" : "Marked as unread", () => {
-    for (const id of stale) ws.update("notifications", id, { readAt: read ? Date.now() : null })
-  }, { undoable: false })
+  ws.transact(
+    read ? "Marked as read" : "Marked as unread",
+    () => {
+      for (const id of stale) ws.update("notifications", id, { readAt: read ? Date.now() : null })
+    },
+    { undoable: false },
+  )
 }
 
 export function archiveNotifications(ws: Workspace, ids: string[]): void {
   ws.transact(`Cleared ${ids.length === 1 ? "a notification" : `${ids.length} notifications`}`, () => {
-    for (const id of ids) ws.update("notifications", id, { archivedAt: Date.now(), readAt: ws.get("notifications", id)!.readAt ?? Date.now() })
+    for (const id of ids)
+      ws.update("notifications", id, {
+        archivedAt: Date.now(),
+        readAt: ws.get("notifications", id)!.readAt ?? Date.now(),
+      })
   })
 }
 
@@ -385,7 +451,10 @@ export function remindAboutIssue(ws: Workspace, issueId: string, at: number): vo
 // Starting a workspace
 
 /** Sets up a workspace with one person and one team, and nothing else. */
-export function createWorkspace(ws: Workspace, input: { name: string; userName: string; teamName: string; teamKey: string }): void {
+export function createWorkspace(
+  ws: Workspace,
+  input: { name: string; userName: string; teamName: string; teamKey: string },
+): void {
   ws.transact(
     `Created the workspace ${input.name}`,
     () => {
@@ -394,7 +463,12 @@ export function createWorkspace(ws: Workspace, input: { name: string; userName: 
       ws.insert("settings", { id: "workspaceName", value: input.name })
       ws.actorId = user.id
       createTeam(ws, { key: input.teamKey, name: input.teamName })
-      for (const [name, hue] of [["Bug", "clay"], ["Feature", "teal"], ["Improvement", "sky"]] as const) createLabel(ws, { name, hue })
+      for (const [name, hue] of [
+        ["Bug", "clay"],
+        ["Feature", "teal"],
+        ["Improvement", "sky"],
+      ] as const)
+        createLabel(ws, { name, hue })
     },
     { undoable: false },
   )

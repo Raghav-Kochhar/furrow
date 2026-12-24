@@ -14,7 +14,18 @@ import {
   statusOf,
   weight,
 } from "./model.ts"
-import type { Display, Filter, FilterField, FilterRule, GroupBy, Hue, Issue, OrderBy, Status, StatusCategory } from "./schema.ts"
+import type {
+  Display,
+  Filter,
+  FilterField,
+  FilterRule,
+  GroupBy,
+  Hue,
+  Issue,
+  OrderBy,
+  Status,
+  StatusCategory,
+} from "./schema.ts"
 import { DAY, addDays, toDate } from "./util.ts"
 import type { Workspace } from "./workspace.ts"
 
@@ -29,7 +40,19 @@ export const DEFAULT_DISPLAY: Display = {
   subIssues: true,
   emptyGroups: false,
   completed: "week",
-  props: ["id", "status", "priority", "labels", "project", "cycle", "estimate", "due", "links", "subissues", "assignee"],
+  props: [
+    "id",
+    "status",
+    "priority",
+    "labels",
+    "project",
+    "cycle",
+    "estimate",
+    "due",
+    "links",
+    "subissues",
+    "assignee",
+  ],
 }
 
 // Filtering
@@ -72,7 +95,8 @@ function fieldValues(ws: Workspace, issue: Issue, field: FilterField, today: str
     case "relation": {
       const values: string[] = []
       if (isBlocked(ws, issue)) values.push("blocked")
-      if (ws.where("relations", "issueId", issue.id).some((relation) => relation.type === "blocks")) values.push("blocking")
+      if (ws.where("relations", "issueId", issue.id).some((relation) => relation.type === "blocks"))
+        values.push("blocking")
       if (issue.parentId) values.push("sub")
       if (ws.where("issues", "parentId", issue.id).some(isLive)) values.push("parent")
       if (ws.where("links", "issueId", issue.id).some((link) => link.kind === "pr")) values.push("pr")
@@ -145,9 +169,11 @@ export function compareIssues(ws: Workspace, orderBy: OrderBy): (a: Issue, b: Is
     case "created":
       return (a, b) => b.createdAt - a.createdAt
     case "due":
-      return (a, b) => lastWhenNull(a.dueDate, b.dueDate) || priorityRank(a.priority) - priorityRank(b.priority) || manual(a, b)
+      return (a, b) =>
+        lastWhenNull(a.dueDate, b.dueDate) || priorityRank(a.priority) - priorityRank(b.priority) || manual(a, b)
     case "estimate":
-      return (a, b) => lastWhenNull(a.estimate === null ? null : -a.estimate, b.estimate === null ? null : -b.estimate) || manual(a, b)
+      return (a, b) =>
+        lastWhenNull(a.estimate === null ? null : -a.estimate, b.estimate === null ? null : -b.estimate) || manual(a, b)
     case "title":
       return (a, b) => a.title.localeCompare(b.title)
     case "status":
@@ -190,7 +216,13 @@ const LAST = "\uffff"
 function statusGroup(status: Status): GroupValue {
   const order = ["started", "unstarted", "backlog", "triage", "completed", "canceled"].indexOf(status.category)
   const position = String(Math.round(1000 - status.position)).padStart(6, "0")
-  return { key: status.name.toLowerCase(), name: status.name, hue: status.hue, category: status.category, rank: `${order}${position}` }
+  return {
+    key: status.name.toLowerCase(),
+    name: status.name,
+    hue: status.hue,
+    category: status.category,
+    rank: `${order}${position}`,
+  }
 }
 
 function groupValues(ws: Workspace, issue: Issue, by: GroupBy): GroupValue[] {
@@ -208,7 +240,9 @@ function groupValues(ws: Workspace, issue: Issue, by: GroupBy): GroupValue[] {
     }
     case "priority": {
       const entry = PRIORITIES.find((priority) => priority.value === issue.priority)!
-      return [{ key: String(entry.value), name: entry.name, hue: null, category: null, rank: priorityRank(entry.value) }]
+      return [
+        { key: String(entry.value), name: entry.name, hue: null, category: null, rank: priorityRank(entry.value) },
+      ]
     }
     case "project":
       return named(ws.get("projects", issue.projectId))
@@ -220,7 +254,9 @@ function groupValues(ws: Workspace, issue: Issue, by: GroupBy): GroupValue[] {
     case "cycle": {
       const cycle = ws.get("cycles", issue.cycleId)
       if (!cycle) return [none]
-      return [{ key: cycle.id, name: cycleName(cycle), hue: null, category: null, rank: `${cycle.startDate}${cycle.number}` }]
+      return [
+        { key: cycle.id, name: cycleName(cycle), hue: null, category: null, rank: `${cycle.startDate}${cycle.number}` },
+      ]
     }
     case "label": {
       const labels = issueLabels(ws, issue)
@@ -233,7 +269,15 @@ function groupValues(ws: Workspace, issue: Issue, by: GroupBy): GroupValue[] {
     case "parent": {
       const parent = ws.get("issues", issue.parentId)
       if (!parent) return [none]
-      return [{ key: parent.id, name: `${issueKey(ws, parent)} ${parent.title}`, hue: null, category: null, rank: parent.title.toLowerCase() }]
+      return [
+        {
+          key: parent.id,
+          name: `${issueKey(ws, parent)} ${parent.title}`,
+          hue: null,
+          category: null,
+          rank: parent.title.toLowerCase(),
+        },
+      ]
     }
   }
 }
@@ -259,12 +303,23 @@ function emptyGroupValues(ws: Workspace, by: GroupBy, teamIds: Set<string>): Gro
     return ws
       .all("users")
       .filter((user) => user.active)
-      .map((user) => ({ key: user.id, name: user.name, hue: user.hue, category: null, rank: user.id === ws.me.id ? "" : user.name.toLowerCase() }))
+      .map((user) => ({
+        key: user.id,
+        name: user.name,
+        hue: user.hue,
+        category: null,
+        rank: user.id === ws.me.id ? "" : user.name.toLowerCase(),
+      }))
   }
   return []
 }
 
-function groupIssues(ws: Workspace, issues: Issue[], by: GroupBy, seed: GroupValue[]): (IssueGroup & { rank: number | string })[] {
+function groupIssues(
+  ws: Workspace,
+  issues: Issue[],
+  by: GroupBy,
+  seed: GroupValue[],
+): (IssueGroup & { rank: number | string })[] {
   const groups = new Map<string, IssueGroup & { rank: number | string }>()
   const ensure = (value: GroupValue) => {
     let group = groups.get(value.key)
@@ -316,7 +371,12 @@ export function queryIssues(ws: Workspace, query: IssueQuery): IssueResult {
   const teamIds = new Set(base.map((issue) => issue.teamId))
   // A status board always shows its columns, because an empty column is a place to move cards to.
   const keepEmpty = display.emptyGroups || (display.layout === "board" && display.groupBy === "status")
-  const groups = groupIssues(ws, found, display.groupBy, keepEmpty ? emptyGroupValues(ws, display.groupBy, teamIds) : [])
+  const groups = groupIssues(
+    ws,
+    found,
+    display.groupBy,
+    keepEmpty ? emptyGroupValues(ws, display.groupBy, teamIds) : [],
+  )
   if (display.subGroupBy !== "none" && display.subGroupBy !== display.groupBy) {
     for (const group of groups) group.groups = groupIssues(ws, group.issues, display.subGroupBy, [])
   }
@@ -364,7 +424,12 @@ const RELATION_FILTERS: [string, string][] = [
 /** The choices a filter field offers. `teamId` narrows team-specific values. */
 export function filterOptions(ws: Workspace, field: FilterField, teamId: string | null): FilterOption[] {
   const plain = (value: string, name: string): FilterOption => ({ value, name, hue: null, category: null })
-  const row = (item: { id: string; name: string; hue: Hue }): FilterOption => ({ value: item.id, name: item.name, hue: item.hue, category: null })
+  const row = (item: { id: string; name: string; hue: Hue }): FilterOption => ({
+    value: item.id,
+    name: item.name,
+    hue: item.hue,
+    category: null,
+  })
   const people = () => [
     plain("me", "Me"),
     ...ws
@@ -383,7 +448,12 @@ export function filterOptions(ws: Workspace, field: FilterField, teamId: string 
       }))
     }
     case "category":
-      return Object.entries(CATEGORY_NAMES).map(([value, name]) => ({ value, name, hue: null, category: value as StatusCategory }))
+      return Object.entries(CATEGORY_NAMES).map(([value, name]) => ({
+        value,
+        name,
+        hue: null,
+        category: value as StatusCategory,
+      }))
     case "priority":
       return PRIORITIES.map((entry) => plain(String(entry.value), entry.name))
     case "assignee":
@@ -392,13 +462,23 @@ export function filterOptions(ws: Workspace, field: FilterField, teamId: string 
     case "subscriber":
       return people()
     case "label":
-      return [plain("none", "No label"), ...ws.all("labels").filter((label) => label.teamId === null || teamId === null || label.teamId === teamId).map(row)]
+      return [
+        plain("none", "No label"),
+        ...ws
+          .all("labels")
+          .filter((label) => label.teamId === null || teamId === null || label.teamId === teamId)
+          .map(row),
+      ]
     case "project":
       return [plain("none", "No project"), ...ws.all("projects").map(row)]
     case "milestone":
       return [
         plain("none", "No milestone"),
-        ...ws.all("milestones").map((milestone) => plain(milestone.id, `${milestone.name} · ${ws.get("projects", milestone.projectId)?.name ?? ""}`)),
+        ...ws
+          .all("milestones")
+          .map((milestone) =>
+            plain(milestone.id, `${milestone.name} · ${ws.get("projects", milestone.projectId)?.name ?? ""}`),
+          ),
       ]
     case "cycle":
       return [
@@ -414,7 +494,10 @@ export function filterOptions(ws: Workspace, field: FilterField, teamId: string 
     case "team":
       return ws.all("teams").map(row)
     case "estimate":
-      return [plain("none", "No estimate"), ...["1", "2", "3", "5", "8", "13"].map((value) => plain(value, `${value} points`))]
+      return [
+        plain("none", "No estimate"),
+        ...["1", "2", "3", "5", "8", "13"].map((value) => plain(value, `${value} points`)),
+      ]
     case "relation":
       return RELATION_FILTERS.map(([value, name]) => plain(value, name))
     case "due":
@@ -429,7 +512,14 @@ export function filterOptions(ws: Workspace, field: FilterField, teamId: string 
     case "created":
     case "updated":
     case "completed":
-      return [plain("1d", "1 day ago"), plain("3d", "3 days ago"), plain("7d", "1 week ago"), plain("14d", "2 weeks ago"), plain("30d", "1 month ago"), plain("90d", "3 months ago")]
+      return [
+        plain("1d", "1 day ago"),
+        plain("3d", "3 days ago"),
+        plain("7d", "1 week ago"),
+        plain("14d", "2 weeks ago"),
+        plain("30d", "1 month ago"),
+        plain("90d", "3 months ago"),
+      ]
     case "text":
       return []
   }
@@ -445,6 +535,11 @@ export function describeRule(ws: Workspace, rule: FilterRule): { field: string; 
   })
   const unique = [...new Set(names)]
   const value = unique.length > 2 ? `${unique.length} selected` : unique.join(" or ") || "…"
-  const op = { is: definition.kind === "text" ? "contains" : "is", not: definition.kind === "text" ? "does not contain" : "is not", before: "before", after: "after" }
+  const op = {
+    is: definition.kind === "text" ? "contains" : "is",
+    not: definition.kind === "text" ? "does not contain" : "is not",
+    before: "before",
+    after: "after",
+  }
   return { field: definition.name, op: op[rule.op], value }
 }

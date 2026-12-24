@@ -41,7 +41,8 @@ export function maintainCycles(ws: Workspace, now: number): void {
     "Rolled cycles over",
     () => {
       for (const team of teams) {
-        while (teamCycles(ws, team.id).filter((cycle) => cyclePhase(cycle, today) === "upcoming").length < UPCOMING) addCycle(ws, team, today)
+        while (teamCycles(ws, team.id).filter((cycle) => cyclePhase(cycle, today) === "upcoming").length < UPCOMING)
+          addCycle(ws, team, today)
         const current = teamCycles(ws, team.id).find((cycle) => cyclePhase(cycle, today) === "current")
         for (const cycle of teamCycles(ws, team.id)) {
           if (cycle.completedAt !== null || cycle.endDate >= today) continue
@@ -58,9 +59,14 @@ export function maintainCycles(ws: Workspace, now: number): void {
   )
 }
 
-export function updateCycle(ws: Workspace, id: string, patch: Partial<Pick<Cycle, "name" | "startDate" | "endDate">>): void {
+export function updateCycle(
+  ws: Workspace,
+  id: string,
+  patch: Partial<Pick<Cycle, "name" | "startDate" | "endDate">>,
+): void {
   const cycle = ws.get("cycles", id)
   if (!cycle) throw new Error(`There is no cycle with id ${id}`)
-  if ((patch.startDate ?? cycle.startDate) > (patch.endDate ?? cycle.endDate)) throw new Error("A cycle cannot end before it starts")
+  if ((patch.startDate ?? cycle.startDate) > (patch.endDate ?? cycle.endDate))
+    throw new Error("A cycle cannot end before it starts")
   ws.transact(`Edited ${cycleName(cycle)}`, () => ws.update("cycles", id, patch))
 }

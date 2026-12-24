@@ -4,7 +4,13 @@ import { homedir } from "node:os"
 import { dirname, join } from "node:path"
 import { TABLES, TABLE_NAMES, type ColumnKind, type TableName, type Tables } from "./schema.ts"
 
-const SQL_TYPES: Record<ColumnKind, string> = { text: "TEXT", int: "INTEGER", real: "REAL", bool: "INTEGER", json: "TEXT" }
+const SQL_TYPES: Record<ColumnKind, string> = {
+  text: "TEXT",
+  int: "INTEGER",
+  real: "REAL",
+  bool: "INTEGER",
+  json: "TEXT",
+}
 const quote = (name: string) => `"${name}"`
 
 /** Text columns that full-text search covers, by table. */
@@ -49,7 +55,9 @@ export function openDb(path: string): Database {
 
 function migrateTable(db: Database, table: TableName): void {
   const columns = Object.entries(TABLES[table]) as [string, ColumnKind][]
-  const definitions = columns.map(([name, kind]) => `${quote(name)} ${SQL_TYPES[kind]}${name === "id" ? " PRIMARY KEY" : ""}`)
+  const definitions = columns.map(
+    ([name, kind]) => `${quote(name)} ${SQL_TYPES[kind]}${name === "id" ? " PRIMARY KEY" : ""}`,
+  )
   db.run(`CREATE TABLE IF NOT EXISTS ${table} (${definitions.join(", ")})`)
   const existing = new Set(
     db
@@ -73,7 +81,9 @@ function createSearchIndex(db: Database, table: SearchedTable): void {
   )
   db.run(`CREATE TRIGGER IF NOT EXISTS ${index}_insert AFTER INSERT ON ${table} BEGIN ${add} END`)
   db.run(`CREATE TRIGGER IF NOT EXISTS ${index}_delete AFTER DELETE ON ${table} BEGIN ${remove} END`)
-  db.run(`CREATE TRIGGER IF NOT EXISTS ${index}_update AFTER UPDATE OF ${columns} ON ${table} BEGIN ${remove} ${add} END`)
+  db.run(
+    `CREATE TRIGGER IF NOT EXISTS ${index}_update AFTER UPDATE OF ${columns} ON ${table} BEGIN ${remove} ${add} END`,
+  )
 }
 
 type SqlValue = string | number | null
@@ -93,7 +103,8 @@ function decode(kind: ColumnKind, value: SqlValue): unknown {
 
 export function decodeRow<T extends TableName>(table: T, raw: Record<string, SqlValue>): Tables[T] {
   const row: Record<string, unknown> = {}
-  for (const [name, kind] of Object.entries(TABLES[table]) as [string, ColumnKind][]) row[name] = decode(kind, raw[name] ?? null)
+  for (const [name, kind] of Object.entries(TABLES[table]) as [string, ColumnKind][])
+    row[name] = decode(kind, raw[name] ?? null)
   return row as unknown as Tables[T]
 }
 

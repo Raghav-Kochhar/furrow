@@ -262,7 +262,12 @@ export class Workspace {
   }
 
   /** Restores only the fields that the change touched, so later edits to other fields survive an undo. */
-  private applyInverse<T extends TableName>(change: { table: T; id: string; before: Tables[T] | null; after: Tables[T] | null }): void {
+  private applyInverse<T extends TableName>(change: {
+    table: T
+    id: string
+    before: Tables[T] | null
+    after: Tables[T] | null
+  }): void {
     const { table, id, before, after } = change
     const exists = this.rows[table].has(id)
     if (before === null) {
@@ -274,7 +279,11 @@ export class Workspace {
         const key = field as keyof Tables[T]
         return !same(before[key], after[key])
       })
-      this.update(table, id, Object.fromEntries(fields.map((field) => [field, before[field as keyof Tables[T]]])) as Partial<Tables[T]>)
+      this.update(
+        table,
+        id,
+        Object.fromEntries(fields.map((field) => [field, before[field as keyof Tables[T]]])) as Partial<Tables[T]>,
+      )
     }
   }
 
@@ -322,7 +331,9 @@ export class Workspace {
         this.db.run(`DELETE FROM ${table}`)
         for (const row of tables[table]) writeRow(this.db, table, row as Tables[typeof table])
       }
-      this.db.query("INSERT INTO log (at, actorId, label, rows) VALUES (?, ?, ?, NULL)").run(Date.now(), this.actorId, label)
+      this.db
+        .query("INSERT INTO log (at, actorId, label, rows) VALUES (?, ?, ?, NULL)")
+        .run(Date.now(), this.actorId, label)
     })()
     this.undoStack = []
     this.redoStack = []

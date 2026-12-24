@@ -56,7 +56,12 @@ export type IssuePatch = Partial<
 function statusTimes(issue: Pick<Issue, "startedAt" | "completedAt" | "canceledAt">, status: Status, now: number) {
   const { category } = status
   return {
-    startedAt: category === "started" ? (issue.startedAt ?? now) : category === "completed" || category === "canceled" ? issue.startedAt : null,
+    startedAt:
+      category === "started"
+        ? (issue.startedAt ?? now)
+        : category === "completed" || category === "canceled"
+          ? issue.startedAt
+          : null,
     completedAt: category === "completed" ? (issue.completedAt ?? now) : null,
     canceledAt: category === "canceled" ? (issue.canceledAt ?? now) : null,
   }
@@ -78,7 +83,9 @@ export function createIssue(ws: Workspace, input: NewIssue): Issue {
       const now = Date.now()
       const status = ws.get("statuses", input.statusId) ?? defaultStatus(ws, input.teamId)
       const milestone = ws.get("milestones", input.milestoneId)
-      const lowest = ws.where("issues", "teamId", input.teamId).reduce((min, issue) => Math.min(min, issue.sortOrder), 0)
+      const lowest = ws
+        .where("issues", "teamId", input.teamId)
+        .reduce((min, issue) => Math.min(min, issue.sortOrder), 0)
       const issue = ws.insert("issues", {
         id: newId("iss"),
         teamId: input.teamId,
@@ -134,7 +141,19 @@ function isAncestor(ws: Workspace, candidateId: string, issueId: string): boolea
 }
 
 /** Fields whose changes appear in the issue history. */
-const TRACKED = ["teamId", "title", "statusId", "priority", "assigneeId", "estimate", "dueDate", "cycleId", "projectId", "milestoneId", "parentId"] as const
+const TRACKED = [
+  "teamId",
+  "title",
+  "statusId",
+  "priority",
+  "assigneeId",
+  "estimate",
+  "dueDate",
+  "cycleId",
+  "projectId",
+  "milestoneId",
+  "parentId",
+] as const
 
 function patchIssue(ws: Workspace, issue: Issue, patch: IssuePatch): void {
   const now = Date.now()
@@ -171,8 +190,10 @@ function patchIssue(ws: Workspace, issue: Issue, patch: IssuePatch): void {
     recordActivity(ws, "issue", issue.id, field, textOf(issue[field]), textOf(saved[field]))
   }
   if (saved.description !== issue.description) recordActivity(ws, "issue", issue.id, "description", null, null)
-  for (const id of saved.labelIds) if (!issue.labelIds.includes(id)) recordActivity(ws, "issue", issue.id, "label", null, id)
-  for (const id of issue.labelIds) if (!saved.labelIds.includes(id)) recordActivity(ws, "issue", issue.id, "label", id, null)
+  for (const id of saved.labelIds)
+    if (!issue.labelIds.includes(id)) recordActivity(ws, "issue", issue.id, "label", null, id)
+  for (const id of issue.labelIds)
+    if (!saved.labelIds.includes(id)) recordActivity(ws, "issue", issue.id, "label", id, null)
 
   if (saved.assigneeId !== issue.assigneeId && saved.assigneeId) notifyIssue(ws, saved, "assigned")
   if (saved.statusId !== issue.statusId) {
@@ -189,7 +210,8 @@ function textOf(value: string | number | null): string | null {
 function notifyUnblocked(ws: Workspace, finished: Issue): void {
   for (const relation of ws.where("relations", "issueId", finished.id)) {
     const blocked = ws.get("issues", relation.otherId)
-    if (relation.type === "blocks" && blocked && !isBlocked(ws, blocked)) notifyIssue(ws, blocked, "unblocked", issueKey(ws, finished))
+    if (relation.type === "blocks" && blocked && !isBlocked(ws, blocked))
+      notifyIssue(ws, blocked, "unblocked", issueKey(ws, finished))
   }
 }
 
@@ -206,19 +228,27 @@ function describePatch(ws: Workspace, issues: Issue[], patch: IssuePatch): strin
   if (patch.teamId) return `Moved ${subject} to ${ws.get("teams", patch.teamId)?.name}`
   if (patch.statusId) return `Moved ${subject} to ${ws.get("statuses", patch.statusId)?.name}`
   if (patch.priority !== undefined) return `Set ${subject} to ${priorityName(patch.priority).toLowerCase()}`
-  if (patch.assigneeId !== undefined) return patch.assigneeId ? `Assigned ${subject} to ${ws.get("users", patch.assigneeId)?.name}` : `Unassigned ${subject}`
+  if (patch.assigneeId !== undefined)
+    return patch.assigneeId
+      ? `Assigned ${subject} to ${ws.get("users", patch.assigneeId)?.name}`
+      : `Unassigned ${subject}`
   if (patch.estimate !== undefined) {
     const scale = ws.get("teams", issues[0]?.teamId)?.estimates ?? "linear"
-    return patch.estimate === null ? `Cleared the estimate of ${subject}` : `Estimated ${subject} at ${estimateName(scale, patch.estimate)}`
+    return patch.estimate === null
+      ? `Cleared the estimate of ${subject}`
+      : `Estimated ${subject} at ${estimateName(scale, patch.estimate)}`
   }
-  if (patch.dueDate !== undefined) return patch.dueDate ? `Set ${subject} due ${patch.dueDate}` : `Cleared the due date of ${subject}`
+  if (patch.dueDate !== undefined)
+    return patch.dueDate ? `Set ${subject} due ${patch.dueDate}` : `Cleared the due date of ${subject}`
   if (patch.cycleId !== undefined) {
     const cycle = ws.get("cycles", patch.cycleId)
     return cycle ? `Added ${subject} to ${cycleName(cycle)}` : `Removed ${subject} from its cycle`
   }
   if (patch.milestoneId) return `Added ${subject} to ${ws.get("milestones", patch.milestoneId)?.name}`
   if (patch.projectId !== undefined) {
-    return patch.projectId ? `Added ${subject} to ${ws.get("projects", patch.projectId)?.name}` : `Removed ${subject} from its project`
+    return patch.projectId
+      ? `Added ${subject} to ${ws.get("projects", patch.projectId)?.name}`
+      : `Removed ${subject} from its project`
   }
   if (patch.parentId !== undefined) {
     const parent = ws.get("issues", patch.parentId)
@@ -253,13 +283,21 @@ export function reorderIssue(ws: Workspace, id: string, previousId: string | nul
   const previous = ws.get("issues", previousId)?.sortOrder
   const next = ws.get("issues", nextId)?.sortOrder
   const sortOrder =
-    previous === undefined ? (next === undefined ? 0 : next - 1024) : next === undefined ? previous + 1024 : (previous + next) / 2
+    previous === undefined
+      ? next === undefined
+        ? 0
+        : next - 1024
+      : next === undefined
+        ? previous + 1024
+        : (previous + next) / 2
   ws.transact(`Moved ${issueKey(ws, ws.get("issues", id)!)}`, () => ws.update("issues", id, { sortOrder }))
 }
 
 function eachIssue(ws: Workspace, ids: string[], verb: string, change: (issue: Issue) => void): void {
   const issues = ids.flatMap((id) => ws.get("issues", id) ?? [])
-  ws.transact(`${verb} ${issues.length === 1 ? issueKey(ws, issues[0]!) : plural(issues.length, "issue")}`, () => issues.forEach(change))
+  ws.transact(`${verb} ${issues.length === 1 ? issueKey(ws, issues[0]!) : plural(issues.length, "issue")}`, () =>
+    issues.forEach(change),
+  )
 }
 
 export function archiveIssues(ws: Workspace, ids: string[]): void {
@@ -295,18 +333,37 @@ export function setSubscribed(ws: Workspace, ids: string[], subscribed: boolean)
 export function relateIssues(ws: Workspace, issueId: string, side: RelationSide, otherId: string): Relation {
   if (issueId === otherId) throw new Error("An issue cannot be related to itself")
   const reversed = side === "blocked_by" || side === "duplicated_by"
-  const type: RelationType = side === "blocked_by" || side === "blocks" ? "blocks" : side === "relates" ? "relates" : "duplicates"
+  const type: RelationType =
+    side === "blocked_by" || side === "blocks" ? "blocks" : side === "relates" ? "relates" : "duplicates"
   const [from, to] = reversed ? [otherId, issueId] : [issueId, otherId]
   const existing = ws
     .all("relations")
-    .find((relation) => relation.type === type && ((relation.issueId === from && relation.otherId === to) || (type === "relates" && relation.issueId === to && relation.otherId === from)))
+    .find(
+      (relation) =>
+        relation.type === type &&
+        ((relation.issueId === from && relation.otherId === to) ||
+          (type === "relates" && relation.issueId === to && relation.otherId === from)),
+    )
   if (existing) return existing
   const key = (id: string) => issueKey(ws, ws.get("issues", id)!)
   const verb = { blocks: "blocks", relates: "relates to", duplicates: "duplicates" }[type]
   return ws.transact(`${key(from)} ${verb} ${key(to)}`, () => {
-    const relation = ws.insert("relations", { id: newId("rel"), issueId: from, otherId: to, type, createdAt: Date.now() })
+    const relation = ws.insert("relations", {
+      id: newId("rel"),
+      issueId: from,
+      otherId: to,
+      type,
+      createdAt: Date.now(),
+    })
     recordActivity(ws, "issue", from, "relation", type, to)
-    recordActivity(ws, "issue", to, "relation", type === "blocks" ? "blocked_by" : type === "duplicates" ? "duplicated_by" : "relates", from)
+    recordActivity(
+      ws,
+      "issue",
+      to,
+      "relation",
+      type === "blocks" ? "blocked_by" : type === "duplicates" ? "duplicated_by" : "relates",
+      from,
+    )
     if (type === "duplicates") {
       const duplicate = ws.get("issues", from)!
       const canceled = duplicateStatus(ws, duplicate.teamId)
@@ -326,7 +383,9 @@ export function removeRelation(ws: Workspace, relationId: string): void {
   const relation = ws.get("relations", relationId)
   if (!relation) return
   const key = (id: string) => issueKey(ws, ws.get("issues", id)!)
-  ws.transact(`Removed the relation between ${key(relation.issueId)} and ${key(relation.otherId)}`, () => ws.remove("relations", relationId))
+  ws.transact(`Removed the relation between ${key(relation.issueId)} and ${key(relation.otherId)}`, () =>
+    ws.remove("relations", relationId),
+  )
 }
 
 // Triage
@@ -350,6 +409,12 @@ export function snoozeIssues(ws: Workspace, ids: string[], until: number | null)
 export function triageIssues(ws: Workspace, teamId: string, now: number): Issue[] {
   return ws
     .where("issues", "teamId", teamId)
-    .filter((issue) => issue.archivedAt === null && issue.deletedAt === null && categoryOf(ws, issue) === "triage" && (issue.snoozedUntil ?? 0) <= now)
+    .filter(
+      (issue) =>
+        issue.archivedAt === null &&
+        issue.deletedAt === null &&
+        categoryOf(ws, issue) === "triage" &&
+        (issue.snoozedUntil ?? 0) <= now,
+    )
     .toSorted((a, b) => b.createdAt - a.createdAt)
 }

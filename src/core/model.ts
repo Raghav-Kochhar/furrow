@@ -157,7 +157,14 @@ export function isLive(issue: Issue): boolean {
   return issue.archivedAt === null && issue.deletedAt === null
 }
 
-const CATEGORY_RANK: Record<StatusCategory, number> = { triage: 0, backlog: 1, unstarted: 2, started: 3, completed: 4, canceled: 5 }
+const CATEGORY_RANK: Record<StatusCategory, number> = {
+  triage: 0,
+  backlog: 1,
+  unstarted: 2,
+  started: 3,
+  completed: 4,
+  canceled: 5,
+}
 
 /** Workflow order: triage, backlog, unstarted, started, completed, canceled. */
 export function compareStatus(a: Status, b: Status): number {
@@ -175,7 +182,8 @@ export function firstStatus(ws: Workspace, teamId: string, category: StatusCateg
 
 /** Where a new issue starts: the first unstarted status, or the backlog. */
 export function defaultStatus(ws: Workspace, teamId: string): Status {
-  const status = firstStatus(ws, teamId, "unstarted") ?? firstStatus(ws, teamId, "backlog") ?? teamStatuses(ws, teamId)[0]
+  const status =
+    firstStatus(ws, teamId, "unstarted") ?? firstStatus(ws, teamId, "backlog") ?? teamStatuses(ws, teamId)[0]
   if (!status) throw new Error(`Team ${teamId} has no statuses`)
   return status
 }
@@ -210,7 +218,10 @@ export const RELATION_NAMES: Record<RelationSide, string> = {
 }
 
 /** Relations as seen from one issue, with the issue on the other side. */
-export function relationsOf(ws: Workspace, issueId: string): { relation: Relation; side: RelationSide; other: Issue }[] {
+export function relationsOf(
+  ws: Workspace,
+  issueId: string,
+): { relation: Relation; side: RelationSide; other: Issue }[] {
   const out: { relation: Relation; side: RelationSide; other: Issue }[] = []
   for (const relation of ws.where("relations", "issueId", issueId)) {
     const other = ws.get("issues", relation.otherId)
@@ -218,7 +229,8 @@ export function relationsOf(ws: Workspace, issueId: string): { relation: Relatio
   }
   for (const relation of ws.where("relations", "otherId", issueId)) {
     const other = ws.get("issues", relation.issueId)
-    const side = relation.type === "blocks" ? "blocked_by" : relation.type === "duplicates" ? "duplicated_by" : "relates"
+    const side =
+      relation.type === "blocks" ? "blocked_by" : relation.type === "duplicates" ? "duplicated_by" : "relates"
     if (other && other.deletedAt === null) out.push({ relation, side, other })
   }
   const order: RelationSide[] = ["blocked_by", "blocks", "duplicates", "duplicated_by", "relates"]

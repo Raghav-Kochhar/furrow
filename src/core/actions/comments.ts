@@ -6,7 +6,11 @@ import { notify, notifyIssue } from "./events.ts"
 
 /** People named with @handle in a text. */
 export function mentionedUsers(ws: Workspace, text: string): User[] {
-  const handles = new Set([...text.matchAll(/(?<![\w@])@([a-z0-9][a-z0-9._-]*)/gi)].map((match) => match[1]!.toLowerCase().replace(/[._-]+$/, "")))
+  const handles = new Set(
+    [...text.matchAll(/(?<![\w@])@([a-z0-9][a-z0-9._-]*)/gi)].map((match) =>
+      match[1]!.toLowerCase().replace(/[._-]+$/, ""),
+    ),
+  )
   return ws.all("users").filter((user) => handles.has(user.handle.toLowerCase()))
 }
 
@@ -55,7 +59,12 @@ export function addComment(ws: Workspace, input: NewComment): Comment {
       const saved = ws.update("issues", issue.id, { subscriberIds, updatedAt: Date.now() })
       notifyIssue(ws, saved, mentionsMe ? "mentioned" : "commented", preview, comment)
     } else if (mentionsMe) {
-      notify(ws, { kind: "mentioned", projectId: input.subject === "project" ? input.subjectId : null, commentId: comment.id, detail: preview })
+      notify(ws, {
+        kind: "mentioned",
+        projectId: input.subject === "project" ? input.subjectId : null,
+        commentId: comment.id,
+        detail: preview,
+      })
     }
     return comment
   })
@@ -76,7 +85,9 @@ export function deleteComment(ws: Workspace, id: string): void {
 }
 
 export function resolveComment(ws: Workspace, id: string, resolved: boolean): void {
-  ws.transact(resolved ? "Resolved a thread" : "Reopened a thread", () => ws.update("comments", id, { resolvedAt: resolved ? Date.now() : null }))
+  ws.transact(resolved ? "Resolved a thread" : "Reopened a thread", () =>
+    ws.update("comments", id, { resolvedAt: resolved ? Date.now() : null }),
+  )
 }
 
 export const REACTIONS = ["👍", "🎉", "❤️", "👀", "🚀", "😄", "🤔", "👎"] as const

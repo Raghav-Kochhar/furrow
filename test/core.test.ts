@@ -5,9 +5,27 @@ import { join } from "node:path"
 import { addComment } from "../src/core/actions/comments.ts"
 import { maintainCycles } from "../src/core/actions/cycles.ts"
 import { archiveIssues, createIssue, relateIssues, toggleLabel, updateIssues } from "../src/core/actions/issues.ts"
-import { createLabel, createTeam, createUser, createWorkspace, ensureAgent, inbox, linkPullRequest } from "../src/core/actions/organize.ts"
+import {
+  createLabel,
+  createTeam,
+  createUser,
+  createWorkspace,
+  ensureAgent,
+  inbox,
+  linkPullRequest,
+} from "../src/core/actions/organize.ts"
 import { createMilestone, createProject } from "../src/core/actions/projects.ts"
-import { currentCycle, findIssue, firstStatus, isBlocked, issueKey, mentionedIssues, statusOf, subIssues, teamCycles } from "../src/core/model.ts"
+import {
+  currentCycle,
+  findIssue,
+  firstStatus,
+  isBlocked,
+  issueKey,
+  mentionedIssues,
+  statusOf,
+  subIssues,
+  teamCycles,
+} from "../src/core/model.ts"
 import { DEFAULT_DISPLAY, NO_FILTER, queryIssues } from "../src/core/query.ts"
 import type { Display, Filter, Issue } from "../src/core/schema.ts"
 import { search } from "../src/core/search.ts"
@@ -25,8 +43,10 @@ function workspace(path = ":memory:"): Workspace {
 }
 
 const team = (ws: Workspace) => ws.all("teams")[0]!
-const make = (ws: Workspace, title: string, input: Partial<Issue> = {}) => createIssue(ws, { teamId: team(ws).id, title, ...input })
-const to = (ws: Workspace, category: "backlog" | "unstarted" | "started" | "completed" | "canceled") => firstStatus(ws, team(ws).id, category)!.id
+const make = (ws: Workspace, title: string, input: Partial<Issue> = {}) =>
+  createIssue(ws, { teamId: team(ws).id, title, ...input })
+const to = (ws: Workspace, category: "backlog" | "unstarted" | "started" | "completed" | "canceled") =>
+  firstStatus(ws, team(ws).id, category)!.id
 
 describe("transactions", () => {
   test("a failed change leaves memory and disk as they were", () => {
@@ -94,7 +114,9 @@ describe("two processes on one file", () => {
 
   test("both sides can create issues without reusing a number", () => {
     const [a, b] = pair()
-    const keys = [make(a, "One"), make(b, "Two"), make(a, "Three")].map((issue) => issueKey(a.get("issues", issue.id) ? a : b, issue))
+    const keys = [make(a, "One"), make(b, "Two"), make(a, "Three")].map((issue) =>
+      issueKey(a.get("issues", issue.id) ? a : b, issue),
+    )
     expect(keys).toEqual(["NAV-1", "NAV-2", "NAV-3"])
   })
 
@@ -106,7 +128,11 @@ describe("two processes on one file", () => {
     const issue = make(agent, "For you", { assigneeId: agent.me.id })
     addComment(agent, { subject: "issue", subjectId: issue.id, body: "Take a look @robin" })
     app.sync()
-    expect(inbox(app, Date.now() + 1000).map((item) => item.kind).toSorted()).toEqual(["assigned", "mentioned"])
+    expect(
+      inbox(app, Date.now() + 1000)
+        .map((item) => item.kind)
+        .toSorted(),
+    ).toEqual(["assigned", "mentioned"])
   })
 })
 
@@ -184,7 +210,15 @@ describe("issues", () => {
   test("a merged pull request completes its issue once", () => {
     const ws = workspace()
     const { id } = make(ws, "Fix drift")
-    const pr = { url: "https://example.test/1", title: "Fix drift", repo: "o/r", number: 1, branch: "x", checks: null, review: null }
+    const pr = {
+      url: "https://example.test/1",
+      title: "Fix drift",
+      repo: "o/r",
+      number: 1,
+      branch: "x",
+      checks: null,
+      review: null,
+    }
     linkPullRequest(ws, id, { ...pr, state: "open" })
     expect(statusOf(ws, ws.get("issues", id)!).category).toBe("started")
     linkPullRequest(ws, id, { ...pr, state: "merged" })
@@ -248,8 +282,13 @@ describe("queries", () => {
     make(ws, "Mine", { assigneeId: ws.me.id, priority: 1, dueDate: "2026-06-12" })
     make(ws, "Nobody's", { priority: 1, dueDate: "2026-07-20" })
     make(ws, "No date")
-    const rule = (field: Filter["rules"][number]["field"], op: Filter["rules"][number]["op"], ...values: string[]) => ({ field, op, values })
-    const list = (match: Filter["match"], ...rules: Filter["rules"]) => titles(run(ws, { match, rules }, { orderBy: "title" }, now).issues)
+    const rule = (field: Filter["rules"][number]["field"], op: Filter["rules"][number]["op"], ...values: string[]) => ({
+      field,
+      op,
+      values,
+    })
+    const list = (match: Filter["match"], ...rules: Filter["rules"]) =>
+      titles(run(ws, { match, rules }, { orderBy: "title" }, now).issues)
     expect(list("all", rule("priority", "is", "1"), rule("assignee", "is", "me"))).toEqual(["Mine"])
     expect(list("any", rule("assignee", "is", "me"), rule("due", "is", "none"))).toEqual(["Mine", "No date"])
     expect(list("all", rule("assignee", "not", "none"))).toEqual(["Mine"])
@@ -265,7 +304,10 @@ describe("queries", () => {
     make(ws, "Finished today", { statusId: to(ws, "completed") })
     archiveIssues(ws, [make(ws, "Archived").id])
     expect(titles(run(ws).issues)).toEqual(["Finished today"])
-    expect(titles(run(ws, NO_FILTER, { completed: "month", orderBy: "title" }).issues)).toEqual(["Finished long ago", "Finished today"])
+    expect(titles(run(ws, NO_FILTER, { completed: "month", orderBy: "title" }).issues)).toEqual([
+      "Finished long ago",
+      "Finished today",
+    ])
   })
 })
 
@@ -305,11 +347,16 @@ describe("text helpers", () => {
       "feb 31": null,
       soon: null,
     }
-    for (const [text, expected] of Object.entries(cases)) expect([text, parseDate(text, today)]).toEqual([text, expected])
+    for (const [text, expected] of Object.entries(cases))
+      expect([text, parseDate(text, today)]).toEqual([text, expected])
   })
 
   test("ages, due dates, slugs and fuzzy matches read well", () => {
-    expect(["2026-12-24", "2026-12-25", "2026-12-28", "2026-12-20", "2027-02-01"].map((date) => formatDue(date, "2026-12-24"))).toEqual(["Today", "Tomorrow", "Mon", "4d ago", "Feb 1 2027"])
+    expect(
+      ["2026-12-24", "2026-12-25", "2026-12-28", "2026-12-20", "2027-02-01"].map((date) =>
+        formatDue(date, "2026-12-24"),
+      ),
+    ).toEqual(["Today", "Tomorrow", "Mon", "4d ago", "Feb 1 2027"])
     expect(formatAge(0, 90 * 60_000)).toBe("1h")
     expect(slugify("Crème brûlée: fix the (very) long title that goes on and on", 24)).toBe("creme-brulee-fix-the")
     expect(fuzzy("gsi", "Go to status inbox")).not.toBeNull()
@@ -320,7 +367,8 @@ describe("text helpers", () => {
   test("issue keys are found inside branch names and titles", () => {
     const ws = workspace()
     const issue = make(ws, "One")
-    for (const text of ["robin/nav-1-fix", "NAV-1: fix", "fixes nav-1"]) expect(mentionedIssues(ws, text)).toEqual([issue])
+    for (const text of ["robin/nav-1-fix", "NAV-1: fix", "fixes nav-1"])
+      expect(mentionedIssues(ws, text)).toEqual([issue])
     for (const text of ["nav-12", "xnav-1", "NAV1"]) expect(mentionedIssues(ws, text)).toEqual([])
     expect(findIssue(ws, "nav-1")).toEqual(issue)
     expect(createUser(ws, { name: "Ines Okafor" }).handle).toBe("ines")

@@ -54,13 +54,25 @@ export function search(ws: Workspace, text: string, limit = 50): SearchHit[] {
   }
   const byKey = findIssue(ws, text)
   if (byKey && byKey.deletedAt === null) {
-    hits.set(byKey.id, { kind: "issue", id: byKey.id, passage: [{ text: byKey.title, hit: false }], source: "title", score: -Infinity })
+    hits.set(byKey.id, {
+      kind: "issue",
+      id: byKey.id,
+      passage: [{ text: byKey.title, hit: false }],
+      source: "title",
+      score: -Infinity,
+    })
   }
   const match = toMatch(text)
   if (match) {
     for (const raw of searchTable(ws, "issues", match, limit)) {
       const issue = ws.get("issues", raw.id)
-      if (issue && isLive(issue)) add("issue", raw.id, raw, raw.snippet.replaceAll(OPEN, "").replaceAll(CLOSE, "") === issue.title ? "title" : "body")
+      if (issue && isLive(issue))
+        add(
+          "issue",
+          raw.id,
+          raw,
+          raw.snippet.replaceAll(OPEN, "").replaceAll(CLOSE, "") === issue.title ? "title" : "body",
+        )
     }
     for (const raw of searchTable(ws, "comments", match, limit)) {
       const comment = ws.get("comments", raw.id)
