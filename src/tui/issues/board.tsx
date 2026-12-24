@@ -1,20 +1,15 @@
-import { useState } from "react"
 import { isOpen, issueKey, issueLabels, statusOf } from "../../core/model.ts"
 import type { IssueGroup } from "../../core/query.ts"
 import type { Display, Issue, IssueProp } from "../../core/schema.ts"
-import { clamp, toDate } from "../../core/util.ts"
-import { useNow, useServices, useSize, useTheme } from "../context.tsx"
+import { toDate } from "../../core/util.ts"
+import { useNow, useServices, useTheme } from "../context.tsx"
+import { Columns, type CardProps } from "../kit/columns.tsx"
 import { avatarSeg, dueSeg, labelSegs, priorityBar, projectGlyph, statusSeg } from "../kit/glyphs.ts"
 import { Line, wrapText, type Segs } from "../kit/line.tsx"
-import { VirtualList } from "../kit/virtual-list.tsx"
 import { mix } from "../theme/color.ts"
 import { groupIcon } from "./groups.ts"
 import { useGlow } from "./list.tsx"
 import { issueLinkSegs } from "./row.tsx"
-
-const MIN_COLUMN = 30
-/** Four rows of card and one of space. */
-const CARD_ROWS = 5
 
 interface BoardProps {
   groups: IssueGroup[]
@@ -28,103 +23,37 @@ interface BoardProps {
   onDrop: (issue: Issue, group: IssueGroup) => void
 }
 
+/** Issues as cards, with one column per group. */
 export function Board({ groups, display, column, row, selected, onPoint, onOpen, onDrop }: BoardProps) {
   const { ws } = useServices()
   const theme = useTheme()
-  const { width, height } = useSize()
-  const [dragged, setDragged] = useState<Issue | null>(null)
-  const [target, setTarget] = useState<string | null>(null)
-  const visible = clamp(Math.floor(width / MIN_COLUMN), 1, Math.max(1, groups.length))
-  const first = clamp(column - visible + 1, 0, Math.max(0, groups.length - visible))
-  // Keep the first columns in place until the cursor moves past them.
-  const start = column < visible ? 0 : first
-  const columnWidth = Math.floor((width - 1) / visible)
-  const finish = () => {
-    setDragged(null)
-    setTarget(null)
-  }
   return (
-    <box flexDirection="row" width={width} height={height} paddingLeft={1}>
-      {groups.slice(start, start + visible).map((group, i) => {
-        const index = start + i
-        const on = index === column
-        const more = i === visible - 1 && start + visible < groups.length ? groups.length - start - visible : 0
-        return (
-          <box
-            key={group.key}
-            flexDirection="column"
-            width={columnWidth}
-            height={height}
-            backgroundColor={dragged && target === group.key ? theme.marked : undefined}
-            onMouseOver={() => dragged && setTarget(group.key)}
-            onMouseDrop={() => {
-              if (dragged && !group.issues.includes(dragged)) onDrop(dragged, group)
-              finish()
-            }}
-          >
-            <Line
-              width={columnWidth - 1}
-              segs={[
-                groupIcon(ws, theme, display.groupBy, group),
-                { text: ` ${group.name}`, bold: true, fg: on ? theme.text : theme.soft, grow: true },
-                { text: ` ${group.issues.length}`, fg: theme.faint },
-                group.points > 0 && { text: ` · ${group.points} pts`, fg: theme.faint, drop: 1 },
-                more > 0 && { text: ` +${more} ▸`, fg: theme.accent },
-              ]}
-            />
-            <Line
-              width={columnWidth - 1}
-              segs={[{ text: on ? "━" : "─", grow: true, fill: true, fg: on ? theme.accent : theme.line }]}
-            />
-            <VirtualList
-              count={group.issues.length}
-              cursor={on ? row : -1}
-              width={columnWidth - 1}
-              height={height - 2}
-              rowHeight={CARD_ROWS}
-              render={(cardIndex, inner) => {
-                const issue = group.issues[cardIndex]!
-                return (
-                  <box
-                    flexDirection="column"
-                    width={inner}
-                    height={CARD_ROWS}
-                    onMouseDrag={() => dragged?.id !== issue.id && setDragged(issue)}
-                    onMouseDragEnd={finish}
-                  >
-                    <Card
-                      issue={issue}
-                      props={display.props}
-                      width={inner}
-                      cursor={on && cardIndex === row}
-                      selected={selected.has(issue.id)}
-                      lifted={dragged?.id === issue.id}
-                      onClick={() => onPoint(index, cardIndex)}
-                      onDoubleClick={() => onOpen(issue)}
-                    />
-                  </box>
-                )
-              }}
-            />
-          </box>
-        )
-      })}
-    </box>
+    <Columns
+      columns={groups.map((group) => ({
+        key: group.key,
+        icon: groupIcon(ws, theme, display.groupBy, group),
+        name: group.name,
+        cards: group.issues,
+        ...(group.points > 0 ? { note: `${group.points} pts` } : {}),
+      }))}
+      column={column}
+      row={row}
+      cardHeight={4}
+      card={(issue, card) => <Card issue={issue} props={display.props} selected={selected.has(issue.id)} {...card} />}
+      onPoint={onPoint}
+      onOpen={onOpen}
+      onDrop={(issue, to) => onDrop(issue, groups[to]!)}
+    />
   )
 }
 
-interface CardProps {
+interface IssueCardProps extends CardProps {
   issue: Issue
   props: readonly IssueProp[]
-  width: number
-  cursor: boolean
   selected: boolean
-  lifted: boolean
-  onClick: () => void
-  onDoubleClick: () => void
 }
 
-function Card({ issue, props, width, cursor, selected, lifted, onClick, onDoubleClick }: CardProps) {
+function Card({ issue, props, width, cursor, selected, lifted, onClick, onDoubleClick }: IssueCardProps) {
   const { ws } = useServices()
   const theme = useTheme()
   const now = useNow()

@@ -269,7 +269,7 @@ function Summary({ data, cycle, pace, split, width, height }: SummaryProps) {
               facetIcon(ws, theme, split, row),
               { text: ` ${row.name}`, grow: true, fg: row.key === "none" ? theme.faint : theme.text },
               { text: " " },
-              ...progressSegs(theme, progress, 10),
+              ...progressSegs(theme, progress, width < 36 ? 6 : 10),
               { text: formatValue(progress.done), width: number + 1, align: "right", bold: true },
               { text: ` / ${formatValue(row.total).padStart(number)}`, fg: theme.faint },
             ]}

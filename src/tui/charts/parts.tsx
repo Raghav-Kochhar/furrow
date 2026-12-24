@@ -99,9 +99,9 @@ export function Legend({ width, title, keys }: { width: number; title?: string; 
       segs={[
         title !== undefined && { text: `${title}   `, bold: true },
         ...keys.flatMap((key, i): Seg[] => [
-          { text: `${key.mark} `, fg: key.color, drop: i + 1 },
-          { text: `${key.name}${key.value === undefined ? "" : " "}`, fg: theme.soft, drop: i + 1 },
-          { text: `${key.value ?? ""}  `, bold: true, drop: i + 1 },
+          { text: `${i > 0 ? "  " : ""}${key.mark} `, fg: key.color, drop: i + 1 },
+          { text: key.name, fg: theme.soft, drop: i + 1 },
+          { text: key.value === undefined ? "" : ` ${key.value}`, bold: true, drop: i + 1 },
         ]),
       ]}
     />

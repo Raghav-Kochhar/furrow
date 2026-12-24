@@ -3,6 +3,7 @@ import { formatDate } from "../../core/util.ts"
 import { useTheme } from "../context.tsx"
 import { useProgress } from "../kit/motion.ts"
 import { textWidth } from "../kit/line.tsx"
+import { mix } from "../theme/color.ts"
 import type { Theme } from "../theme/themes.ts"
 import {
   ChartTable,
@@ -37,15 +38,15 @@ export function burnPlot(data: BurnData, theme: Theme, width: number, height: nu
   const colors = burnColors(theme)
 
   // The areas follow the straight line between two days, cell by cell.
-  const area = (values: readonly (number | null)[], color: string, rank: number) => {
+  const area = (values: readonly (number | null)[], draw: (x: number, value: number) => void) => {
     for (let x = 0; known >= 0 && x <= columnOf(known, count, width) >> 1; x++) {
       const at = Math.min(known, count < 2 ? 0 : ((x * 2 + 0.5) / (width * 2 - 1)) * (count - 1))
       const [from, to] = [values[Math.floor(at)]!, values[Math.ceil(at)]!]
-      plot.column(x, 1, (from + (to - from) * (at % 1)) * grow, color, rank)
+      draw(x, (from + (to - from) * (at % 1)) * grow)
     }
   }
-  area(data.started, colors.started, 1)
-  area(data.done, colors.done, 4)
+  area(data.started, (x, value) => plot.column(x, 1, value, colors.started, 1))
+  area(data.done, (x, value) => plot.wash(x, value, colors.done, colors.wash, 4))
 
   const dots = new Dots(width, height)
   const point = (index: number, value: number): [number, number] => [
@@ -74,6 +75,7 @@ function burnColors(theme: Theme) {
     scope: theme.text,
     started: theme.ramp[0]!,
     done: theme.accent,
+    wash: mix(theme.accent, theme.bg, 0.45),
     target: theme.faint,
     projected: theme.accent,
   }

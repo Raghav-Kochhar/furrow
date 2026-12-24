@@ -60,7 +60,12 @@ segment. A line always fills its width, so right-aligned parts just come after t
 **Lists.** `<VirtualList>` draws only what is visible and keeps the cursor in view. Rows show the cursor with
 `bg={theme.cursor}` and a "▸" or bold title, and picked rows with `theme.marked`. `useCursor(ids, useMemory(key, START))` from
 `kit/cursor.ts` is the cursor of every list of rows with ids: it has the movement keys and goes to the nearest row when its
-own disappears. `<Split pane>` from `kit/split.tsx` puts a preview next to the list, or below it on a narrow screen.
+own disappears. `<Split pane>` from `kit/split.tsx` puts a preview next to the list, or below it on a narrow screen. The
+wheel scrolls the list first and the page around it once the list is at its end. Areas that scroll by themselves show the
+`<Scrollbar>` from `kit/virtual-list.tsx`.
+
+**Boards.** `<Columns>` from `kit/columns.tsx` draws cards in columns with their headings, scrolls to the column with the
+cursor and moves cards by dragging. Give it the columns, the rows per card, and a function that draws one card.
 
 **Long pages.** `<Page id>` with `<Stop id commands>` parts from `kit/page.tsx`: the cursor moves between the parts and the
 page scrolls along. Content the cursor skips goes in `<Aside>`. Give the main action of a stop the key `return` and a hint.

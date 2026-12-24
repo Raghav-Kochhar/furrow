@@ -18,6 +18,7 @@ import {
   spreadRows,
 } from "../src/tui/charts/plot.ts"
 import { Tile } from "../src/tui/charts/tile.tsx"
+import type { Painter } from "../src/tui/kit/canvas.tsx"
 import { themeById } from "../src/tui/theme/themes.ts"
 import { openApp, type Harness } from "../tools/harness.tsx"
 
@@ -88,6 +89,19 @@ describe("blocks", () => {
     plot.column(0, 1, 5, "front")
     plot.column(1, 1, 0.1, "front")
     expect(plot.lines()).toEqual(["▄  ", "▅▁ "])
+  })
+
+  test("an area has its line at the bottom or the top of a cell, and keeps what is behind it", () => {
+    const plot = new Plot(3, 2, 16)
+    plot.column(1, 1, 16, "back")
+    plot.wash(0, 8, "line", "area", 1)
+    plot.wash(1, 11, "line", "area", 1)
+    plot.wash(2, 0, "line", "area", 1)
+    expect(plot.lines()).toEqual([" ▂ ", "▆█ "])
+    const drawn: unknown[] = []
+    plot.paint({ text: (...args: unknown[]) => drawn.push(args) } as unknown as Painter, 0, 0)
+    expect(drawn).toContainEqual([1, 0, "▂", "line", { bg: "back" }])
+    expect(drawn).toContainEqual([0, 1, "▆", "area", { bg: "line" }])
   })
 
   test("a sparkline scales to its largest value", () => {
@@ -206,7 +220,7 @@ const projectData = (count: number, value: number): ProjectBurnup => {
 
 test("the burn chart draws the areas, the scope and the projection", () => {
   const plot = burnPlot(cycleData([0, 4, null, null], 8, 8), themeById("loam"), 8, 4, 8)
-  expect(plot.lines()).toEqual(["⠉⠉⠉   ⠄⠈", "  █⡀⠐⠂  ", " █▆⠄    ", "▂⠂⠁     "])
+  expect(plot.lines()).toEqual(["⠉⠉⠉   ⠄⠈", "  █⡀⠐⠂  ", " █▆⠄    ", "▂▆⠁     "])
 })
 
 const charts: Record<string, (size: { width: number; height: number; table: boolean }) => ReactNode> = {

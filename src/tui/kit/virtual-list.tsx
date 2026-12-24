@@ -40,7 +40,9 @@ export function VirtualList({ count, cursor, width, height, rowHeight = 1, rende
     if (!event.scroll || (event.scroll.direction !== "up" && event.scroll.direction !== "down")) return
     const step = Math.max(1, Math.round(3 / rowHeight)) * (event.scroll.direction === "up" ? -1 : 1)
     const next = clamp(top.current + step, 0, last)
+    // At its end the list passes the wheel on, so that the page around it scrolls.
     if (next === top.current) return
+    event.stopPropagation()
     top.current = next
     redraw((n) => n + 1)
   }
@@ -60,17 +62,15 @@ export function VirtualList({ count, cursor, width, height, rowHeight = 1, rende
   )
 }
 
-function Scrollbar({
-  height,
-  first,
-  visible,
-  count,
-}: {
+interface ScrollbarProps {
   height: number
   first: number
   visible: number
   count: number
-}) {
+}
+
+/** Shows which part of `count` rows is in view. */
+export function Scrollbar({ height, first, visible, count }: ScrollbarProps) {
   const theme = useTheme()
   const size = Math.max(1, Math.round((visible / count) * height))
   const start = Math.round((first / Math.max(1, count - visible)) * (height - size))

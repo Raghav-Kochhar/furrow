@@ -179,6 +179,22 @@ export class Plot {
     }
   }
 
+  /** One cell of a quiet area with a thin line as its upper edge. The line is at the bottom or the top of a cell. */
+  wash(x: number, value: number, line: string, color: string, rank: number): void {
+    const height = eighths(value, this.top, this.height)
+    const full = Math.floor((height + 2) / 8)
+    for (let i = 0; i < full; i++) this.put(x, this.height - 1 - i, { char: "█", fg: color, rank })
+    if (height > full * 8) {
+      const row = this.height - 1 - full
+      const behind = this.cells.get(row * this.width + x)
+      // An area behind that fills most of the cell keeps it, or the line would cut a notch into it.
+      this.put(x, row, { char: "▂", fg: line, rank, ...(behind && behind.char >= "▄" ? { bg: behind.fg } : {}) })
+    } else if (full > 0) {
+      // Below a line at the top of its cell comes the area, so the line is the background above a shorter block.
+      this.put(x, this.height - full, { char: "▆", fg: color, bg: line, rank })
+    }
+  }
+
   /** The row of Braille dots for a value, on the same scale as the columns. */
   dotRow(value: number): number {
     const dots = this.height * 4

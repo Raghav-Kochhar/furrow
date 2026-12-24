@@ -7,6 +7,7 @@ import { useSize, useTheme, useToday, useWorkspace } from "../../context.tsx"
 import { avatarSeg, healthSegs, projectGlyph } from "../../kit/glyphs.ts"
 import { Canvas, type Painter } from "../../kit/canvas.tsx"
 import { Line, cutText, textWidth, type Seg, type Segs } from "../../kit/line.tsx"
+import { Scrollbar } from "../../kit/virtual-list.tsx"
 import { mix } from "../../theme/color.ts"
 import type { Theme } from "../../theme/themes.ts"
 import type { Plan, Shift } from "./plan.ts"
@@ -57,7 +58,6 @@ export function RoadmapChart({ rows, lines, scale, side, corner = [], detail = "
   const theme = useTheme()
   const today = useToday()
   const { width, height } = useSize()
-  const chart = width - side
   const body = height - HEADER
   const top = useRef(0)
 
@@ -72,6 +72,8 @@ export function RoadmapChart({ rows, lines, scale, side, corner = [], detail = "
   if (at) top.current = clamp(top.current, at.y + lines + 1 - body, at.y - 1)
   top.current = clamp(top.current, 0, Math.max(0, total - body))
   const first = top.current
+  const scrollable = total > body
+  const chart = width - side - (scrollable ? 1 : 0)
   /** The row at a height, and which of its lines that is. */
   const rowAt = (y: number) => {
     const found = placed.findLast((entry) => entry.y <= y + first)
@@ -161,6 +163,11 @@ export function RoadmapChart({ rows, lines, scale, side, corner = [], detail = "
           onMouseDragEnd={on.onRelease}
         />
       </box>
+      {scrollable && (
+        <box paddingTop={HEADER} height={height}>
+          <Scrollbar height={body} first={first} visible={body} count={total} />
+        </box>
+      )}
     </box>
   )
 }
@@ -281,11 +288,15 @@ function paintProject(
     painter.text(to < 0 ? 2 : width - text.length - 2, y, text, theme.faint)
     return
   }
+  /** The last cell of the bar and the line to its projected end. */
+  const end = plan.projected === null ? to : Math.max(to, lastCellOf(scale, plan.projected))
   for (const cell of cells) {
     // The first cell covers the shaded weekend behind it, so the surface there has to be the real one.
     const weekend = !chosen && scale.cells >= 2 && isWeekend(Math.floor(scale.left + cell.x / scale.cells))
     const color = (tone: Tone) => (tone === "ground" && weekend ? theme.hover : tones[tone])
-    painter.text(cell.x, y, cell.char, color(cell.ink), cell.paper === "ground" ? {} : { bg: color(cell.paper) })
+    // The line to the projected end starts at a whole cell, and the bar reaches up to it.
+    const char = end > to && cell.x === to && cell.paper === "ground" ? "█" : cell.char
+    painter.text(cell.x, y, char, color(cell.ink), cell.paper === "ground" ? {} : { bg: color(cell.paper) })
   }
   /** The bar behind a mark on it, and a color that shows up there. */
   const behind = (x: number) => {
@@ -295,14 +306,9 @@ function paintProject(
     return { bg: tones[tone], ink: tone === "done" ? theme.bg : hue }
   }
 
-  let edge = to + 1
-  if (plan.projected !== null) {
-    const end = lastCellOf(scale, plan.projected)
-    if (end >= edge) {
-      const whisker = `${"─".repeat(end - edge)}┤`.slice(0, Math.max(0, width - edge))
-      painter.text(edge, y, whisker, mix(theme.bg, hue, 0.7))
-      edge = end + 1
-    }
+  if (end > to) {
+    const whisker = `${"─".repeat(end - to - 1)}┤`.slice(0, Math.max(0, width - to - 1))
+    painter.text(to + 1, y, whisker, mix(theme.bg, hue, 0.7))
   }
   const crossing = behind(now)
   if (crossing) painter.text(now, y, "│", crossing.ink, { bg: crossing.bg })
@@ -313,8 +319,8 @@ function paintProject(
   }
 
   if (chosen && from - dates[0].length - 1 >= 0) painter.text(from - dates[0].length - 1, y, dates[0], theme.soft)
-  if (chosen && edge + 1 + dates[1].length <= width) painter.text(edge + 1, y, dates[1], theme.text, { bold: true })
-  const percentX = edge + 1 + (chosen ? dates[1].length + 1 : 0)
+  if (chosen && end + 2 + dates[1].length <= width) painter.text(end + 2, y, dates[1], theme.text, { bold: true })
+  const percentX = end + 2 + (chosen ? dates[1].length + 1 : 0)
   if (percentX + percent.length <= width) painter.text(percentX, y, percent, theme.faint)
   if (from < 0) painter.text(0, y, "◂", behind(0)!.ink, { bg: behind(0)!.bg })
   if (to >= width) {
