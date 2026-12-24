@@ -1,9 +1,10 @@
 // Drives the real app with key presses against the sample workspace.
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { ensureAgent } from "../src/core/actions/organize.ts"
+import { createView, ensureAgent } from "../src/core/actions/organize.ts"
 import { updateIssues } from "../src/core/actions/issues.ts"
 import { findIssue, firstStatus, issueKey, statusOf } from "../src/core/model.ts"
+import { DEFAULT_DISPLAY, NO_FILTER } from "../src/core/query.ts"
 import type { Issue } from "../src/core/schema.ts"
 import type { Workspace } from "../src/core/workspace.ts"
 import { openApp, type Harness, type HarnessOptions } from "../tools/harness.tsx"
@@ -215,6 +216,24 @@ test("screens fit from a small terminal to a very wide one", async () => {
 })
 
 describe("order and undo", () => {
+  test("alt with the arrows moves an issue on the screen, also in a reversed order", async () => {
+    await open({
+      start: (ws) => {
+        const display = { ...DEFAULT_DISPLAY, groupBy: "none", orderBy: "manual", descending: true } as const
+
+        const view = createView(ws, { name: "Reversed", teamId: null, filter: NO_FILTER, display })
+        return { name: "view", viewId: view.id }
+      },
+    })
+    const keys = () => [...app.frame().matchAll(/[▸ ]([A-Z]{3}-\d+) /g)].map((match) => match[1]!)
+    await app.press("j")
+    const [first, second, third] = keys()
+    await app.press("alt+up")
+    expect(keys().slice(0, 3)).toEqual([second!, first!, third!])
+    await app.press("alt+down")
+    expect(keys().slice(0, 3)).toEqual([first!, second!, third!])
+  })
+
   test("undo says why it cannot bring back what somebody else changed since", async () => {
     await open()
     const issue = current()

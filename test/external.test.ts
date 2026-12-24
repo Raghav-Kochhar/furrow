@@ -5,6 +5,7 @@ import {
   createLabel,
   createTeam,
   createWorkspace,
+  deleteStatus,
   linkPullRequest,
   removeLink,
   updateStatus,
@@ -140,10 +141,10 @@ describe("rules that hold for every caller", () => {
     expect(statusOf(ws, ws.get("issues", id)!).category).toBe("completed")
   })
 
-  test("the last status of a type cannot change its type", () => {
+  test("the last status of a type has to stay", () => {
     const { ws, nav } = setup()
     const done = firstStatus(ws, nav.id, "completed")!
-    expect(() => updateStatus(ws, done.id, { category: "started" })).toThrow("only status of its type")
+    expect(() => deleteStatus(ws, done.id)).toThrow("only status of its type")
     updateStatus(ws, done.id, { name: "Shipped" })
     expect(ws.get("statuses", done.id)!.name).toBe("Shipped")
   })

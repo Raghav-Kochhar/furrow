@@ -191,8 +191,11 @@ export function IssueBrowser({
     const siblings = row?.kind === "issue" ? row.group.issues : []
     const at = issue ? siblings.indexOf(issue) : -1
     if (!issue || at < 0 || !siblings[at + by]) return
-    const [previous, next] = by < 0 ? [siblings[at - 2], siblings[at - 1]] : [siblings[at + 1], siblings[at + 2]]
-    ui.perform(() => reorderIssue(ws, issue.id, previous?.id ?? null, next?.id ?? null))
+    const above = siblings[by < 0 ? at - 2 : at + 1]?.id ?? null
+    const below = siblings[by < 0 ? at - 1 : at + 2]?.id ?? null
+    ui.perform(() =>
+      display.descending ? reorderIssue(ws, issue.id, below, above) : reorderIssue(ws, issue.id, above, below),
+    )
   }
   const create = () => {
     const team = teamId ?? defaults?.teamId ?? issue?.teamId ?? ws.all("teams")[0]!.id

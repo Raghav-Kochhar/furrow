@@ -2,6 +2,7 @@ import { INITIATIVE_STATUSES, healthName, projectMilestones, projectStatusName }
 import type { Health, Initiative, Milestone, Project, Update } from "../schema.ts"
 import { addDays, newId, plural } from "../util.ts"
 import type { Workspace } from "../workspace.ts"
+import { removeCommentsOn } from "./comments.ts"
 import { notify, recordActivity } from "./events.ts"
 import { removeFavorites } from "./organize.ts"
 
@@ -58,17 +59,18 @@ export function updateProject(ws: Workspace, id: string, patch: ProjectPatch): v
   const label = moved ? `Moved ${project.name} to ${projectStatusName(patch.status!)}` : `Edited ${project.name}`
   ws.transact(label, () => {
     const now = ws.now()
+    const before = ws.get("projects", id)!
     const completedAt = patch.status
       ? patch.status === "completed"
-        ? (project.completedAt ?? now)
+        ? (before.completedAt ?? now)
         : null
-      : project.completedAt
-    if (ws.update("projects", id, { ...patch, completedAt }) === project) return
+      : before.completedAt
+    if (ws.update("projects", id, { ...patch, completedAt }) === before) return
     const saved = ws.update("projects", id, { updatedAt: now })
     for (const field of TRACKED) {
-      if (saved[field] === project[field]) continue
+      if (saved[field] === before[field]) continue
       const text = (value: string | number | null) => (value === null ? null : String(value))
-      recordActivity(ws, "project", id, field, text(project[field]), text(saved[field]))
+      recordActivity(ws, "project", id, field, text(before[field]), text(saved[field]))
     }
   })
 }
@@ -184,7 +186,7 @@ export function editUpdate(ws: Workspace, id: string, health: Health, body: stri
 
 /** Removes an update together with its comments. */
 function removeUpdate(ws: Workspace, id: string): void {
-  for (const comment of ws.where("comments", "subjectId", id)) ws.remove("comments", comment.id)
+  removeCommentsOn(ws, id)
   ws.remove("updates", id)
 }
 
@@ -234,10 +236,13 @@ export function updateInitiative(
   })
 }
 
-/** Deletes an initiative. Its projects stay. */
+/** Deletes an initiative. Its projects and documents stay. */
 export function deleteInitiative(ws: Workspace, id: string): void {
   ws.transact(`Deleted the initiative ${ws.get("initiatives", id)?.name}`, () => {
     for (const update of ws.where("updates", "subjectId", id)) removeUpdate(ws, update.id)
+    for (const document of ws.where("documents", "initiativeId", id))
+      ws.update("documents", document.id, { initiativeId: null })
+    removeCommentsOn(ws, id)
     removeFavorites(ws, id)
     ws.remove("initiatives", id)
   })

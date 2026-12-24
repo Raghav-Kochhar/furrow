@@ -129,7 +129,7 @@ export interface Activity {
   subject: SubjectType
   subjectId: string
   actorId: string
-  /** The field that changed, or "created", "archived", "relation", "link" and similar events. */
+  /** The field that changed, or "created", "archived", "relation", "unrelated", "link" and similar events. */
   field: string
   from: string | null
   to: string | null

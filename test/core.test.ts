@@ -2,28 +2,35 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { addComment } from "../src/core/actions/comments.ts"
-import { maintainCycles } from "../src/core/actions/cycles.ts"
+import { addComment, deleteComment } from "../src/core/actions/comments.ts"
+import { maintainCycles, updateCycle } from "../src/core/actions/cycles.ts"
 import {
   archiveIssues,
   createIssue,
   deleteIssues,
   relateIssues,
+  removeRelation,
+  reorderIssue,
   toggleLabel,
   updateIssues,
 } from "../src/core/actions/issues.ts"
 import {
+  createDocument,
   createLabel,
   createStatus,
   createTeam,
   createUser,
   createWorkspace,
+  deleteLabel,
   deleteStatus,
+  deleteTemplate,
   ensureAgent,
   inbox,
   linkPullRequest,
+  saveTemplate,
+  updateLabel,
 } from "../src/core/actions/organize.ts"
-import { createMilestone, createProject } from "../src/core/actions/projects.ts"
+import { createInitiative, createMilestone, createProject, deleteInitiative } from "../src/core/actions/projects.ts"
 import {
   currentCycle,
   everyRow,
@@ -36,7 +43,7 @@ import {
   subIssues,
   teamCycles,
 } from "../src/core/model.ts"
-import { DEFAULT_DISPLAY, NO_FILTER, filterOptions, queryIssues } from "../src/core/query.ts"
+import { DEFAULT_DISPLAY, NO_FILTER, describeRule, filterOptions, queryIssues } from "../src/core/query.ts"
 import type { Display, Filter, Issue } from "../src/core/schema.ts"
 import { search } from "../src/core/search.ts"
 import { DAY, dateMs, formatAge, formatDue, fuzzy, parseDate, slugify, toDate } from "../src/core/util.ts"
@@ -267,6 +274,47 @@ describe("issues", () => {
     expect(statusOf(ws, ws.get("issues", copy.id)!).name).toBe("Duplicate")
   })
 
+  test("a finished issue does not come back as unblocked, and history says when a relation ends", () => {
+    const ws = workspace()
+    const [blocker, blocked] = [make(ws, "Blocker"), make(ws, "Blocked", { statusId: to(ws, "completed") })]
+    updateIssues(ws, [blocked.id], { assigneeId: ws.me.id })
+    const relation = relateIssues(ws, blocker.id, "blocks", blocked.id)
+    ws.actorId = ensureAgent(ws, "Helper").id
+    updateIssues(ws, [blocker.id], { statusId: to(ws, "completed") })
+    expect(inbox(ws, Date.now()).map((item) => item.kind)).toEqual(["status"])
+    removeRelation(ws, relation.id)
+    expect(ws.where("activities", "subjectId", blocked.id).at(-1)).toMatchObject({
+      field: "unrelated",
+      from: blocker.id,
+    })
+  })
+
+  test("an issue that changes teams leaves its old cycle, also when the chosen cycle does not fit", () => {
+    const ws = workspace()
+    const apps = createTeam(ws, { key: "APP", name: "Apps" })
+    maintainCycles(ws, Date.now())
+    const cycle = currentCycle(ws, team(ws).id, toDate(Date.now()))!
+    const { id } = make(ws, "Wrong team", { cycleId: cycle.id })
+    updateIssues(ws, [id], { teamId: apps.id, cycleId: cycle.id })
+    expect(ws.get("issues", id)!.cycleId).toBeNull()
+  })
+
+  test("an issue can always be moved between two others", () => {
+    const ws = workspace()
+    const [last, middle, first] = ["Last", "Middle", "First"].map((title) => make(ws, title))
+    const order = () =>
+      ws
+        .all("issues")
+        .toSorted((a, b) => a.sortOrder - b.sortOrder)
+        .map((issue) => issue.title)
+    let [near, moving] = [middle!, last!]
+    for (let i = 0; i < 80; i++) {
+      reorderIssue(ws, moving.id, first!.id, near.id)
+      expect(order()).toEqual(["First", moving.title, near.title])
+      ;[near, moving] = [moving, near]
+    }
+  })
+
   test("a milestone brings its project along, and leaving the project clears it", () => {
     const ws = workspace()
     const project = createProject(ws, { name: "Routing", teamIds: [team(ws).id] })
@@ -301,6 +349,55 @@ describe("issues", () => {
   })
 })
 
+describe("deleting what is in use", () => {
+  test("a comment takes its notifications along, and undo brings both back", () => {
+    const ws = workspace()
+    const issue = make(ws, "Discussed", { assigneeId: ws.me.id })
+    ws.actorId = ensureAgent(ws, "Helper").id
+    const comment = addComment(ws, { subject: "issue", subjectId: issue.id, body: "Look @robin" })
+    expect(inbox(ws, Date.now())).toHaveLength(1)
+    deleteComment(ws, comment.id)
+    expect(inbox(ws, Date.now())).toHaveLength(0)
+    ws.undo()
+    expect(inbox(ws, Date.now())).toHaveLength(1)
+  })
+
+  test("the documents of an initiative stay without it", () => {
+    const ws = workspace()
+    const initiative = createInitiative(ws, { name: "Offshore" })
+    const document = createDocument(ws, { title: "Plan", initiativeId: initiative.id })
+    deleteInitiative(ws, initiative.id)
+    expect(ws.get("documents", document.id)!.initiativeId).toBeNull()
+  })
+
+  test("a label that joins a group leaves one label of the group on each issue", () => {
+    const ws = workspace()
+    const [small, large] = [createLabel(ws, { name: "Small", group: "Size" }), createLabel(ws, { name: "Large" })]
+    const { id } = make(ws, "Sized", { labelIds: [small.id, large.id] })
+    updateLabel(ws, large.id, { group: "Size" })
+    expect(ws.get("issues", id)!.labelIds).toEqual([large.id])
+  })
+
+  test("a filter names a label that is gone, and a new template goes last", () => {
+    const ws = workspace()
+    const label = createLabel(ws, { name: "Old" })
+    deleteLabel(ws, label.id)
+    expect(describeRule(ws, { field: "label", op: "is", values: [label.id] }).value).toBe("a deleted label")
+    const fields = { title: "", description: "", priority: 0, labelIds: [], assigneeId: null } as const
+    const save = (name: string) =>
+      saveTemplate(ws, {
+        teamId: team(ws).id,
+        name,
+        description: "",
+        fields: { ...fields, labelIds: [], projectId: null, estimate: null },
+      })
+    const first = save("First")
+    const second = save("Second")
+    deleteTemplate(ws, first.id)
+    expect(save("Third").position).toBeGreaterThan(second.position)
+  })
+})
+
 describe("cycles", () => {
   test("an ended cycle closes and its open issues move on", () => {
     const ws = workspace()
@@ -320,6 +417,18 @@ describe("cycles", () => {
     const { version } = ws
     maintainCycles(ws, later)
     expect(ws.version).toBe(version)
+  })
+
+  test("work waits in the last cycle during a pause and moves on when the next cycle begins", () => {
+    const ws = workspace()
+    maintainCycles(ws, dateMs("2026-03-04"))
+    const [first, second] = teamCycles(ws, team(ws).id)
+    const { id } = make(ws, "Open", { cycleId: first!.id })
+    updateCycle(ws, second!.id, { startDate: "2026-03-18" })
+    maintainCycles(ws, dateMs("2026-03-16"))
+    expect(ws.get("issues", id)!.cycleId).toBe(first!.id)
+    maintainCycles(ws, dateMs("2026-03-18"))
+    expect(ws.get("issues", id)!.cycleId).toBe(second!.id)
   })
 
   test("a team that was away for months gets a cycle for this week", () => {

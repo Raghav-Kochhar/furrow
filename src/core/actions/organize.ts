@@ -171,11 +171,10 @@ function sibling(ws: Workspace, status: Status): Status {
   return other
 }
 
-export function updateStatus(ws: Workspace, id: string, patch: Partial<Omit<Status, "id" | "teamId">>): void {
+export function updateStatus(ws: Workspace, id: string, patch: Partial<Pick<Status, "name" | "hue">>): void {
   const status = ws.get("statuses", id)
   if (!status) return
   if (patch.name !== undefined && !patch.name.trim()) throw new Error("A status needs a name")
-  if (patch.category && patch.category !== status.category) sibling(ws, status)
   ws.transact(`Edited the status ${status.name}`, () => ws.update("statuses", id, patch))
 }
 
@@ -221,9 +220,14 @@ export function createLabel(ws: Workspace, input: Pick<Label, "name"> & Partial<
   )
 }
 
-export function updateLabel(ws: Workspace, id: string, patch: Partial<Omit<Label, "id">>): void {
+export function updateLabel(ws: Workspace, id: string, patch: Partial<Omit<Label, "id" | "teamId">>): void {
   if (patch.name !== undefined && !patch.name.trim()) throw new Error("A label needs a name")
-  ws.transact(`Edited the label ${ws.get("labels", id)?.name}`, () => ws.update("labels", id, patch))
+  ws.transact(`Edited the label ${ws.get("labels", id)?.name}`, () => {
+    ws.update("labels", id, patch)
+    // In its new group the label may meet another one on the same issue, and only one can stay.
+    if (patch.group)
+      for (const issue of ws.where("issues", "labelIds", id)) updateIssues(ws, [issue.id], { labelIds: issue.labelIds })
+  })
 }
 
 export function deleteLabel(ws: Workspace, id: string): void {
@@ -361,7 +365,8 @@ export function saveTemplate(ws: Workspace, input: Omit<Template, "id" | "positi
   if (!input.name.trim()) throw new Error("A template needs a name")
   return ws.transact(`Saved the template ${input.name}`, () => {
     if (input.id) return ws.update("templates", input.id, { ...input, id: input.id })
-    const position = ws.where("templates", "teamId", input.teamId).length
+    const siblings = ws.where("templates", "teamId", input.teamId)
+    const position = siblings.reduce((max, template) => Math.max(max, template.position), -1) + 1
     return ws.insert("templates", { ...input, id: newId("tpl"), position })
   })
 }

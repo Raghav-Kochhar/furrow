@@ -155,6 +155,8 @@ function sentence(ws: Workspace, issue: Issue, { field, from, to, actorId, creat
       return to === null ? `took it out of ${other(from)}` : `made it a sub-issue of ${other(to)}`
     case "link":
       return `linked ${to}`
+    case "unrelated":
+      return `removed the relation to ${other(from)}`
     case "relation":
       return {
         blocks: `marked it as blocking ${other(to)}`,

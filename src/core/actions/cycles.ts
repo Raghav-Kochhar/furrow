@@ -44,10 +44,12 @@ export function maintainCycles(ws: Workspace, now: number): void {
         while (teamCycles(ws, team.id).filter((cycle) => cyclePhase(cycle, today) === "upcoming").length < UPCOMING)
           addCycle(ws, team, today)
         const current = teamCycles(ws, team.id).find((cycle) => cyclePhase(cycle, today) === "current")
+        // In a pause between two cycles the last one stays open, so that its work moves on when the next one begins.
+        if (!current) continue
         for (const cycle of teamCycles(ws, team.id)) {
           if (cycle.completedAt !== null || cycle.endDate >= today) continue
           for (const issue of cycleIssues(ws, cycle.id)) {
-            if (!isOpen(ws, issue) || !current) continue
+            if (!isOpen(ws, issue)) continue
             ws.update("issues", issue.id, { cycleId: current.id })
             // The issue moved when the new cycle began, even if nobody opened the app that day.
             const movedAt = Math.max(issue.createdAt, dateMs(current.startDate))

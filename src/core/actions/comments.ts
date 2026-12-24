@@ -81,9 +81,19 @@ export function editComment(ws: Workspace, id: string, body: string): void {
 /** Deletes a comment and its replies. */
 export function deleteComment(ws: Workspace, id: string): void {
   ws.transact("Deleted a comment", () => {
-    for (const reply of ws.where("comments", "parentId", id)) ws.remove("comments", reply.id)
-    ws.remove("comments", id)
+    for (const reply of ws.where("comments", "parentId", id)) removeComment(ws, reply.id)
+    removeComment(ws, id)
   })
+}
+
+function removeComment(ws: Workspace, id: string): void {
+  for (const item of ws.where("notifications", "commentId", id)) ws.remove("notifications", item.id)
+  ws.remove("comments", id)
+}
+
+/** Removes the comments on something that is about to be deleted. */
+export function removeCommentsOn(ws: Workspace, subjectId: string): void {
+  for (const comment of ws.where("comments", "subjectId", subjectId)) removeComment(ws, comment.id)
 }
 
 export function resolveComment(ws: Workspace, id: string, resolved: boolean): void {
@@ -96,13 +106,11 @@ export const REACTIONS = ["👍", "🎉", "❤️", "👀", "🚀", "😄", "�
 
 /** Adds or removes the current actor's reaction on a comment or a status update. */
 export function toggleReaction(ws: Workspace, table: "comments" | "updates", id: string, emoji: string): void {
-  const row = ws.get(table, id)
-  if (!row) return
-  const users = row.reactions[emoji] ?? []
-  const mine = users.includes(ws.actorId)
-  const { [emoji]: _, ...rest } = row.reactions
-  const next = mine ? users.filter((user) => user !== ws.actorId) : [...users, ws.actorId]
+  const mine = ws.get(table, id)?.reactions[emoji]?.includes(ws.actorId)
   ws.transact(mine ? `Removed ${emoji}` : `Reacted with ${emoji}`, () => {
+    const { [emoji]: users = [], ...rest } = ws.get(table, id)!.reactions
+    const others = users.filter((user) => user !== ws.actorId)
+    const next = mine ? others : [...others, ws.actorId]
     ws.update(table, id, { reactions: next.length ? { ...rest, [emoji]: next } : rest })
   })
 }

@@ -6,11 +6,14 @@ import {
   estimateName,
   firstStatus,
   isBlocked,
+  isLive,
+  isOpen,
   issueKey,
   priorityName,
   teamStatuses,
   type RelationSide,
 } from "../model.ts"
+import { compareIssues } from "../query.ts"
 import type { Issue, Relation, RelationType, Status } from "../schema.ts"
 import { newId, plural } from "../util.ts"
 import type { Workspace } from "../workspace.ts"
@@ -93,9 +96,7 @@ export function createIssue(ws: Workspace, input: NewIssue): Issue {
       const now = ws.now()
       const status = ws.get("statuses", input.statusId) ?? defaultStatus(ws, input.teamId)
       const milestone = ws.get("milestones", input.milestoneId)
-      const lowest = ws
-        .where("issues", "teamId", input.teamId)
-        .reduce((min, issue) => Math.min(min, issue.sortOrder), 0)
+      const lowest = ws.all("issues").reduce((min, issue) => Math.min(min, issue.sortOrder), 0)
       const issue = ws.insert("issues", {
         id: newId("iss"),
         teamId: input.teamId,
@@ -169,10 +170,12 @@ function patchIssue(ws: Workspace, issue: Issue, patch: IssuePatch): void {
   const now = ws.now()
   const next: Partial<Issue> = { ...patch }
 
+  const cycle = ws.get("cycles", patch.cycleId)
+  if (cycle && cycle.teamId !== (patch.teamId ?? issue.teamId)) delete next.cycleId
   if (patch.teamId && patch.teamId !== issue.teamId) {
     next.number = takeNumber(ws, patch.teamId)
     next.statusId = matchStatus(ws, patch.teamId, ws.get("statuses", patch.statusId ?? issue.statusId)!).id
-    next.cycleId = patch.cycleId ?? null
+    next.cycleId ??= null
     next.labelIds = patch.labelIds ?? issue.labelIds
   }
   if (next.labelIds) next.labelIds = cleanLabels(ws, next.teamId ?? issue.teamId, next.labelIds)
@@ -183,8 +186,6 @@ function patchIssue(ws: Workspace, issue: Issue, patch: IssuePatch): void {
     if (status.id !== issue.statusId) Object.assign(next, statusTimes(issue, status, now))
     if (status.category !== "triage") next.snoozedUntil = null
   }
-  const cycle = ws.get("cycles", next.cycleId)
-  if (cycle && cycle.teamId !== (next.teamId ?? issue.teamId)) delete next.cycleId
   if (next.milestoneId) next.projectId = ws.get("milestones", next.milestoneId)!.projectId
   else if (next.projectId !== undefined && next.projectId !== issue.projectId) next.milestoneId = null
   if (next.parentId && isAncestor(ws, issue.id, next.parentId)) {
@@ -221,7 +222,7 @@ function textOf(value: string | number | null): string | null {
 function notifyUnblocked(ws: Workspace, finished: Issue): void {
   for (const relation of ws.where("relations", "issueId", finished.id)) {
     const blocked = ws.get("issues", relation.otherId)
-    if (relation.type === "blocks" && blocked && !isBlocked(ws, blocked))
+    if (relation.type === "blocks" && blocked && isLive(blocked) && isOpen(ws, blocked) && !isBlocked(ws, blocked))
       notifyIssue(ws, blocked, "unblocked", issueKey(ws, finished))
   }
 }
@@ -278,7 +279,8 @@ export function toggleLabel(ws: Workspace, ids: string[], labelId: string): void
   const remove = issues.every((issue) => issue.labelIds.includes(labelId))
   const subject = issues.length === 1 ? issueKey(ws, issues[0]!) : plural(issues.length, "issue")
   ws.transact(remove ? `Removed ${label.name} from ${subject}` : `Labeled ${subject} ${label.name}`, () => {
-    for (const issue of issues) {
+    for (const { id } of issues) {
+      const issue = ws.get("issues", id)!
       const others = issue.labelIds.filter((id) => id !== labelId)
       patchIssue(ws, issue, { labelIds: remove ? others : [...others, labelId] })
     }
@@ -287,23 +289,27 @@ export function toggleLabel(ws: Workspace, ids: string[], labelId: string): void
 
 /** Places an issue between two neighbors in a manually ordered list. */
 export function reorderIssue(ws: Workspace, id: string, previousId: string | null, nextId: string | null): void {
-  const previous = ws.get("issues", previousId)?.sortOrder
-  const next = ws.get("issues", nextId)?.sortOrder
-  const sortOrder =
-    previous === undefined
-      ? next === undefined
-        ? 0
-        : next - 1024
-      : next === undefined
-        ? previous + 1024
-        : (previous + next) / 2
-  ws.transact(`Moved ${issueKey(ws, ws.get("issues", id)!)}`, () => ws.update("issues", id, { sortOrder }))
+  const orderOf = (issueId: string | null) => ws.get("issues", issueId)?.sortOrder
+  const place = () => {
+    const previous = orderOf(previousId)
+    const next = orderOf(nextId)
+    if (previous === undefined) return next === undefined ? 0 : next - 1024
+    return next === undefined ? previous + 1024 : (previous + next) / 2
+  }
+  ws.transact(`Moved ${issueKey(ws, ws.get("issues", id)!)}`, () => {
+    // After many moves to the same place there is no number left between the neighbors.
+    if ([orderOf(previousId), orderOf(nextId)].includes(place()))
+      ws.all("issues")
+        .toSorted(compareIssues(ws, "manual"))
+        .forEach((issue, i) => ws.update("issues", issue.id, { sortOrder: i * 1024 }))
+    ws.update("issues", id, { sortOrder: place() })
+  })
 }
 
 function eachIssue(ws: Workspace, ids: string[], verb: string, change: (issue: Issue) => void): void {
   const issues = ids.flatMap((id) => ws.get("issues", id) ?? [])
   ws.transact(`${verb} ${issues.length === 1 ? issueKey(ws, issues[0]!) : plural(issues.length, "issue")}`, () =>
-    issues.forEach(change),
+    issues.forEach(({ id }) => change(ws.get("issues", id)!)),
   )
 }
 
@@ -411,9 +417,12 @@ export function removeRelation(ws: Workspace, relationId: string): void {
   const relation = ws.get("relations", relationId)
   if (!relation) return
   const key = (id: string) => issueKey(ws, ws.get("issues", id)!)
-  ws.transact(`Removed the relation between ${key(relation.issueId)} and ${key(relation.otherId)}`, () =>
-    ws.remove("relations", relationId),
-  )
+  const { issueId, otherId } = relation
+  ws.transact(`Removed the relation between ${key(issueId)} and ${key(otherId)}`, () => {
+    recordActivity(ws, "issue", issueId, "unrelated", otherId, null)
+    recordActivity(ws, "issue", otherId, "unrelated", issueId, null)
+    ws.remove("relations", relationId)
+  })
 }
 
 // Triage
