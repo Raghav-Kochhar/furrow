@@ -886,6 +886,7 @@ const closedWithoutWork: IssueSeed[] = [
   },
   {
     title: "Pick any color for the route line",
+    gone: "deleted",
     status: "canceled",
     priority: 4,
     size: 2,
@@ -893,6 +894,7 @@ const closedWithoutWork: IssueSeed[] = [
   },
   {
     title: "Rewrite the tile cache in native code",
+    gone: "archived",
     status: "canceled",
     priority: 3,
     who: "mateo",

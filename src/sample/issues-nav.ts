@@ -876,6 +876,7 @@ Before deciding, try a small version: expansion only, one fixed polar, no land t
   },
   {
     title: "Interpolate polars with smooth curves",
+    gone: "archived",
     status: "canceled",
     priority: 4,
     who: "ines",

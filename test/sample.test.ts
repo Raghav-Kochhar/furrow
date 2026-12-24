@@ -113,7 +113,9 @@ describe.each(Object.entries(MOMENTS))("the sample on %s", (_, date) => {
         if ((row.createdAt ?? 0) > now || (row.updatedAt ?? 0) > now) wrong.push(`${table} ${row.id} is in the future`)
       }
     }
+    expect(ws.all("issues").filter((issue) => issue.archivedAt || issue.deletedAt)).toHaveLength(6)
     for (const issue of ws.all("issues")) {
+      if ((issue.archivedAt ?? issue.deletedAt ?? 0) > now) wrong.push(`${issue.title} was put away in the future`)
       const finishedAt = issue.completedAt ?? issue.canceledAt
       const times = [issue.createdAt, issue.startedAt, finishedAt, issue.updatedAt].filter((time) => time !== null)
       if (times.some((time, i) => i > 0 && time < times[i - 1]!)) wrong.push(`${issue.title}: ${times}`)

@@ -521,6 +521,11 @@ export function buildSample(now: number, issues: Record<TeamKey, IssueSeed[]> = 
     }
     to.createdAt = Math.min(to.createdAt, from.finishedAt - Math.floor(between(3, 30)) * HOUR)
   }
+  for (const { seed, row, finishedAt } of plans) {
+    if (!seed.gone) continue
+    if (finishedAt === null) throw new Error(`The issue "${seed.title}" has to be finished before it can be put away`)
+    row[seed.gone === "archived" ? "archivedAt" : "deletedAt"] = Math.min(now - HOUR, finishedAt + 2 * DAY)
+  }
   // Work on a parent starts with its first sub-issue.
   for (const { parent, createdAt, startedAt } of plans) {
     if (!parent) continue

@@ -800,6 +800,7 @@ What I do not know is how well this holds in a strong cross current, where cours
   },
   {
     title: "Fill the whole enclosure with epoxy",
+    gone: "archived",
     status: "canceled",
     priority: 3,
     who: "freya",

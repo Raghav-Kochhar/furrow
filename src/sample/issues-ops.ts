@@ -842,6 +842,7 @@ No data was lost. We took a backup by hand within the hour.`,
   // Closed without work
   {
     title: "Build our own queue for incoming model runs",
+    gone: "archived",
     status: "canceled",
     priority: 3,
     who: "omar",
@@ -866,6 +867,7 @@ No data was lost. We took a backup by hand within the hour.`,
   },
   {
     title: "Send forecast packs by email to boats at sea",
+    gone: "deleted",
     status: "canceled",
     priority: 4,
     by: "dev",

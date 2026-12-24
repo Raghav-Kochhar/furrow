@@ -9,11 +9,12 @@
   },
   "scripts": {
     "start": "bun src/main.ts",
+    "build": "bun tools/build.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "lint": "oxlint",
-    "fmt": "oxfmt",
-    "fmt:check": "oxfmt --check"
+    "lint": "oxlint src test tools",
+    "fmt": "oxfmt src test tools",
+    "fmt:check": "oxfmt --check src test tools"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",

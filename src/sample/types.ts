@@ -41,6 +41,8 @@ export interface IssueSeed {
   pr?: { number: number; state: LinkState; checks?: LinkChecks; review?: LinkReview }
   /** A plain link, such as a design file or a vendor data sheet. Use example.com or example.org addresses. */
   link?: { title: string; url: string }
+  /** Put away after it was finished, so that the archive and the trash have something to show. */
+  gone?: "archived" | "deleted"
   /** A name that other issues use to refer to this one. Unique across all teams. */
   ref?: string
   /** Refs of issues that this one blocks. */
