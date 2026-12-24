@@ -129,7 +129,9 @@ export function createIssue(ws: Workspace, input: NewIssue): Issue {
       })
       recordActivity(ws, "issue", issue.id, "created", null, null)
       if (issue.assigneeId) notifyIssue(ws, issue, "assigned")
-      return issue
+      if (!issue.repeat || issue.completedAt === null) return issue
+      continueSeries(ws, issue)
+      return ws.get("issues", issue.id)!
     },
   )
 }
@@ -224,7 +226,9 @@ function patchIssue(ws: Workspace, issue: Issue, patch: IssuePatch): Issue | und
 /** Creates the issue that follows a finished one. It takes over the repeating, so each series has one open issue. */
 function continueSeries(ws: Workspace, done: Issue): Issue {
   const dueDate = nextDue(done.dueDate, done.repeat!, toDate(ws.now()))
-  const { id, subscriberIds } = createIssue(ws, { ...done, statusId: null, cycleId: null, dueDate })
+  // The steps of a checklist have to be done again.
+  const description = done.description.replace(/^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[x\]/gim, "$1[ ]")
+  const { id, subscriberIds } = createIssue(ws, { ...done, description, statusId: null, cycleId: null, dueDate })
   recordActivity(ws, "issue", done.id, "repeated", null, id)
   ws.update("issues", done.id, { repeat: null })
   return ws.update("issues", id, { subscriberIds: [...new Set([...subscriberIds, ...done.subscriberIds])] })

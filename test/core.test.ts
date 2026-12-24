@@ -347,6 +347,26 @@ describe("issues", () => {
     expect(ws.get("issues", id)!.repeat).toBe("1m")
   })
 
+  test("the next issue of a series starts with its checklist open", () => {
+    const ws = workspace()
+    const { id } = make(ws, "Test the backup", {
+      repeat: "1m",
+      description: "- [x] Restore\n- [ ] Compare\n\nUse [x].",
+    })
+    updateIssues(ws, [id], { statusId: to(ws, "completed") })
+    const next = ws.all("issues").find((issue) => issue.id !== id)!
+    expect(next.description).toBe("- [ ] Restore\n- [ ] Compare\n\nUse [x].")
+  })
+
+  test("a repeating issue that is finished when it is created continues at once", () => {
+    const ws = workspace()
+    const first = make(ws, "Water the plants", { repeat: "1w", statusId: to(ws, "completed") })
+    expect(first.repeat).toBeNull()
+    expect(ws.all("issues").map((issue) => issue.repeat)).toEqual([null, "1w"])
+    updateIssues(ws, [first.id], { priority: 1 })
+    expect(ws.all("issues")).toHaveLength(2)
+  })
+
   test("a milestone brings its project along, and leaving the project clears it", () => {
     const ws = workspace()
     const project = createProject(ws, { name: "Routing", teamIds: [team(ws).id] })
