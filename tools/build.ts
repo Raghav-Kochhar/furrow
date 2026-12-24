@@ -7,6 +7,9 @@ const outfile = join("dist", process.platform === "win32" ? "furrow.exe" : "furr
 const result = await Bun.build({
   entrypoints: ["src/main.ts"],
   minify: true,
+  // Precompiled code needs a third less processor time to start, for 10 MB more.
+  bytecode: true,
+  format: "esm",
   // React picks its fast build when this is known at build time.
   define: { "process.env.NODE_ENV": JSON.stringify("production") },
   compile: { outfile },
