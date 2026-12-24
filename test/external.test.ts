@@ -65,7 +65,9 @@ describe("changes from names", () => {
   test("a milestone name stays inside the project of each issue", () => {
     const { ws, nav, make } = setup()
     const [first, second] = ["Harbor", "Night"].map((name) => createProject(ws, { name, teamIds: [nav.id] }))
-    const [firstBeta, secondBeta] = [first!, second!].map((project) => createMilestone(ws, project.id, { name: "Beta" }))
+    const [firstBeta, secondBeta] = [first!, second!].map((project) =>
+      createMilestone(ws, project.id, { name: "Beta" }),
+    )
     const [a, b, loose] = [make("A"), make("B"), make("Loose")]
     updateIssues(ws, [a.id], { projectId: first!.id })
     updateIssues(ws, [b.id], { projectId: second!.id })
@@ -95,7 +97,12 @@ describe("changes from names", () => {
     ]
     const { id } = make("Move me")
     updateIssues(ws, [id], { labelIds: [local.id] })
-    updateIssuesFromFields(ws, [ws.get("issues", id)!], { team: "APP", cycle: "current", labels: ["offline", "bug"] }, now)
+    updateIssuesFromFields(
+      ws,
+      [ws.get("issues", id)!],
+      { team: "APP", cycle: "current", labels: ["offline", "bug"] },
+      now,
+    )
     expect(ws.get("issues", id)).toMatchObject({
       teamId: apps.id,
       cycleId: currentCycle(ws, apps.id, toDate(now))!.id,
@@ -108,7 +115,15 @@ describe("rules that hold for every caller", () => {
   test("a pull request that the user unlinked stays unlinked, until undo", () => {
     const { ws, make } = setup()
     const { id } = make("Fix drift")
-    const pr = { url: "https://example.test/7", title: "Fix", repo: "o/r", number: 7, branch: "x", checks: null, review: null }
+    const pr = {
+      url: "https://example.test/7",
+      title: "Fix",
+      repo: "o/r",
+      number: 7,
+      branch: "x",
+      checks: null,
+      review: null,
+    }
     linkPullRequest(ws, id, { ...pr, state: "open" })
     removeLink(ws, ws.where("links", "issueId", id)[0]!.id)
     linkPullRequest(ws, id, { ...pr, state: "merged" })

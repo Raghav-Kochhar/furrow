@@ -20,7 +20,11 @@ products.
 | `src/core/actions/` | Every write: `issues`, `comments`, `projects`, `cycles`, `organize` |
 | `src/sample/` | The sample workspace |
 | `src/cli/`, `src/mcp/`, `src/github/` | Command line, MCP server, pull request sync |
-| `src/tui/` | The terminal app |
+| `src/tui/kit/` | Building blocks: lines, lists, dialogs, pickers, pages, symbols, motion |
+| `src/tui/issues/` | Issue lists, boards, filters, property menus and issue commands |
+| `src/tui/screens/`, `src/tui/overlays/` | One file or folder per screen and dialog |
+| `src/tui/charts/` | Charts |
+| `src/tui/theme/` | Color themes |
 | `tools/` | Screenshots and the demo recording |
 | `test/` | Tests, one file per area |
 
@@ -37,6 +41,66 @@ products.
 - Colors in data are hue names (`"moss"`). Only the theme knows real colors.
 - Validate what comes from outside (typed text, command arguments, MCP input, `gh` output). Trust internal calls.
 - User-facing text is plain and short, in sentence case. Errors say what is wrong and what would work.
+
+## Building screens
+
+React components drawn by OpenTUI. There is no HTML and no CSS: every size is a number of terminal cells.
+
+**Frame.** A screen returns `<Screen title tabs meta>` from `kit/screen.tsx` around its content. Content reads the room it
+has from `useSize()` and passes sizes on as numbers; wrap a part of the screen in `<SizeProvider value={{ width, height }}>`
+when it gets less. Never measure the terminal. Panels touch each other: no gaps, no cards, at most one blank row
+between sections. Empty states use `<Empty>`.
+
+**Rows.** Text is drawn with `<Line width segs>` from `kit/line.tsx`. A line is a list of segments. One segment may have
+`grow` and takes the leftover width, cut with "…" (`min` says how much it wants). `width` and `align` make columns.
+`drop` lets a narrow line lose segments, highest number first. `fill` repeats a character, for rules. `onClick` works per
+segment. A line always fills its width, so right-aligned parts just come after the growing segment.
+
+**Lists.** `<VirtualList>` draws only what is visible and keeps the cursor in view. Rows show the cursor with
+`bg={theme.cursor}` and a "▸" or bold title, and picked rows with `theme.marked`.
+
+**Long pages.** `<Page id>` with `<Stop id commands>` parts from `kit/page.tsx`: the cursor moves between the parts and the
+page scrolls along. Content the cursor skips goes in `<Aside>`. Give the main action of a stop the key `return` and a hint.
+
+**Data.** `useWorkspace()` redraws after every change of data; read rows through it. `useServices()` has `ui`, `copy`,
+`openUrl` and `editText`. `useNow()` and `useToday()` give the time. `useMemory(key, initial)` is state that survives leaving
+the screen; use it for cursors, tabs and filters, with a key that names the screen and the row.
+
+**Changing things.** Wrap every write in `ui.perform(() => someAction(ws, …))`. It shows what happened with an undo hint,
+and turns an error into a message. It returns false after an error, so a form can stay open.
+
+**Keys.** `useCommands([{ id, title, group, keys, hint, hidden, when, run }])` from `keys.tsx`. Every action has a command,
+so it shows up in the help screen and the command palette; plain movement is `hidden`. `hint` is one word for the status
+bar: give it to the 3 to 6 most useful commands. Commands stay quiet in text fields unless `{ typing: true }`. Screens
+pass `{ priority: 1 }` to win over app-wide keys. Write two-key sequences with a space: `"g i"`.
+- Same meaning everywhere: `j` `k` and arrows move, `return` opens, `escape` goes back or closes, `tab` switches tabs,
+  `space` previews, `x` selects, `c` creates, `f` filters, `v` changes the display, `delete` deletes, `ctrl+s` saves a form.
+- Taken by the app: `g …`, `/`, `?`, `:`, `ctrl+k`, `z`, `shift+z`, `b`, `ctrl+b`, `shift+k`, `q`, `ctrl+c`, `backspace`.
+- Taken where an issue has the cursor (`issues/commands.tsx`): `s p a m l e d r t y o w h *` and `shift+` `c p m t u y x`.
+- A terminal cannot tell `ctrl+enter` from `enter`, or `ctrl+i` from `tab`. Do not use them.
+
+**Dialogs.** `ui.open(<Something />)`. Use `<Picker>` for choosing, `<Prompt>` for one line, `<Confirm>` before anything that
+undo cannot bring back, and `<Dialog>` with `<Field>` and `<TextArea>` for forms. `useClose()` closes the dialog.
+
+**Look.** Colors come from `useTheme()` only. `text` for content, `soft` for secondary text, `faint` for hints and labels,
+`accent` for the cursor and the one thing that matters, `danger`, `warn` and `ok` for meaning. A symbol or a word always
+goes with a color. Statuses, priorities, people, projects, health and progress have ready-made segments in
+`kit/glyphs.ts`; use those so they look the same everywhere.
+
+**Motion.** `useProgress(ms)` and `useTween(value)` from `kit/motion.ts`. At most 300 ms, never delays input, and shows
+the final state at once when motion is off.
+
+**Mouse.** Rows and buttons react to clicks, lists to the wheel. Everything also works from the keyboard.
+
+**See it and test it.** Screenshots run the real app with the sample workspace:
+
+```
+bun tools/shot.ts --keys "g a j j space" --size 140x40 --theme loam --out .shots/list.png
+```
+
+Then look at the image. Check 80x24, 120x36 and 170x45, one dark theme (loam, estuary, juniper, dusk, graphite, beacon)
+and one light theme (parchment, frost). Tests drive the app with `openApp` from `tools/harness.tsx`: press keys, then
+check the screen text and the workspace. See `test/tui-lists.test.tsx`. Direct changes in a test go through `app.run`.
 
 ## Code style
 

@@ -15,6 +15,7 @@ export function StatusBar({ width }: { width: number }) {
   const active = useActiveKeys({ includeMetadata: true }).filter(
     (key) => !seen.has(key.command) && seen.add(key.command),
   )
+  const first = active.filter((key) => key.commandAttrs?.hint === "move" || key.commandAttrs?.hint === "open")
   const attribute = (key: (typeof active)[number], name: string) => key.commandAttrs?.[name] as string | undefined
   const chip = (key: string, label: string): Seg[] => [
     { text: ` ${key}`, fg: theme.accent, bold: true },
@@ -31,7 +32,7 @@ export function StatusBar({ width }: { width: number }) {
           },
           ...active.flatMap((key) => chip(showKeys([key.display]), attribute(key, "title") ?? "more")),
         ]
-      : active.flatMap((key) => {
+      : [...first, ...active.filter((key) => !first.includes(key))].flatMap((key) => {
           const label = attribute(key, "hint")
           return label ? chip(showKeys([key.display]), label) : []
         })
