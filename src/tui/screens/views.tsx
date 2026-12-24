@@ -2,7 +2,7 @@ import { useMemo } from "react"
 import { createView, deleteView, isFavorite, toggleFavorite } from "../../core/actions/organize.ts"
 import { DEFAULT_DISPLAY, NO_FILTER, describeRule, queryIssues } from "../../core/query.ts"
 import type { Issue, View } from "../../core/schema.ts"
-import { plural } from "../../core/util.ts"
+import { plural, toDate } from "../../core/util.ts"
 import type { Workspace } from "../../core/workspace.ts"
 import { useMemory, useNow, useServices, useSize, useTheme, useWorkspace } from "../context.tsx"
 import { issueRow, rowLayout } from "../issues/row.tsx"
@@ -226,7 +226,7 @@ function ViewPreview({ view, issues }: { view: View; issues: Issue[] }) {
   const now = useNow()
   const { width, height } = useSize()
   const inner = width - 2
-  const rules = view.filter.rules.map((rule) => Object.values(describeRule(ws, rule)).join(" "))
+  const rules = view.filter.rules.map((rule) => Object.values(describeRule(ws, rule, toDate(now))).join(" "))
   const filter = rules.length > 0 ? rules.join(view.filter.match === "all" ? ", " : " or ") : "No filters"
   const about = wrapText(filter, inner - 1, 2)
   const room = Math.max(1, height - about.length - 2)

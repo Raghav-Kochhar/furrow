@@ -29,7 +29,10 @@ export function useCursor(
   { typing = false, lane = () => ids }: CursorOptions = {},
 ) {
   const { height } = useSize()
-  const index = ids.includes(kept) ? ids.indexOf(kept) : nearest(ids, kept, order)
+  const index = Math.min(
+    ids.length - 1,
+    Math.max(0, ids.indexOf(ids.includes(kept) ? kept : (nearest(ids, kept, order) ?? ""))),
+  )
   const id = ids[index]
   const point = (next: string) => setCursor({ id: next, order: ids })
   useEffect(() => {
@@ -67,10 +70,8 @@ export function useCursor(
 }
 
 /** The row after the lost one that is still there, or else the one before it. */
-function nearest(ids: readonly string[], lost: string, order: readonly string[]): number {
-  if (ids.length === 0) return -1
+export function nearest(ids: readonly string[], lost: string, order: readonly string[]): string | undefined {
   const at = order.indexOf(lost)
   const left = new Set(ids)
-  const near = [...order.slice(at + 1), ...order.slice(0, Math.max(0, at)).toReversed()].find((id) => left.has(id))
-  return near === undefined ? 0 : ids.indexOf(near)
+  return [...order.slice(at + 1), ...order.slice(0, Math.max(0, at)).toReversed()].find((id) => left.has(id))
 }

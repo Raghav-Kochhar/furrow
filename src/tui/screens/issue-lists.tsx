@@ -2,7 +2,8 @@
 
 import { updateView } from "../../core/actions/organize.ts"
 import { categoryOf, currentCycle, cycleName, cycleIssues, isLive, isOpen, progressOf } from "../../core/model.ts"
-import type { Display, Issue, StatusCategory } from "../../core/schema.ts"
+import { matchesFilter } from "../../core/query.ts"
+import type { Display, FilterRule, StatusCategory } from "../../core/schema.ts"
 import { daysBetween, plural } from "../../core/util.ts"
 import { useServices, useTheme, useToday, useWorkspace } from "../context.tsx"
 import { avatarSeg, progressSegs } from "../kit/glyphs.ts"
@@ -55,8 +56,10 @@ export function TeamIssues({ route }: { route: RouteOf<"issues"> }) {
       <IssueBrowser
         key={`${team.id}.${route.tab}`}
         id={`issues.${team.id}.${route.tab}`}
-        base={(issue) => issue.teamId === team.id}
-        categories={types[route.tab]}
+        scope={[
+          { field: "team", op: "is", values: [team.id] },
+          { field: "category", op: "is", values: types[route.tab] },
+        ]}
         teamId={team.id}
         empty={{ title: "Nothing here yet", text: `Issues of ${team.name} show up here.` }}
       />
@@ -68,14 +71,22 @@ export function MyIssues({ route }: { route: RouteOf<"mine"> }) {
   const ws = useWorkspace()
   const { ui } = useServices()
   const theme = useTheme()
+  const today = useToday()
   const me = ws.me
-  const inTab = {
-    assigned: (issue: Issue) => issue.assigneeId === me.id,
-    created: (issue: Issue) => issue.creatorId === me.id,
-    subscribed: (issue: Issue) => issue.subscriberIds.includes(me.id) && issue.assigneeId !== me.id,
+  const scopes: Record<RouteOf<"mine">["tab"], FilterRule[]> = {
+    assigned: [{ field: "assignee", op: "is", values: ["me"] }],
+    created: [{ field: "creator", op: "is", values: ["me"] }],
+    subscribed: [
+      { field: "subscriber", op: "is", values: ["me"] },
+      { field: "assignee", op: "not", values: ["me"] },
+    ],
   }
-  const count = (tab: RouteOf<"mine">["tab"]) =>
-    ws.all("issues").filter((issue) => isLive(issue) && isOpen(ws, issue) && inTab[tab](issue)).length
+  const count = (tab: RouteOf<"mine">["tab"]) => {
+    const filter = { match: "all", rules: scopes[tab] } as const
+    return ws
+      .all("issues")
+      .filter((issue) => isLive(issue) && isOpen(ws, issue) && matchesFilter(ws, issue, filter, today)).length
+  }
   return (
     <Screen
       title={[avatarSeg(theme, me), { text: " My issues", bold: true }]}
@@ -90,7 +101,7 @@ export function MyIssues({ route }: { route: RouteOf<"mine"> }) {
       <IssueBrowser
         key={route.tab}
         id={`mine.${route.tab}`}
-        base={inTab[route.tab]}
+        scope={scopes[route.tab]}
         teamId={null}
         defaults={route.tab === "assigned" ? { assigneeId: me.id } : undefined}
         empty={{ title: "Nothing on your plate", text: "Issues assigned to you show up here." }}
@@ -118,7 +129,7 @@ export function SavedView({ route }: { route: RouteOf<"view"> }) {
       <IssueBrowser
         key={view.id}
         id={`view.${view.id}`}
-        base={(issue) => view.teamId === null || issue.teamId === view.teamId}
+        scope={view.teamId ? [{ field: "team", op: "is", values: [view.teamId] }] : []}
         teamId={view.teamId}
         filter={view.filter}
         display={view.display}
@@ -147,7 +158,7 @@ export function LabelIssues({ route }: { route: RouteOf<"label"> }) {
       <IssueBrowser
         key={label.id}
         id={`label.${label.id}`}
-        base={(issue) => issue.labelIds.includes(label.id)}
+        scope={[{ field: "label", op: "is", values: [label.id] }]}
         teamId={label.teamId}
         display={BY_STATUS}
         defaults={{ labelIds: [label.id] }}
@@ -173,7 +184,7 @@ export function PersonIssues({ route }: { route: RouteOf<"person"> }) {
       <IssueBrowser
         key={user.id}
         id={`person.${user.id}`}
-        base={(issue) => issue.assigneeId === user.id}
+        scope={[{ field: "assignee", op: "is", values: [user.id] }]}
         teamId={null}
         display={BY_STATUS}
         defaults={{ assigneeId: user.id }}

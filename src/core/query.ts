@@ -6,6 +6,7 @@ import {
   compareStatus,
   cycleName,
   cyclePhase,
+  estimateName,
   estimateOptions,
   isBlocked,
   isBlocking,
@@ -29,7 +30,7 @@ import type {
   Status,
   StatusCategory,
 } from "./schema.ts"
-import { DAY, addDays, plural, toDate } from "./util.ts"
+import { DAY, addDays, formatDate, isDate, plural, toDate } from "./util.ts"
 import type { Workspace } from "./workspace.ts"
 
 export const NO_FILTER: Filter = { match: "all", rules: [] }
@@ -134,6 +135,9 @@ function matchesRule(ws: Workspace, issue: Issue, rule: FilterRule, today: strin
   })
   return rule.op === "is" ? hit : !hit
 }
+
+/** The rule for issues whose text contains the words. */
+export const textRule = (text: string): FilterRule => ({ field: "text", op: "is", values: [text] })
 
 export function matchesFilter(ws: Workspace, issue: Issue, filter: Filter, today: string): boolean {
   if (filter.rules.length === 0) return true
@@ -356,6 +360,8 @@ export interface IssueQuery {
   /** The fixed part of a screen, such as "issues of this team". */
   base: (issue: Issue) => boolean
   filter: Filter
+  /** Words that the text of an issue has to contain, on top of the filter. */
+  find?: string
   display: Display
   now: number
 }
@@ -371,7 +377,7 @@ export interface IssueResult {
 export function queryIssues(ws: Workspace, query: IssueQuery): IssueResult {
   const { filter, display, now } = query
   const today = toDate(now)
-  const { categories } = query
+  const { categories, find = "" } = query
   const base = ws
     .all("issues")
     .filter(
@@ -382,7 +388,8 @@ export function queryIssues(ws: Workspace, query: IssueQuery): IssueResult {
     (issue) =>
       (display.subIssues || !isSubIssue(ws, issue)) &&
       withinCompletedWindow(ws, issue, display.completed, now) &&
-      matchesFilter(ws, issue, filter, today),
+      matchesFilter(ws, issue, filter, today) &&
+      (find === "" || matchesRule(ws, issue, textRule(find), today)),
   )
   const compare = compareIssues(ws, display.orderBy)
   // Issues without a value stay at the end in both directions.
@@ -408,8 +415,16 @@ export function queryIssues(ws: Workspace, query: IssueQuery): IssueResult {
         )
       : [],
   )
-  if (display.subGroupBy !== "none" && display.subGroupBy !== display.groupBy) {
+  // A column of a board has no groups inside.
+  if (display.layout === "list" && display.subGroupBy !== "none" && display.subGroupBy !== display.groupBy) {
     for (const group of groups) group.groups = groupIssues(ws, group.issues, display.subGroupBy, [])
+  }
+  // Every team counts its own cycles, so a list of several teams has more than one "Cycle 12".
+  if (teamIds.size > 1) {
+    for (const group of [...groups, ...groups.flatMap((entry) => entry.groups)]) {
+      const cycle = ws.get("cycles", group.key)
+      if (cycle) group.name = `${ws.get("teams", cycle.teamId)!.key} ${group.name}`
+    }
   }
   return { groups, issues: [...new Set(groups.flatMap((group) => group.issues))], unfiltered: base.length }
 }
@@ -525,16 +540,14 @@ export function filterOptions(ws: Workspace, field: FilterField, teamId: string 
     case "team":
       return ws.all("teams").map(row)
     case "estimate": {
-      const teams = teamId === null ? ws.all("teams") : ws.where("teams", "id", teamId)
-      const scales = [...new Set(teams.map((team) => team.estimates))]
-      const names = new Map(scales.flatMap(estimateOptions).map(({ value, name }) => [value, name]))
-      // Letters only fit when every team uses them. A mix of teams shows plain numbers.
-      const letters = scales.length === 1 && scales[0] === "shirt"
+      const scales = ws.all("teams").flatMap((team) => (teamId === null || team.id === teamId ? [team.estimates] : []))
+      const values = new Set(scales.flatMap((scale) => estimateOptions(scale).map(({ value }) => value)))
+      const sizes = scales.every((scale) => scale === "shirt")
       return [
         plain("none", "No estimate"),
-        ...[...names]
-          .toSorted(([a], [b]) => a - b)
-          .map(([value, name]) => plain(String(value), letters ? name : plural(value, "point"))),
+        ...[...values]
+          .toSorted((a, b) => a - b)
+          .map((value) => plain(String(value), sizes ? estimateName("shirt", value) : plural(value, "point"))),
       ]
     }
     case "relation":
@@ -565,12 +578,17 @@ export function filterOptions(ws: Workspace, field: FilterField, teamId: string 
 }
 
 /** One rule in words: { field: "Priority", op: "is", value: "Urgent, High" }. */
-export function describeRule(ws: Workspace, rule: FilterRule): { field: string; op: string; value: string } {
+export function describeRule(
+  ws: Workspace,
+  rule: FilterRule,
+  today: string,
+): { field: string; op: string; value: string } {
   const definition = FILTER_FIELDS.find((entry) => entry.field === rule.field)!
   const options = filterOptions(ws, rule.field, null)
   const names = rule.values.map((value) => {
     const deleted = /^[a-z]{3}_/.test(value) ? `a deleted ${definition.name.toLowerCase()}` : value
     const name = options.find((option) => option.value === value)?.name ?? deleted
+    if (definition.kind === "date") return isDate(value) ? formatDate(value, today) : name.toLowerCase()
     return rule.field === "status" ? name.replace(/ · .*$/, "") : name
   })
   const unique = [...new Set(names)]

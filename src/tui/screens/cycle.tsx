@@ -168,7 +168,7 @@ function CycleView({ cycle }: { cycle: Cycle }) {
       <SizeProvider value={{ width, height: height - 1 - topRows }}>
         <IssueBrowser
           id={`cycle.${cycle.id}`}
-          base={(issue) => issue.cycleId === cycle.id}
+          scope={[{ field: "cycle", op: "is", values: [cycle.id] }]}
           teamId={team.id}
           display={DISPLAY}
           defaults={{ cycleId: cycle.id }}

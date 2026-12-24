@@ -3,9 +3,9 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { createView, ensureAgent } from "../src/core/actions/organize.ts"
 import { updateIssues } from "../src/core/actions/issues.ts"
-import { findIssue, firstStatus, issueKey, statusOf } from "../src/core/model.ts"
+import { findIssue, findTeam, firstStatus, issueKey, statusOf } from "../src/core/model.ts"
 import { DEFAULT_DISPLAY, NO_FILTER } from "../src/core/query.ts"
-import type { Issue } from "../src/core/schema.ts"
+import type { Display, Issue } from "../src/core/schema.ts"
 import type { Workspace } from "../src/core/workspace.ts"
 import { openApp, type Harness, type HarnessOptions } from "../tools/harness.tsx"
 
@@ -245,4 +245,116 @@ describe("order and undo", () => {
     expect(app.frame()).toContain("Cannot undo")
     expect(app.ws.get("issues", issue.id)!.title).toBe("Theirs")
   })
+})
+
+/** Opens a saved view of all teams with this display. */
+const openView = async (display: Partial<Display>, teamKey?: string) => {
+  await open({
+    start: (ws) => {
+      const teamId = teamKey ? findTeam(ws, teamKey)!.id : null
+      const all = { name: "Test view", teamId, filter: NO_FILTER, display: { ...DEFAULT_DISPLAY, ...display } }
+      return { name: "view", viewId: createView(ws, all).id }
+    },
+  })
+}
+/** The keys of the issues in the list, from top to bottom. */
+const listed = () =>
+  app
+    .frame()
+    .split("\n")
+    .slice(2)
+    .flatMap((line) => /^.{27,31}?([A-Z]{3}-\d+)/.exec(line)?.[1] ?? [])
+
+describe("the cursor", () => {
+  test("goes to the next issue when its issue was deleted on the issue page", async () => {
+    await open()
+    await app.press("j", "j", "j", "j", "j")
+    const next = current()
+    await app.press("k")
+    const last = current()
+    await app.press("return", "delete", "escape")
+    expect(app.ws.get("issues", last.id)!.deletedAt).not.toBeNull()
+    expect(current().id).toBe(next.id)
+  })
+
+  test("g g and G stop at the first and the last issue and not at a heading", async () => {
+    await open()
+    const first = current()
+    await app.press("G")
+    const last = current()
+    expect(last.id).not.toBe(first.id)
+    await app.press("g", "g")
+    expect(current().id).toBe(first.id)
+  })
+
+  test("walks a board through its columns, also when the list has groups inside groups", async () => {
+    await openView({ subGroupBy: "assignee", layout: "board" }, "NAV")
+    const cursor = () => {
+      const key = [...app.ui.memory].find(([name]) => name.endsWith(".cursor"))![1] as string
+      return app.ws.get("issues", key.slice(key.lastIndexOf("/") + 1))!
+    }
+    const columns = [status(cursor())]
+    for (let i = 0; i < 3; i++) {
+      await app.press("right")
+      columns.push(status(cursor()))
+    }
+    expect(columns).toEqual(["In review", "In progress", "Ready", "Backlog"])
+  })
+})
+
+test("alt+up moves an issue to the top, also in a reversed list", async () => {
+  for (const descending of [false, true]) {
+    await openView({ groupBy: "none", orderBy: "manual", descending }, "NAV")
+    await app.press("j", "j")
+    const issue = current()
+    const before = listed()
+    await app.press("alt+up", "alt+up")
+    expect(listed()).toEqual([issueKey(app.ws, issue), before[0]!, before[1]!, ...before.slice(3)])
+    if (!descending) await app.close()
+  }
+})
+
+test("words to find narrow down a filter that matches any condition", async () => {
+  await open({ start: () => ({ name: "mine", tab: "assigned" }) })
+  const choose = async (text: string) => {
+    await app.press("f")
+    await app.type(text)
+    await app.press("return")
+  }
+  await choose("urgent")
+  await choose("bug")
+  await choose("match any")
+  expect(app.frame()).toContain(" or ")
+  const shown = () => Number(/(\d+) of \d+ · by/.exec(app.frame())![1])
+  const before = shown()
+  await app.press("ctrl+f")
+  await app.type("the")
+  await app.press("return")
+  expect(shown()).toBeLessThanOrEqual(before)
+})
+
+test("a view saved from my issues shows my issues", async () => {
+  await open({ start: () => ({ name: "mine", tab: "assigned" }) })
+  const shown = listed()
+  await app.press("ctrl+s")
+  await app.type("Mine")
+  await app.press("return")
+  expect(app.ui.route.name).toBe("view")
+  expect(listed()).toEqual(shown)
+})
+
+test("space shows the preview next to a list with little room, or below it", async () => {
+  await open({ width: 120, height: 36 })
+  await app.press("space")
+  expect(app.frame()).toContain("updated ")
+  await app.resize(80, 24)
+  expect(app.frame()).toContain("updated ")
+})
+
+test("a move that a board cannot make says so", async () => {
+  await openView({ groupBy: "label", layout: "board" }, "NAV")
+  const { version } = app.ws
+  await app.press("shift+right")
+  expect(app.ws.version).toBe(version)
+  expect(app.frame()).toContain("cannot move to")
 })

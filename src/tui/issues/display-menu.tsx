@@ -79,7 +79,8 @@ function settings(display: Display): Setting[] {
       ["board", "Board"],
     ]),
     choices(display, "groupBy", "Group by", GROUPS),
-    choices(display, "subGroupBy", "Then by", GROUPS),
+    // The columns of a board have no groups inside.
+    ...(display.layout === "list" ? [choices(display, "subGroupBy", "Then by", GROUPS)] : []),
     choices(display, "orderBy", "Order by", ORDERS),
     choices(display, "descending", "Direction", [
       [false, "Normal"],

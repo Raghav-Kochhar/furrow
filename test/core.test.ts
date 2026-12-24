@@ -603,6 +603,32 @@ describe("text helpers", () => {
     expect(fuzzy("inb", "Go to inbox")!.score).toBeGreaterThan(fuzzy("inb", "Win back users")!.score)
   })
 
+  test("an issue that is moved in the manual order never shares a place with another one", () => {
+    const ws = workspace()
+    const issues = ["A", "B", "C", "D"].map((title) => make(ws, title))
+    const [a, b, c, d] = issues.map((issue) => issue.id) as [string, string, string, string]
+    // New issues go to the top, so D comes first. A list that hides C puts D right after B.
+    reorderIssue(ws, d, b, a)
+    reorderIssue(ws, c, a, null)
+    reorderIssue(ws, b, c, null)
+    const places = ws.all("issues").toSorted((x, y) => x.sortOrder - y.sortOrder)
+    expect(places.map(({ title }) => title)).toEqual(["D", "A", "C", "B"])
+    expect(new Set(places.map(({ sortOrder }) => sortOrder)).size).toBe(4)
+  })
+
+  test("a cycle takes only the issues of its team, and the message counts only those", () => {
+    const ws = workspace()
+    ws.transact("Turned cycles on", () => ws.update("teams", team(ws).id, { cycles: true }))
+    maintainCycles(ws, ws.now())
+    const cycle = teamCycles(ws, team(ws).id)[0]!
+    const other = createTeam(ws, { name: "Apps", key: "APP" })
+    const [mine, theirs] = [make(ws, "Mine"), createIssue(ws, { teamId: other.id, title: "Theirs" })]
+    updateIssues(ws, [mine.id, theirs.id], { cycleId: cycle.id })
+    expect([mine, theirs].map(({ id }) => ws.get("issues", id)!.cycleId)).toEqual([cycle.id, null])
+    expect(ws.undo()!.label).toStartWith("Added NAV-1 to ")
+    expect(() => updateIssues(ws, [theirs.id], { cycleId: cycle.id })).toThrow("only for issues of Navigation")
+  })
+
   test("issue keys are found inside branch names and titles", () => {
     const ws = workspace()
     const issue = make(ws, "One")

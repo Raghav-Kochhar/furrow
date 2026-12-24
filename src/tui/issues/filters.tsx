@@ -1,5 +1,5 @@
 import { createView } from "../../core/actions/organize.ts"
-import { FILTER_FIELDS, NO_FILTER, describeRule, filterOptions, type FilterOption } from "../../core/query.ts"
+import { FILTER_FIELDS, NO_FILTER, describeRule, filterOptions, textRule, type FilterOption } from "../../core/query.ts"
 import type { Display, Filter, FilterField, FilterRule } from "../../core/schema.ts"
 import { formatDate, fuzzy, parseDate } from "../../core/util.ts"
 import type { Workspace } from "../../core/workspace.ts"
@@ -8,6 +8,7 @@ import { Field, Prompt } from "../kit/dialog.tsx"
 import { categorySeg } from "../kit/glyphs.ts"
 import { Line, type Seg, type Segs } from "../kit/line.tsx"
 import { Picker, type PickerItem } from "../kit/picker.tsx"
+import type { UiStore } from "../state.ts"
 import type { Theme } from "../theme/themes.ts"
 
 interface FilterProps {
@@ -40,24 +41,28 @@ function withValue(filter: Filter, field: FilterField, op: FilterRule["op"], val
 export function FilterMenu({ teamId, filter, onChange }: FilterProps) {
   const { ws, ui } = useServices()
   const theme = useTheme()
+  const today = useToday()
   const find = (query: string): PickerItem[] => {
     const fields = FILTER_FIELDS.filter((entry) => !(entry.field === "team" && teamId))
+    const current: PickerItem[] = [
+      ...filter.rules.map((rule, i) => {
+        const { field, op, value } = describeRule(ws, rule, today)
+        return { id: `rule:${i}`, name: `${field} ${op} ${value}`, icon: [{ text: "▪", fg: theme.accent }] }
+      }),
+      ...(filter.rules.length > 1
+        ? [
+            {
+              id: "match",
+              name:
+                filter.match === "all" ? "Match any condition instead of all" : "Match all conditions instead of any",
+            },
+          ]
+        : []),
+      ...(filter.rules.length > 0 ? [{ id: "clear", name: "Clear all filters" }] : []),
+    ]
     if (!query.trim()) {
       return [
-        ...filter.rules.map((rule, i) => {
-          const { field, op, value } = describeRule(ws, rule)
-          return { id: `rule:${i}`, name: `${field} ${op} ${value}`, icon: [{ text: "▪", fg: theme.accent }] }
-        }),
-        ...(filter.rules.length > 1
-          ? [
-              {
-                id: "match",
-                name:
-                  filter.match === "all" ? "Match any condition instead of all" : "Match all conditions instead of any",
-              },
-            ]
-          : []),
-        ...(filter.rules.length > 0 ? [{ id: "clear", name: "Clear all filters" }] : []),
+        ...current,
         ...fields.map((entry) => ({
           id: `field:${entry.field}`,
           name: entry.name,
@@ -65,7 +70,7 @@ export function FilterMenu({ teamId, filter, onChange }: FilterProps) {
         })),
       ]
     }
-    const scored = fields.flatMap((entry) => {
+    const scored = fields.flatMap((entry): { score: number; item: PickerItem }[] => {
       const byField = fuzzy(query, entry.name)
       const values = entry.kind !== "choice" ? [] : filterOptions(ws, entry.field, teamId)
       return [
@@ -94,6 +99,10 @@ export function FilterMenu({ teamId, filter, onChange }: FilterProps) {
         }),
       ]
     })
+    for (const item of current) {
+      const hit = fuzzy(query, item.name)
+      if (hit && hit.score >= 100) scored.push({ score: hit.score, item })
+    }
     return scored.toSorted((a, b) => b.score - a.score).map(({ item }) => item)
   }
   const pick = (id: string) => {
@@ -183,7 +192,7 @@ export function RuleMenu({ teamId, filter, index, onChange }: RuleMenuProps) {
   }
   return (
     <Picker
-      title={`${name} ${describeRule(ws, rule).op}`}
+      title={`${name} ${describeRule(ws, rule, today).op}`}
       placeholder={dated ? "jan 12, 2027-01-31" : "Type to find a value"}
       items={dated ? dates : [...options, ...extras]}
       checked={rule.values.map((value) => `value:${value}`)}
@@ -192,13 +201,26 @@ export function RuleMenu({ teamId, filter, index, onChange }: RuleMenuProps) {
   )
 }
 
-export function saveAsView(
-  ws: Workspace,
-  ui: ReturnType<typeof useServices>["ui"],
-  teamId: string | null,
-  filter: Filter,
-  display: Display,
-): void {
+interface ShownList {
+  /** The fixed part of the list. */
+  scope: FilterRule[]
+  filter: Filter
+  find: string | null
+  display: Display
+}
+
+/** Saves what a list shows as a view: its fixed part and the typed words become conditions. */
+export function saveAsView(ws: Workspace, ui: UiStore, teamId: string | null, list: ShownList): void {
+  const { scope, filter, find, display } = list
+  // A view has its own team, so it does not need the team as a condition.
+  const fixed = [
+    ...scope.filter((rule) => rule.field !== "team" || rule.values[0] !== teamId),
+    ...(find ? [textRule(find)] : []),
+  ]
+  const together = filter.match === "all" || filter.rules.length < 2
+  if (fixed.length > 0 && !together)
+    return ui.toast("To save this list as a view, press f and match all conditions instead of any", { tone: "danger" })
+  const rules = [...fixed, ...filter.rules]
   ui.open(
     <Prompt
       title="Save as a view"
@@ -206,7 +228,7 @@ export function saveAsView(
       onSubmit={(name) => {
         let viewId = ""
         const saved = ui.perform(() => {
-          viewId = createView(ws, { name, teamId, filter, display }).id
+          viewId = createView(ws, { name, teamId, filter: { match: together ? "all" : "any", rules }, display }).id
         })
         if (saved) ui.go({ name: "view", viewId })
         return saved
@@ -248,9 +270,10 @@ export function FilterBar(props: FilterBarProps) {
     props
   const { ws, ui } = useServices()
   const theme = useTheme()
+  const today = useToday()
   const { width } = useSize()
   const chips = filter.rules.flatMap((rule, i): Seg[] => {
-    const { field, op, value } = describeRule(ws, rule)
+    const { field, op, value } = describeRule(ws, rule, today)
     const edit = () => ui.open(<RuleMenu teamId={teamId} filter={filter} index={i} onChange={onChange} />)
     return [
       { text: ` ${field} `, bg: theme.line, fg: theme.soft, onClick: edit },

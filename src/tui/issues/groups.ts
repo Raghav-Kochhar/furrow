@@ -45,7 +45,8 @@ export function groupPatch(ws: Workspace, by: GroupBy, group: IssueGroup, issue:
     case "milestone":
       return { milestoneId: id }
     case "cycle":
-      return { cycleId: id }
+      // Every team has its own cycles.
+      return id === null || ws.get("cycles", id)!.teamId === issue.teamId ? { cycleId: id } : null
     case "parent":
       return { parentId: id }
     case "team":

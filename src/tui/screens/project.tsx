@@ -99,7 +99,7 @@ export function ProjectScreen({ route }: { route: ProjectRoute }) {
       {tab === "issues" && (
         <IssueBrowser
           id={`project.${project.id}.issues`}
-          base={(issue) => issue.projectId === project.id}
+          scope={[{ field: "project", op: "is", values: [project.id] }]}
           teamId={project.teamIds.length === 1 ? project.teamIds[0]! : null}
           display={{ groupBy: "milestone" }}
           defaults={{ projectId: project.id }}

@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo } from "react"
 import { reorderIssue, updateIssues, type NewIssue } from "../../core/actions/issues.ts"
-import { NO_FILTER, queryIssues, DEFAULT_DISPLAY, type IssueGroup } from "../../core/query.ts"
-import type { Display, Filter, Issue, StatusCategory } from "../../core/schema.ts"
-import { clamp } from "../../core/util.ts"
-import { SizeProvider, useMemory, useNow, useServices, useSize, useTheme, useWorkspace } from "../context.tsx"
+import { issueKey } from "../../core/model.ts"
+import { NO_FILTER, matchesFilter, queryIssues, DEFAULT_DISPLAY, type IssueGroup } from "../../core/query.ts"
+import type { Display, Filter, FilterRule, StatusCategory } from "../../core/schema.ts"
+import { clamp, plural, toDate } from "../../core/util.ts"
+import { SizeProvider, useMemory, useNow, useServices, useSize, useWorkspace } from "../context.tsx"
 import { useCommands } from "../keys.tsx"
+import { nearest } from "../kit/cursor.ts"
 import { Empty } from "../kit/screen.tsx"
+import { Split } from "../kit/split.tsx"
 import { CreateIssue } from "../overlays/create-issue.tsx"
 import type { Route } from "../state.ts"
 import { Board } from "./board.tsx"
@@ -28,10 +31,8 @@ export interface OpenedFrom {
 interface IssueBrowserProps {
   /** Names this list in memory. Filters, cursor and collapsed groups are kept per id. */
   id: string
-  /** The fixed part of the list, such as "issues of this team". */
-  base: (issue: Issue) => boolean
-  /** Limits the list to these types of status. */
-  categories?: readonly StatusCategory[]
+  /** The fixed part of the list: "the team is Apps". A view that is saved from the list starts with it. */
+  scope: FilterRule[]
   /** Null for lists that span teams. */
   teamId: string | null
   filter?: Filter
@@ -43,14 +44,14 @@ interface IssueBrowserProps {
   onSave?: (filter: Filter, display: Display) => void
 }
 
-/** Lists shorter than this many cells wide have no room for a preview next to them. */
-const PREVIEW_MIN_WIDTH = 100
+/** The issue in the key of a row, which also names the groups around it. */
+const issueOf = (key: string) => key.slice(key.lastIndexOf("/") + 1)
+const groupOf = (key: string) => key.slice(0, key.lastIndexOf("/"))
 
 /** A filterable list or board of issues with a cursor, selection, preview and all issue commands. */
 export function IssueBrowser({
   id,
-  base,
-  categories,
+  scope,
   teamId,
   filter: savedFilter = NO_FILTER,
   display: savedDisplay,
@@ -60,7 +61,6 @@ export function IssueBrowser({
 }: IssueBrowserProps) {
   const ws = useWorkspace()
   const { ui } = useServices()
-  const theme = useTheme()
   const now = useNow()
   const { width, height } = useSize()
   const startDisplay: Display = { ...DEFAULT_DISPLAY, ...savedDisplay }
@@ -72,40 +72,51 @@ export function IssueBrowser({
   const [selected, setSelected] = useMemory<ReadonlySet<string>>(`${id}.selected`, new Set())
   const [cursorKey, setCursorKey] = useMemory(`${id}.cursor`, "")
   const [preview, setPreview] = useMemory(`${id}.preview`, false)
-  const lastIndex = useRef(0)
 
-  const fullFilter: Filter = find
-    ? {
-        match: "all",
-        rules: [{ field: "text", op: "is", values: [find] }, ...(filter.match === "all" ? filter.rules : [])],
-      }
-    : filter
   const result = useMemo(
-    () => queryIssues(ws, { base, categories, filter: fullFilter, display, now }),
-    // ws.version changes with every commit. `base` is rebuilt on each render but only depends on the list's id.
-    [ws, ws.version, id, JSON.stringify(fullFilter), display, now],
+    () =>
+      queryIssues(ws, {
+        base: (issue) => matchesFilter(ws, issue, { match: "all", rules: scope }, toDate(now)),
+        categories: scope.find((rule) => rule.field === "category")?.values as StatusCategory[] | undefined,
+        filter,
+        find: find ?? "",
+        display,
+        now,
+      }),
+    // ws.version changes with every commit. `scope` is rebuilt on each render but only depends on the list's id.
+    [ws, ws.version, id, filter, find, display, now],
   )
   const board = display.layout === "board"
   const rows = useMemo(
-    () => listRows(result.groups, display, board ? new Set() : collapsed),
+    () => listRows(result.groups, display, collapsed).filter((entry) => !board || entry.kind === "issue"),
     [result, display, collapsed, board],
   )
+  /** The rows where the cursor can stop: issues and collapsed groups. The headings of open groups are skipped. */
+  const stops = rows.flatMap((entry, i) => (entry.kind === "issue" || entry.collapsed ? [i] : []))
 
-  // The cursor remembers its row. When an issue moves to another group, the cursor follows the issue.
-  const issueOf = (key: string) => key.slice(key.lastIndexOf("/") + 1)
+  // The cursor remembers its row. When an issue moves to another group, the cursor follows the issue. When the issue
+  // is gone, also while the user was on another screen, the cursor goes to the nearest row, on a board in its column.
   let cursor = rows.findIndex((row) => row.key === cursorKey)
-  if (cursor < 0 && cursorKey)
-    cursor = rows.findIndex((row) => row.kind === "issue" && row.issue.id === issueOf(cursorKey))
-  if (cursor < 0) cursor = clamp(lastIndex.current, 0, rows.length - 1)
-  if (rows[cursor]?.kind === "group" && (cursorKey === "" || board))
-    cursor = rows.findIndex((row, i) => i > cursor && row.kind === "issue")
-  lastIndex.current = Math.max(0, cursor)
+  if (cursor < 0) cursor = rows.findIndex((row) => row.kind === "issue" && row.issue.id === issueOf(cursorKey))
+  if (cursor < 0) {
+    const keys = stops.map((index) => rows[index]!.key)
+    const order = (ui.memory.get(`${id}.order`) ?? []) as string[]
+    const lost = order.find((key) => issueOf(key) === issueOf(cursorKey)) ?? ""
+    const lane = board ? order.filter((key) => groupOf(key) === groupOf(lost)) : order
+    const next = nearest(keys, lost, lane) ?? nearest(keys, lost, order)
+    cursor = next === undefined ? (stops[0] ?? -1) : rows.findIndex((row) => row.key === next)
+  }
   const row = rows[cursor]
   const issue = row?.kind === "issue" ? row.issue : undefined
   // Remember the row even when the user has not moved yet, so that the cursor can follow its issue.
   useEffect(() => {
-    if (row) ui.memory.set(`${id}.cursor`, row.key)
-  }, [ui, id, row?.key])
+    if (!row) return
+    ui.memory.set(`${id}.cursor`, row.key)
+    ui.memory.set(
+      `${id}.order`,
+      rows.map((entry) => entry.key),
+    )
+  }, [ui, id, row?.key, rows])
 
   const liveSelection = [...selected].filter((issueId) => result.issues.some((entry) => entry.id === issueId))
   const targets = liveSelection.length > 0 ? liveSelection : issue ? [issue.id] : []
@@ -115,9 +126,7 @@ export function IssueBrowser({
     const next = rows[clamp(index, 0, rows.length - 1)]
     if (next) setCursorKey(next.key)
   }
-  /** Moves over issues and collapsed groups. The headings of open groups are skipped. */
   const move = (by: number) => {
-    const stops = rows.flatMap((entry, i) => (entry.kind === "issue" || entry.collapsed ? [i] : []))
     const at = by > 0 ? stops.findLastIndex((stop) => stop <= cursor) : stops.findIndex((stop) => stop >= cursor)
     const next = stops[clamp(at + by, 0, stops.length - 1)]
     if (next !== undefined) point(next)
@@ -176,26 +185,27 @@ export function IssueBrowser({
     }
   }
   const moveTo = (ids: string[], group: IssueGroup | undefined) => {
-    if (!group || ids.length === 0) return
+    if (!group) return
+    const moves = ids.flatMap((issueId) => {
+      const patch = groupPatch(ws, display.groupBy, group, ws.get("issues", issueId)!)
+      return patch ? [{ issueId, patch }] : []
+    })
+    const subject = (moved: string[]) =>
+      moved.length === 1 ? issueKey(ws, ws.get("issues", moved[0]!)!) : plural(moved.length, "issue")
+    if (moves.length === 0) return ui.toast(`${subject(ids)} cannot move to ${group.name}`)
     ui.perform(() =>
-      ws.transact(`Moved ${ids.length === 1 ? "an issue" : `${ids.length} issues`} to ${group.name}`, () => {
-        for (const issueId of ids) {
-          const patch = groupPatch(ws, display.groupBy, group, ws.get("issues", issueId)!)
-          if (patch) updateIssues(ws, [issueId], patch)
-        }
+      ws.transact(`Moved ${subject(moves.map(({ issueId }) => issueId))} to ${group.name}`, () => {
+        for (const { issueId, patch } of moves) updateIssues(ws, [issueId], patch)
       }),
     )
-    if (issue && ids.includes(issue.id)) setCursorKey(`${group.key}/${issue.id}`)
   }
   const shift = (by: number) => {
     const siblings = row?.kind === "issue" ? row.group.issues : []
     const at = issue ? siblings.indexOf(issue) : -1
     if (!issue || at < 0 || !siblings[at + by]) return
-    const above = siblings[by < 0 ? at - 2 : at + 1]?.id ?? null
-    const below = siblings[by < 0 ? at - 1 : at + 2]?.id ?? null
-    ui.perform(() =>
-      display.descending ? reorderIssue(ws, issue.id, below, above) : reorderIssue(ws, issue.id, above, below),
-    )
+    const [above, below] = by < 0 ? [siblings[at - 2], siblings[at - 1]] : [siblings[at + 1], siblings[at + 2]]
+    const [previous, next] = display.descending ? [below, above] : [above, below]
+    ui.perform(() => reorderIssue(ws, issue.id, previous?.id ?? null, next?.id ?? null))
   }
   const create = () => {
     const team = teamId ?? defaults?.teamId ?? issue?.teamId ?? ws.all("teams")[0]!.id
@@ -312,7 +322,8 @@ export function IssueBrowser({
         title: "Save as a view",
         keys: ["ctrl+s"],
         group: "List",
-        run: () => (onSave && differs ? onSave(filter, display) : saveAsView(ws, ui, teamId, filter, display)),
+        run: () =>
+          onSave && differs ? onSave(filter, display) : saveAsView(ws, ui, teamId, { scope, filter, find, display }),
       },
       {
         id: "list.page-down",
@@ -333,14 +344,14 @@ export function IssueBrowser({
         title: "First",
         keys: ["home", "g g"],
         hidden: true,
-        run: () => (board ? pointCard(column, 0) : point(0)),
+        run: () => (board ? pointCard(column, 0) : move(-Infinity)),
       },
       {
         id: "list.bottom",
         title: "Last",
         keys: ["end", "shift+g"],
         hidden: true,
-        run: () => (board ? pointCard(column, Infinity) : point(rows.length - 1)),
+        run: () => (board ? pointCard(column, Infinity) : move(Infinity)),
       },
       {
         id: "list.left",
@@ -409,9 +420,6 @@ export function IssueBrowser({
     { typing: true, priority: 2 },
   )
 
-  const showPreview = preview && issue !== undefined && width >= PREVIEW_MIN_WIDTH
-  const listWidth = showPreview ? Math.floor(width * 0.55) : width
-  const listSize = { width: listWidth, height: height - 1 }
   return (
     <box flexDirection="column" width={width} height={height}>
       <FilterBar
@@ -441,8 +449,8 @@ export function IssueBrowser({
             : undefined
         }
       />
-      <box flexDirection="row" width={width} height={height - 1}>
-        <SizeProvider value={listSize}>
+      <SizeProvider value={{ width, height: height - 1 }}>
+        <Split pane={preview && issue && <IssuePreview issueId={issue.id} />}>
           {result.issues.length === 0 && !board ? (
             <Empty
               title={result.unfiltered > 0 ? "No issue matches" : empty.title}
@@ -450,7 +458,7 @@ export function IssueBrowser({
               keys={
                 result.unfiltered > 0
                   ? [
-                      ["shift+f", "clear filters"],
+                      ...(filter.rules.length > 0 ? [["shift+f", "clear filters"] as [string, string]] : []),
                       ["v", "display"],
                     ]
                   : [["c", "new issue"]]
@@ -465,7 +473,7 @@ export function IssueBrowser({
               selected={selected}
               onPoint={pointCard}
               onOpen={(target) => openIssue(target.id)}
-              onDrop={(target, group) => moveTo([target.id], group)}
+              onDrop={(target, group) => moveTo(targets.includes(target.id) ? targets : [target.id], group)}
             />
           ) : (
             <IssueList
@@ -478,15 +486,8 @@ export function IssueBrowser({
               onSelect={toggleSelected}
             />
           )}
-        </SizeProvider>
-        {showPreview && (
-          <box width={width - listWidth} height={height - 1} border={["left"]} borderColor={theme.line}>
-            <SizeProvider value={{ width: width - listWidth - 1, height: height - 1 }}>
-              <IssuePreview issueId={issue.id} />
-            </SizeProvider>
-          </box>
-        )}
-      </box>
+        </Split>
+      </SizeProvider>
     </box>
   )
 }

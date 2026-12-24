@@ -15,7 +15,7 @@ import {
 } from "../model.ts"
 import { compareIssues } from "../query.ts"
 import type { Issue, Relation, RelationType, Status } from "../schema.ts"
-import { newId, plural } from "../util.ts"
+import { formatDate, newId, plural, toDate } from "../util.ts"
 import type { Workspace } from "../workspace.ts"
 import { notifyIssue, recordActivity } from "./events.ts"
 
@@ -229,7 +229,12 @@ function notifyUnblocked(ws: Workspace, finished: Issue): void {
 
 /** Applies the same change to one or more issues as one undoable step. */
 export function updateIssues(ws: Workspace, ids: string[], patch: IssuePatch): void {
-  const issues = ids.flatMap((id) => ws.get("issues", id) ?? [])
+  const found = ids.flatMap((id) => ws.get("issues", id) ?? [])
+  // A cycle only takes the issues of its own team, and the message must not count the others.
+  const cycle = patch.teamId ? undefined : ws.get("cycles", patch.cycleId)
+  const issues = cycle ? found.filter((issue) => issue.teamId === cycle.teamId) : found
+  if (cycle && issues.length === 0)
+    throw new Error(`${cycleName(cycle)} is only for issues of ${ws.get("teams", cycle.teamId)!.name}`)
   ws.transact(describePatch(ws, issues, patch), () => {
     for (const { id } of issues) patchIssue(ws, ws.get("issues", id)!, patch)
   })
@@ -251,12 +256,17 @@ function describePatch(ws: Workspace, issues: Issue[], patch: IssuePatch): strin
       : `Estimated ${subject} at ${estimateName(scale, patch.estimate)}`
   }
   if (patch.dueDate !== undefined)
-    return patch.dueDate ? `Set ${subject} due ${patch.dueDate}` : `Cleared the due date of ${subject}`
+    return patch.dueDate
+      ? `Set ${subject} due ${formatDate(patch.dueDate, toDate(ws.now()))}`
+      : `Cleared the due date of ${subject}`
   if (patch.cycleId !== undefined) {
     const cycle = ws.get("cycles", patch.cycleId)
     return cycle ? `Added ${subject} to ${cycleName(cycle)}` : `Removed ${subject} from its cycle`
   }
-  if (patch.milestoneId) return `Added ${subject} to ${ws.get("milestones", patch.milestoneId)?.name}`
+  if (patch.milestoneId !== undefined)
+    return patch.milestoneId
+      ? `Added ${subject} to ${ws.get("milestones", patch.milestoneId)?.name}`
+      : `Removed ${subject} from its milestone`
   if (patch.projectId !== undefined) {
     return patch.projectId
       ? `Added ${subject} to ${ws.get("projects", patch.projectId)?.name}`
@@ -287,18 +297,24 @@ export function toggleLabel(ws: Workspace, ids: string[], labelId: string): void
   })
 }
 
-/** Places an issue between two neighbors in a manually ordered list. */
+/** Places an issue right after `previousId`, or right before `nextId` when it becomes the first one of its list. */
 export function reorderIssue(ws: Workspace, id: string, previousId: string | null, nextId: string | null): void {
   const orderOf = (issueId: string | null) => ws.get("issues", issueId)?.sortOrder
+  /** Halfway to the closest other issue, also to one that the list does not show, so that no two share a place. */
   const place = () => {
     const previous = orderOf(previousId)
-    const next = orderOf(nextId)
-    if (previous === undefined) return next === undefined ? 0 : next - 1024
-    return next === undefined ? previous + 1024 : (previous + next) / 2
+    const at = previous ?? orderOf(nextId)!
+    const orders = ws.all("issues").map((issue) => issue.sortOrder)
+    const other =
+      previous === undefined
+        ? orders.reduce((max, order) => (order < at ? Math.max(max, order) : max), at - 2048)
+        : orders.reduce((min, order) => (order > at ? Math.min(min, order) : min), at + 2048)
+    return (at + other) / 2
   }
+  const fits = (order: number) => order > (orderOf(previousId) ?? -Infinity) && order < (orderOf(nextId) ?? Infinity)
   ws.transact(`Moved ${issueKey(ws, ws.get("issues", id)!)}`, () => {
     // After many moves to the same place there is no number left between the neighbors.
-    if ([orderOf(previousId), orderOf(nextId)].includes(place()))
+    if (!fits(place()))
       ws.all("issues")
         .toSorted(compareIssues(ws, "manual"))
         .forEach((issue, i) => ws.update("issues", issue.id, { sortOrder: i * 1024 }))
@@ -362,7 +378,7 @@ export function purgeIssues(ws: Workspace, ids: string[]): void {
 
 export function setSubscribed(ws: Workspace, ids: string[], subscribed: boolean): void {
   const me = ws.actorId
-  eachIssue(ws, ids, subscribed ? "Subscribed to" : "Unsubscribed from", (issue) => {
+  eachIssue(ws, ids, subscribed ? "Watching" : "Stopped watching", (issue) => {
     const others = issue.subscriberIds.filter((id) => id !== me)
     ws.update("issues", issue.id, { subscriberIds: subscribed ? [...others, me] : others })
   })
