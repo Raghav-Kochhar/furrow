@@ -11,6 +11,7 @@ export function recordActivity(
   field: string,
   from: string | null,
   to: string | null,
+  at = Date.now(),
 ): void {
   ws.insert("activities", {
     id: newId("act"),
@@ -20,7 +21,7 @@ export function recordActivity(
     field,
     from,
     to,
-    createdAt: Date.now(),
+    createdAt: at,
   })
 }
 

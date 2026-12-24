@@ -1,6 +1,6 @@
 import { cycleIssues, cycleName, cyclePhase, isOpen, teamCycles } from "../model.ts"
 import type { Cycle, Team } from "../schema.ts"
-import { addDays, newId, toDate, weekStart } from "../util.ts"
+import { addDays, dateMs, newId, toDate, weekStart } from "../util.ts"
 import type { Workspace } from "../workspace.ts"
 import { recordActivity } from "./events.ts"
 
@@ -49,7 +49,9 @@ export function maintainCycles(ws: Workspace, now: number): void {
           for (const issue of cycleIssues(ws, cycle.id)) {
             if (!isOpen(ws, issue) || !current) continue
             ws.update("issues", issue.id, { cycleId: current.id })
-            recordActivity(ws, "issue", issue.id, "cycleId", cycle.id, current.id)
+            // The issue moved when the new cycle began, even if nobody opened the app that day.
+            const movedAt = Math.max(issue.createdAt, dateMs(current.startDate))
+            recordActivity(ws, "issue", issue.id, "cycleId", cycle.id, current.id, movedAt)
           }
           ws.update("cycles", cycle.id, { completedAt: now })
         }

@@ -4,13 +4,15 @@ import { newId } from "../util.ts"
 import type { Workspace } from "../workspace.ts"
 import { notify, notifyIssue } from "./events.ts"
 
+/** The handles named with @ in a text, in lower case. */
+export function mentionedHandles(text: string): Set<string> {
+  const names = text.matchAll(/(?<![\w@])@([a-z0-9][a-z0-9._-]*)/gi)
+  return new Set([...names].map((match) => match[1]!.toLowerCase().replace(/[._-]+$/, "")))
+}
+
 /** People named with @handle in a text. */
 export function mentionedUsers(ws: Workspace, text: string): User[] {
-  const handles = new Set(
-    [...text.matchAll(/(?<![\w@])@([a-z0-9][a-z0-9._-]*)/gi)].map((match) =>
-      match[1]!.toLowerCase().replace(/[._-]+$/, ""),
-    ),
-  )
+  const handles = mentionedHandles(text)
   return ws.all("users").filter((user) => handles.has(user.handle.toLowerCase()))
 }
 

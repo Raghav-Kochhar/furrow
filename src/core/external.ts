@@ -1,7 +1,7 @@
 // Names in, names out. The command line and the MCP server speak in names such as "In progress", "@ines" and
 // "current", while the workspace stores ids. This file translates both ways.
 
-import type { IssuePatch } from "./actions/issues.ts"
+import { updateIssues, type IssuePatch } from "./actions/issues.ts"
 import {
   PRIORITIES,
   categoryOf,
@@ -42,23 +42,29 @@ import type {
   Team,
   User,
 } from "./schema.ts"
-import { STATUS_CATEGORIES } from "./schema.ts"
-import { parseDate, toDate } from "./util.ts"
+import { parseDate, plural, toDate } from "./util.ts"
 import type { Workspace } from "./workspace.ts"
 
 /** Input that a person or an agent can correct. The message says how. */
 export class InputError extends Error {}
 
-/** Finds a row by name: an exact match first, then a single partial match. Letter case does not matter. */
+/**
+ * Finds a row by name: an exact match first, then a single partial match. Letter case does not matter.
+ * Numbers only match exactly, because "2" is not a way to write "12". The first name is the one shown in errors.
+ */
 function pick<T>(kind: string, text: string, rows: readonly T[], names: (row: T) => string[]): T {
   const wanted = text.trim().toLowerCase()
-  const exact = rows.find((row) => names(row).some((name) => name.toLowerCase() === wanted))
-  if (exact) return exact
-  const partial = wanted ? rows.filter((row) => names(row).some((name) => name.toLowerCase().includes(wanted))) : []
-  if (partial.length === 1) return partial[0]!
-  const options = (partial.length ? partial : rows).map((row) => names(row)[0]!)
+  const exact = rows.filter((row) => names(row).some((name) => name.toLowerCase() === wanted))
+  if (exact.length === 1) return exact[0]!
+  const loose = wanted !== "" && !/^[\d.]+$/.test(wanted)
+  const found =
+    exact.length > 0 || !loose
+      ? exact
+      : rows.filter((row) => names(row).some((name) => name.toLowerCase().includes(wanted)))
+  if (found.length === 1) return found[0]!
+  const options = (found.length ? found : rows).map((row) => names(row)[0]!)
   const listed = options.slice(0, 12).join(", ") + (options.length > 12 ? `, and ${options.length - 12} more` : "")
-  if (partial.length > 1) throw new InputError(`"${text}" matches more than one ${kind}: ${listed}`)
+  if (found.length > 1) throw new InputError(`"${text}" matches more than one ${kind}: ${listed}`)
   throw new InputError(
     options.length ? `There is no ${kind} "${text}". Choose from: ${listed}` : `There is no ${kind} "${text}"`,
   )
@@ -123,9 +129,15 @@ export function resolveCycle(ws: Workspace, teamId: string, text: string, today:
   ])
 }
 
+/** A milestone of one project, or of any project when `projectId` is null. */
 export function resolveMilestone(ws: Workspace, projectId: string | null, text: string): Milestone {
-  const milestones = projectId ? projectMilestones(ws, projectId) : ws.all("milestones")
-  return pick("milestone", text, milestones, (milestone) => [milestone.name, milestone.id])
+  if (projectId)
+    return pick("milestone", text, projectMilestones(ws, projectId), (milestone) => [milestone.name, milestone.id])
+  return pick("milestone", text, ws.all("milestones"), (milestone) => [
+    `${milestone.name} (${ws.get("projects", milestone.projectId)?.name})`,
+    milestone.name,
+    milestone.id,
+  ])
 }
 
 export function resolvePriority(text: string): Priority {
@@ -157,8 +169,17 @@ export interface IssueFields {
   labels?: string[]
 }
 
-/** Translates written fields into a patch for an issue of the given team. */
-export function toIssuePatch(ws: Workspace, teamId: string, fields: IssueFields, now: number): IssuePatch {
+/**
+ * Translates written fields into a patch for an issue of the given team. A milestone name belongs to the project in
+ * `fields`, or else to the project that the issue is in.
+ */
+export function toIssuePatch(
+  ws: Workspace,
+  teamId: string,
+  fields: IssueFields,
+  now: number,
+  currentProjectId: string | null = null,
+): IssuePatch {
   const today = toDate(now)
   const patch: IssuePatch = {}
   const team = fields.team === undefined ? ws.get("teams", teamId)! : resolveTeam(ws, fields.team)
@@ -179,11 +200,21 @@ export function toIssuePatch(ws: Workspace, teamId: string, fields: IssueFields,
   if (cycle !== undefined) patch.cycleId = cycle
   const project = optional(fields.project, (text) => resolveProject(ws, text).id)
   if (project !== undefined) patch.projectId = project
-  const milestone = optional(fields.milestone, (text) => resolveMilestone(ws, project ?? null, text).id)
+  const milestone = optional(
+    fields.milestone,
+    (text) => resolveMilestone(ws, project === undefined ? currentProjectId : project, text).id,
+  )
   if (milestone !== undefined) patch.milestoneId = milestone
   const parent = optional(fields.parent, (text) => resolveIssue(ws, text).id)
   if (parent !== undefined) patch.parentId = parent
-  if (fields.labels !== undefined) patch.labelIds = fields.labels.map((text) => resolveLabel(ws, team.id, text).id)
+  if (fields.labels !== undefined) {
+    const labels = fields.labels.map((text) => resolveLabel(ws, team.id, text))
+    const clash = labels.find(
+      (label, i) => label.group !== null && labels.some((other, j) => j < i && other.group === label.group),
+    )
+    if (clash) throw new InputError(`An issue can only have one "${clash.group}" label`)
+    patch.labelIds = labels.map((label) => label.id)
+  }
   const estimate = optional(fields.estimate === undefined ? undefined : String(fields.estimate), (text) => {
     const options = estimateOptions(team.estimates)
     if (options.length === 0) throw new InputError(`${team.name} does not use estimates`)
@@ -191,6 +222,43 @@ export function toIssuePatch(ws: Workspace, teamId: string, fields: IssueFields,
   })
   if (estimate !== undefined) patch.estimate = estimate
   return patch
+}
+
+/** Makes the same written change to several issues as one undoable step. */
+export function updateIssuesFromFields(ws: Workspace, issues: Issue[], fields: IssueFields, now: number): void {
+  // Every team has its own statuses, labels and cycles, and every project its own milestones.
+  const groups = Map.groupBy(
+    issues,
+    (issue) => `${issue.teamId} ${fields.milestone === undefined ? "" : issue.projectId}`,
+  )
+  const changes = [...groups.values()].map((group) => ({
+    ids: group.map((issue) => issue.id),
+    patch: toIssuePatch(ws, group[0]!.teamId, fields, now, group[0]!.projectId),
+  }))
+  const apply = () => changes.forEach(({ ids, patch }) => updateIssues(ws, ids, patch))
+  if (changes.length === 1) apply()
+  else ws.transact(`Edited ${plural(issues.length, "issue")}`, apply)
+}
+
+/** Every status that a name covers: "open", a type such as "started", or a status name in any of the teams. */
+function statusIds(ws: Workspace, teams: readonly Team[], text: string): string[] {
+  const wanted = text.trim().toLowerCase()
+  const statuses = teams.flatMap((team) => teamStatuses(ws, team.id))
+  const covered = statuses.filter(({ name, category }) =>
+    wanted === "open"
+      ? category !== "completed" && category !== "canceled"
+      : category === wanted || name.toLowerCase() === wanted,
+  )
+  if (covered.length > 0) return covered.map((status) => status.id)
+  const name = pick("status", text, [...new Set(statuses.map((status) => status.name))], (entry) => [entry])
+  return statuses.filter((status) => status.name === name).map((status) => status.id)
+}
+
+/** Teams can have labels of the same name. Without a team, the name covers all of them. */
+function labelIds(ws: Workspace, teamId: string | null, text: string): string[] {
+  const usable = teamId === null ? ws.all("labels") : teamLabels(ws, teamId)
+  const exact = usable.filter((label) => label.name.toLowerCase() === text.trim().toLowerCase())
+  return exact.length > 0 ? exact.map((label) => label.id) : [resolveLabel(ws, teamId, text).id]
 }
 
 /** Conditions for a list of issues, as people write them. */
@@ -212,30 +280,8 @@ export function toIssueFilter(ws: Workspace, fields: IssueQueryFields, now: numb
   const team = fields.team === undefined ? null : resolveTeam(ws, fields.team)
   const is = (field: FilterRule["field"], values: string[]) => rules.push({ field, op: "is", values })
   if (team) is("team", [team.id])
-  if (fields.status?.length) {
-    const names = fields.status.map((name) => name.trim().toLowerCase())
-    if (names.includes("open")) rules.push({ field: "category", op: "not", values: ["completed", "canceled"] })
-    const rest = fields.status.filter((name) => name.trim().toLowerCase() !== "open")
-    const categories = rest.filter((name) =>
-      (STATUS_CATEGORIES as readonly string[]).includes(name.trim().toLowerCase()),
-    )
-    const statuses = rest.filter((name) => !categories.includes(name))
-    if (categories.length)
-      is(
-        "category",
-        categories.map((name) => name.trim().toLowerCase()),
-      )
-    // Without a team, a status name covers the statuses of that name in every team.
-    if (statuses.length)
-      is(
-        "status",
-        statuses.flatMap((name) =>
-          (team ? [team] : ws.all("teams")).flatMap((entry) => tryResolve(() => resolveStatus(ws, entry.id, name).id)),
-        ),
-      )
-    if (statuses.length && rules.at(-1)!.values.length === 0)
-      throw new InputError(`There is no status "${statuses.join('", "')}"`)
-  }
+  if (fields.status?.length)
+    is("status", [...new Set(fields.status.flatMap((name) => statusIds(ws, team ? [team] : ws.all("teams"), name)))])
   const person = (text: string) => (text.trim().toLowerCase() === "none" ? "none" : resolveUser(ws, text).id)
   if (fields.assignee !== undefined) is("assignee", [person(fields.assignee)])
   if (fields.creator !== undefined) is("creator", [person(fields.creator)])
@@ -247,7 +293,7 @@ export function toIssueFilter(ws: Workspace, fields: IssueQueryFields, now: numb
   if (fields.label?.length)
     is(
       "label",
-      fields.label.map((text) => resolveLabel(ws, team?.id ?? null, text).id),
+      fields.label.flatMap((text) => labelIds(ws, team?.id ?? null, text)),
     )
   if (fields.project !== undefined)
     is("project", [fields.project.trim().toLowerCase() === "none" ? "none" : resolveProject(ws, fields.project).id])
@@ -259,15 +305,6 @@ export function toIssueFilter(ws: Workspace, fields: IssueQueryFields, now: numb
   }
   if (fields.text) is("text", [fields.text])
   return { match: "all", rules }
-}
-
-function tryResolve(resolve: () => string): string[] {
-  try {
-    return [resolve()]
-  } catch (error) {
-    if (error instanceof InputError) return []
-    throw error
-  }
 }
 
 // Output
@@ -311,16 +348,14 @@ export function issueDetail(ws: Workspace, issue: Issue) {
       title: other.title,
       status: statusOf(ws, other).name,
     })),
-    links: ws
-      .where("links", "issueId", issue.id)
-      .map((link) => ({
-        kind: link.kind,
-        title: link.title,
-        url: link.url,
-        state: link.state,
-        checks: link.checks,
-        review: link.review,
-      })),
+    links: ws.where("links", "issueId", issue.id).map((link) => ({
+      kind: link.kind,
+      title: link.title,
+      url: link.url,
+      state: link.state,
+      checks: link.checks,
+      review: link.review,
+    })),
     comments: ws
       .where("comments", "subjectId", issue.id)
       .toSorted((a, b) => a.createdAt - b.createdAt)

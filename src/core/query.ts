@@ -195,7 +195,7 @@ export interface IssueGroup {
   groups: IssueGroup[]
 }
 
-type GroupValue = Pick<IssueGroup, "key" | "name" | "hue" | "category"> & { rank: number | string }
+export type GroupValue = Pick<IssueGroup, "key" | "name" | "hue" | "category"> & { rank: number | string }
 
 const NONE: Record<GroupBy, string> = {
   none: "All issues",
@@ -225,7 +225,8 @@ function statusGroup(status: Status): GroupValue {
   }
 }
 
-function groupValues(ws: Workspace, issue: Issue, by: GroupBy): GroupValue[] {
+/** The groups that an issue belongs to. Only a grouping by label can give more than one. */
+export function groupValues(ws: Workspace, issue: Issue, by: GroupBy): GroupValue[] {
   const none: GroupValue = { key: "none", name: NONE[by], hue: null, category: null, rank: LAST }
   const named = (row: { id: string; name: string; hue: Hue } | undefined, rank?: string | number): GroupValue[] =>
     row ? [{ key: row.id, name: row.name, hue: row.hue, category: null, rank: rank ?? row.name.toLowerCase() }] : [none]

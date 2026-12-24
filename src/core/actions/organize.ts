@@ -60,7 +60,7 @@ export function updateUser(ws: Workspace, id: string, patch: Partial<Omit<User, 
 
 // Teams and statuses
 
-const DEFAULT_STATUSES: [string, StatusCategory, Hue][] = [
+export const DEFAULT_STATUSES: [string, StatusCategory, Hue][] = [
   ["Triage", "triage", "amber"],
   ["Backlog", "backlog", "stone"],
   ["Ready", "unstarted", "sky"],
@@ -71,12 +71,17 @@ const DEFAULT_STATUSES: [string, StatusCategory, Hue][] = [
   ["Duplicate", "canceled", "stone"],
 ]
 
+function checkRepo(repo: string | null | undefined): void {
+  if (repo && !/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('A repository looks like "owner/name"')
+}
+
 export function createTeam(ws: Workspace, input: Pick<Team, "key" | "name"> & Partial<Team>): Team {
   const key = input.key.trim().toUpperCase()
   if (!/^[A-Z][A-Z0-9]{0,6}$/.test(key))
     throw new Error("A team key is 1 to 7 letters and digits, and starts with a letter")
   if (ws.all("teams").some((team) => team.key === key)) throw new Error(`The key ${key} is already in use`)
   if (!input.name.trim()) throw new Error("A team needs a name")
+  checkRepo(input.repo)
   return ws.transact(`Created the team ${input.name}`, () => {
     const team = ws.insert("teams", {
       id: newId("tem"),
@@ -106,7 +111,7 @@ export function updateTeam(
   id: string,
   patch: Partial<Omit<Team, "id" | "nextNumber" | "createdAt">>,
 ): void {
-  if (patch.repo && !/^[\w.-]+\/[\w.-]+$/.test(patch.repo)) throw new Error('A repository looks like "owner/name"')
+  checkRepo(patch.repo)
   ws.transact(`Edited the team ${ws.get("teams", id)?.name}`, () => ws.update("teams", id, patch))
 }
 
@@ -127,19 +132,28 @@ export function createStatus(ws: Workspace, teamId: string, name: string, catego
   })
 }
 
-export function updateStatus(ws: Workspace, id: string, patch: Partial<Omit<Status, "id" | "teamId">>): void {
-  ws.transact(`Edited the status ${ws.get("statuses", id)?.name}`, () => ws.update("statuses", id, patch))
+/** Another status of the same type. Every team needs at least one of each type, because automation relies on them. */
+function sibling(ws: Workspace, status: Status): Status {
+  const other = ws
+    .where("statuses", "teamId", status.teamId)
+    .find((entry) => entry.id !== status.id && entry.category === status.category)
+  if (!other) throw new Error(`${status.name} is the only status of its type, so it has to stay`)
+  return other
 }
 
-/** Deletes a status and moves its issues to another status of the same category. */
+export function updateStatus(ws: Workspace, id: string, patch: Partial<Omit<Status, "id" | "teamId">>): void {
+  const status = ws.get("statuses", id)
+  if (!status) return
+  if (patch.name !== undefined && !patch.name.trim()) throw new Error("A status needs a name")
+  if (patch.category && patch.category !== status.category) sibling(ws, status)
+  ws.transact(`Edited the status ${status.name}`, () => ws.update("statuses", id, patch))
+}
+
+/** Deletes a status and moves its issues to another status of the same type. */
 export function deleteStatus(ws: Workspace, id: string): void {
   const status = ws.get("statuses", id)
   if (!status) return
-  const siblings = ws
-    .where("statuses", "teamId", status.teamId)
-    .filter((other) => other.id !== id && other.category === status.category)
-  const replacement = siblings[0]
-  if (!replacement) throw new Error(`${status.name} is the only status of its type, so it cannot be deleted`)
+  const replacement = sibling(ws, status)
   ws.transact(`Deleted the status ${status.name}`, () => {
     const ids = ws.where("issues", "statusId", id).map((issue) => issue.id)
     if (ids.length) updateIssues(ws, ids, { statusId: replacement.id })
@@ -347,8 +361,18 @@ export function addLink(ws: Workspace, issueId: string, url: string, title = "")
   })
 }
 
+/** Pull requests that the user unlinked, so that the next sync does not link them again. */
+const DISMISSED = "dismissedPullRequests"
+const pullRequestId = (issueId: string, pr: Pick<Link, "repo" | "number">) => `${issueId} ${pr.repo}#${pr.number}`
+
 export function removeLink(ws: Workspace, id: string): void {
-  ws.transact("Removed a link", () => ws.remove("links", id))
+  const link = ws.get("links", id)
+  if (!link) return
+  ws.transact("Removed a link", () => {
+    ws.remove("links", id)
+    if (link.kind === "pr")
+      ws.setSetting(DISMISSED, [...ws.setting<string[]>(DISMISSED, []), pullRequestId(link.issueId, link)])
+  })
 }
 
 export type PullRequest = Pick<Link, "url" | "title" | "repo" | "number" | "branch" | "state" | "checks" | "review">
@@ -362,6 +386,7 @@ export function linkPullRequest(ws: Workspace, issueId: string, pr: PullRequest)
   const existing = ws
     .where("links", "issueId", issueId)
     .find((link) => link.kind === "pr" && link.repo === pr.repo && link.number === pr.number)
+  if (!existing && ws.setting<string[]>(DISMISSED, []).includes(pullRequestId(issueId, pr))) return
   ws.transact(
     `Synced pull request #${pr.number}`,
     () => {

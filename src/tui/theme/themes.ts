@@ -42,6 +42,8 @@ export interface Theme {
   danger: string
 
   hues: Record<Hue, string>
+  /** Backgrounds for small chips in each hue. */
+  tints: Record<Hue, string>
   /** Chart colors for separate series, in a fixed order that stays distinct for color-blind readers. */
   series: string[]
   /** Chart color for amounts, faint to strong. */
@@ -83,6 +85,9 @@ function buildTheme(seed: Seed): Theme {
   // Chart fills sit in a narrower lightness band than text. The steps alternate so that neighbors stay apart
   // for readers who cannot tell the hues from each other. test/theme.test.ts checks the result.
   const [low, high] = dark ? [0.56, 0.69] : [0.5, 0.61]
+  const tints = Object.fromEntries(
+    Object.entries(hues).map(([name, color]) => [name, mix(bg, color, dark ? 0.24 : 0.16)]),
+  ) as Record<Hue, string>
   const series = [
     oklch(high, 0.13, HUE_ANGLES.amber),
     oklch(low, 0.13, HUE_ANGLES.sky),
@@ -111,6 +116,7 @@ function buildTheme(seed: Seed): Theme {
     warn: hues.amber,
     danger: hues.clay,
     hues,
+    tints,
     series,
     ramp: [0, 0.25, 0.5, 0.75, 1].map((t) => mix(faintest, accent, t)),
   }

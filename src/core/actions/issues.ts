@@ -67,6 +67,16 @@ function statusTimes(issue: Pick<Issue, "startedAt" | "completedAt" | "canceledA
   }
 }
 
+/** Keeps the labels that the team can use, and only the last one of each exclusive group. */
+function cleanLabels(ws: Workspace, teamId: string, ids: string[]): string[] {
+  const labels = ids
+    .flatMap((id) => ws.get("labels", id) ?? [])
+    .filter((label) => label.teamId === null || label.teamId === teamId)
+  return labels
+    .filter((label, i) => label.group === null || !labels.some((other, j) => j > i && other.group === label.group))
+    .map((label) => label.id)
+}
+
 function takeNumber(ws: Workspace, teamId: string): number {
   const team = ws.get("teams", teamId)
   if (!team) throw new Error(`There is no team with id ${teamId}`)
@@ -102,7 +112,7 @@ export function createIssue(ws: Workspace, input: NewIssue): Issue {
         projectId: milestone?.projectId ?? input.projectId ?? null,
         milestoneId: milestone?.id ?? null,
         parentId: input.parentId ?? null,
-        labelIds: input.labelIds ?? [],
+        labelIds: cleanLabels(ws, input.teamId, input.labelIds ?? []),
         subscriberIds: [...new Set([ws.actorId, ...(input.assigneeId ? [input.assigneeId] : [])])],
         // New issues go to the top of a manually ordered list.
         sortOrder: lowest - 1024,
@@ -162,9 +172,10 @@ function patchIssue(ws: Workspace, issue: Issue, patch: IssuePatch): void {
   if (patch.teamId && patch.teamId !== issue.teamId) {
     next.number = takeNumber(ws, patch.teamId)
     next.statusId = matchStatus(ws, patch.teamId, ws.get("statuses", patch.statusId ?? issue.statusId)!).id
-    next.cycleId = null
-    next.labelIds = issue.labelIds.filter((id) => ws.get("labels", id)?.teamId === null)
+    next.cycleId = patch.cycleId ?? null
+    next.labelIds = patch.labelIds ?? issue.labelIds
   }
+  if (next.labelIds) next.labelIds = cleanLabels(ws, next.teamId ?? issue.teamId, next.labelIds)
   if (next.statusId) {
     // A bulk edit can cover several teams, and each team has its own statuses.
     const status = matchStatus(ws, next.teamId ?? issue.teamId, ws.get("statuses", next.statusId)!)
@@ -259,7 +270,7 @@ function describePatch(ws: Workspace, issues: Issue[], patch: IssuePatch): strin
   return `Edited ${subject}`
 }
 
-/** Adds the label to every issue, or removes it when they all have it. A grouped label replaces its siblings. */
+/** Adds the label to every issue, or removes it when they all have it. */
 export function toggleLabel(ws: Workspace, ids: string[], labelId: string): void {
   const label = ws.get("labels", labelId)
   if (!label) return
@@ -268,11 +279,7 @@ export function toggleLabel(ws: Workspace, ids: string[], labelId: string): void
   const subject = issues.length === 1 ? issueKey(ws, issues[0]!) : plural(issues.length, "issue")
   ws.transact(remove ? `Removed ${label.name} from ${subject}` : `Labeled ${subject} ${label.name}`, () => {
     for (const issue of issues) {
-      if (label.teamId !== null && label.teamId !== issue.teamId) continue
-      const others = issue.labelIds.filter((id) => {
-        const other = ws.get("labels", id)
-        return id !== labelId && !(label.group !== null && other?.group === label.group)
-      })
+      const others = issue.labelIds.filter((id) => id !== labelId)
       patchIssue(ws, issue, { labelIds: remove ? others : [...others, labelId] })
     }
   })
