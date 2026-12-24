@@ -74,7 +74,9 @@ function linkReferences(ws: Workspace, theme: Theme, spans: MarkdownInlineSpan[]
       .map((text) => {
         if (text.startsWith("@")) {
           const user = ws.all("users").find((entry) => entry.handle === text.slice(1).replace(/[._-]+$/, ""))
-          return user ? { ...span, text, fg: rgba(theme.hues[user.hue]), attributes: TextAttributes.BOLD } : { ...span, text }
+          return user
+            ? { ...span, text, fg: rgba(theme.hues[user.hue]), attributes: TextAttributes.BOLD }
+            : { ...span, text }
         }
         const issue = REFERENCE.test(text) ? findIssue(ws, text) : undefined
         return issue
@@ -106,7 +108,7 @@ export function Markdown({ text, width }: { text: string; width: number }) {
       syntaxStyle={syntaxStyle(renderer, theme)}
       fg={theme.text}
       inlineHook={hook}
-      tableOptions={{ widthMode: "content", cellPaddingX: 1, borderColor: theme.line, borderStyle: "single" }}
+      tableOptions={{ style: "columns" }}
       onMouseDown={press}
     />
   )

@@ -31,8 +31,24 @@ export function Screen({ title, tabs = [], tab, onTab, meta = [], toolbar, child
     onTab?.(tabs[(index + by + tabs.length) % tabs.length]!.id)
   }
   useCommands([
-    { id: "tab.next", title: "Next tab", keys: ["tab"], group: "Move", when: tabs.length > 1, hidden: true, run: () => step(1) },
-    { id: "tab.previous", title: "Previous tab", keys: ["shift+tab"], group: "Move", when: tabs.length > 1, hidden: true, run: () => step(-1) },
+    {
+      id: "tab.next",
+      title: "Next tab",
+      keys: ["tab"],
+      group: "Move",
+      when: tabs.length > 1,
+      hidden: true,
+      run: () => step(1),
+    },
+    {
+      id: "tab.previous",
+      title: "Previous tab",
+      keys: ["shift+tab"],
+      group: "Move",
+      when: tabs.length > 1,
+      hidden: true,
+      run: () => step(-1),
+    },
   ])
   const tabSegs = tabs.flatMap((entry): Seg[] => {
     const on = entry.id === tab
@@ -63,7 +79,15 @@ export function Screen({ title, tabs = [], tab, onTab, meta = [], toolbar, child
 }
 
 /** A friendly message where a list would be. */
-export function Empty({ title, text, keys = [] }: { title: string; text: string; keys?: [key: string, label: string][] }) {
+export function Empty({
+  title,
+  text,
+  keys = [],
+}: {
+  title: string
+  text: string
+  keys?: [key: string, label: string][]
+}) {
   const theme = useTheme()
   const { width, height } = useSize()
   const inner = Math.min(width - 4, 60)
@@ -72,7 +96,15 @@ export function Empty({ title, text, keys = [] }: { title: string; text: string;
     [],
     [{ text: title, bold: true }],
     [{ text, fg: theme.soft }],
-    ...(keys.length ? [[], keys.flatMap(([key, label]): Seg[] => [{ text: ` ${key} `, bg: theme.line }, { text: ` ${label}   `, fg: theme.faint }])] : []),
+    ...(keys.length
+      ? [
+          [],
+          keys.flatMap(([key, label]): Seg[] => [
+            { text: ` ${key} `, bg: theme.line },
+            { text: ` ${label}   `, fg: theme.faint },
+          ]),
+        ]
+      : []),
   ]
   return (
     <box width={width} height={height} alignItems="center" justifyContent="center" flexDirection="column">

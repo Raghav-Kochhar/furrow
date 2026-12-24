@@ -75,7 +75,6 @@ The day runs are fine, so I suspect something else is hitting the origin at that
     labels: ["Feature", "Performance"],
     project: "forecast-delivery",
     milestone: "Delta downloads",
-    cycle: 0,
     due: 6,
     pr: { number: 604, state: "draft", checks: "pending" },
     body: `A boat that already holds the last run downloads the whole pack again, although most tiles barely move. On a weak link that is the difference between a fresh forecast and none.
@@ -137,7 +136,8 @@ Errors must not add up: each tile is compared with what the phone holds, never w
         labels: ["Chore"],
         project: "forecast-delivery",
         milestone: "Delta downloads",
-        cycle: -1,
+        cycle: 0,
+        age: 9,
         took: 3,
         blocks: ["ops-delta-fallback"],
       },
@@ -165,7 +165,7 @@ Errors must not add up: each tile is compared with what the phone holds, never w
         labels: ["Feature"],
         project: "forecast-delivery",
         milestone: "Delta downloads",
-        cycle: 0,
+        cycle: 1,
       },
     ],
   },
@@ -231,7 +231,6 @@ Open question: what do we do with sign-in errors? Two were real and three were a
     by: "lucia",
     size: 3,
     labels: ["Chore", "Safety"],
-    cycle: 0,
     due: -2,
     body: `We take backups every night, and have not restored a complete one this season. A backup that nobody has restored is a hope, not a backup.
 
@@ -272,7 +271,6 @@ Target: everything back within four hours, with written steps that someone other
     by: "dev",
     size: 5,
     labels: ["Improvement"],
-    cycle: 0,
     due: 4,
     relates: ["ops-restore", "ops-export"],
     body: `Deleting an account is five manual steps in three places today. If step four fails, nobody can tell what is already gone.
@@ -463,7 +461,6 @@ Before merging, check who else reads this bucket.`,
     size: 2,
     labels: ["Feature"],
     project: "billing-refresh",
-    cycle: 0,
     pr: { number: 610, state: "open", checks: "pending", review: "required" },
     link: { title: "Sketch of the support page", url: "https://example.com/driftline/support-trial" },
     body: `I ask an engineer for a longer trial about six times a week. Usually the boat was still on land when the trial started, so the person never got to use it.

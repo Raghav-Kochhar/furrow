@@ -1,0 +1,276 @@
+import type { CliRenderer } from "@opentui/core"
+import { KeymapProvider, useKeymap } from "@opentui/keymap/react"
+import { createRoot, useTerminalDimensions } from "@opentui/react"
+import { useEffect } from "react"
+import { maintainCycles } from "../core/actions/cycles.ts"
+import { currentCycle, findIssue } from "../core/model.ts"
+import { toDate } from "../core/util.ts"
+import type { Workspace } from "../core/workspace.ts"
+import {
+  CloseProvider,
+  ServicesContext,
+  SizeProvider,
+  useServices,
+  useTheme,
+  useToday,
+  useUi,
+  type Services,
+} from "./context.tsx"
+import { ScopeContext, createKeys, listCommands, useCommands, type Keys } from "./keys.tsx"
+import { CreateIssue } from "./overlays/create-issue.tsx"
+import { Help } from "./overlays/help.tsx"
+import { Palette } from "./overlays/palette.tsx"
+import { ThemePicker } from "./overlays/theme-picker.tsx"
+import { ScreenFor } from "./screens/index.tsx"
+import { SIDEBAR_WIDTH, Sidebar } from "./sidebar.tsx"
+import { UiStore, type Route } from "./state.ts"
+import { StatusBar, Toasts } from "./status-bar.tsx"
+
+/** Below this width the sidebar only shows while it has the keyboard. */
+const SIDEBAR_MIN_WIDTH = 96
+const SYNC_MS = 400
+const TICK_MS = 15_000
+
+export interface AppOptions {
+  renderer: CliRenderer
+  ws: Workspace
+  /** The current time. Tests and the demo recording supply their own. */
+  now?: () => number
+  start?: Route
+  copy: Services["copy"]
+  openUrl: Services["openUrl"]
+  editText: Services["editText"]
+  quit: () => void
+}
+
+/** Mounts the app on a renderer and starts watching for changes from other processes. */
+export function mountApp(options: AppOptions): { ui: UiStore; keymap: Keys; unmount: () => void } {
+  const { renderer, ws, now = Date.now, copy, openUrl, editText, quit } = options
+  const { clock } = renderer
+  maintainCycles(ws, now())
+  const ui = new UiStore(ws, clock, now, options.start ?? { name: "mine", tab: "assigned" })
+  const keymap = createKeys(renderer)
+  const syncScope = () => keymap.setData("scope", ui.scope)
+  const stops = [ui.subscribe(syncScope), ws.subscribe((commit) => ui.observe(commit))]
+  const syncTimer = clock.setInterval(() => ws.sync(), SYNC_MS)
+  let day = toDate(now())
+  const tickTimer = clock.setInterval(() => {
+    ui.tick()
+    if (toDate(now()) === day) return
+    day = toDate(now())
+    maintainCycles(ws, now())
+  }, TICK_MS)
+
+  const root = createRoot(renderer)
+  const services: Services = { ws, ui, copy, openUrl, editText, quit }
+  root.render(
+    <ServicesContext.Provider value={services}>
+      <KeymapProvider keymap={keymap}>
+        <Shell />
+      </KeymapProvider>
+    </ServicesContext.Provider>,
+  )
+  return {
+    ui,
+    keymap,
+    unmount() {
+      clock.clearInterval(syncTimer)
+      clock.clearInterval(tickTimer)
+      for (const stop of stops) stop()
+      root.unmount()
+    },
+  }
+}
+
+function Shell() {
+  const theme = useTheme()
+  const { width, height } = useTerminalDimensions()
+  const sidebarOn = useUi((state) => state.sidebar)
+  const sidebarFocus = useUi((state) => state.sidebarFocus)
+  const overlays = useUi((state) => state.overlays)
+  const { ui } = useServices()
+  const showSidebar = sidebarFocus || (sidebarOn && width >= SIDEBAR_MIN_WIDTH)
+  const main = { width: showSidebar ? width - SIDEBAR_WIDTH : width, height: height - 1 }
+  return (
+    <box width={width} height={height} flexDirection="column" backgroundColor={theme.bg}>
+      <AppCommands />
+      <box flexDirection="row" width={width} height={height - 1}>
+        {showSidebar && <Sidebar height={height - 1} focused={sidebarFocus} />}
+        <SizeProvider value={main}>
+          <ScreenFor />
+        </SizeProvider>
+      </box>
+      <StatusBar width={width} />
+      <SizeProvider value={{ width, height }}>
+        {overlays.map((overlay, i) => (
+          <ScopeContext.Provider key={overlay.id} value={overlay.id}>
+            <CloseProvider value={() => ui.close(overlay.id)}>
+              <box position="absolute" left={0} top={0} width={width} height={height} zIndex={100 + i}>
+                {overlay.content}
+              </box>
+            </CloseProvider>
+          </ScopeContext.Provider>
+        ))}
+      </SizeProvider>
+      <Toasts width={width} bottom={1} />
+    </box>
+  )
+}
+
+/** The team of the current screen, for shortcuts such as g then t. */
+export function useCurrentTeamId(): string {
+  const { ws, ui } = useServices()
+  const route = useUi((state) => state.stack.at(-1)!)
+  const own =
+    "teamId" in route
+      ? route.teamId
+      : route.name === "cycle"
+        ? ws.get("cycles", route.cycleId)?.teamId
+        : route.name === "issue"
+          ? ws.get("issues", route.issueId)?.teamId
+          : undefined
+  if (own) ui.memory.set("team", own)
+  const remembered = ui.memory.get("team") as string | undefined
+  return remembered && ws.get("teams", remembered)
+    ? remembered
+    : ws.all("teams").toSorted((a, b) => a.position - b.position)[0]!.id
+}
+
+/** Commands that work on every screen. */
+function AppCommands() {
+  const { ws, ui, quit } = useServices()
+  const keymap = useKeymap()
+  const teamId = useCurrentTeamId()
+  const today = useToday()
+  const team = ws.get("teams", teamId)!
+  const scope = useUi(() => ui.scope)
+  const go = (route: Route) => () => ui.go(route)
+  const openPalette = () => ui.open(<Palette commands={listCommands(keymap)} />)
+  useEffect(() => {
+    ui.openPalette = openPalette
+  })
+  const revert = (direction: "undo" | "redo") => {
+    const commit = direction === "undo" ? ws.undo() : ws.redo()
+    ui.toast(commit ? `${direction === "undo" ? "Undid" : "Redid"}: ${commit.label}` : `Nothing to ${direction}`)
+  }
+  useCommands([
+    { id: "app.palette", title: "Command palette", keys: ["ctrl+k", ":"], hidden: true, run: openPalette },
+    {
+      id: "app.help",
+      title: "Keyboard help",
+      keys: ["?"],
+      group: "App",
+      run: () => ui.open(<Help commands={listCommands(keymap)} />),
+    },
+    {
+      id: "app.create",
+      title: "New issue",
+      keys: ["c"],
+      hint: "new",
+      group: "Create",
+      run: () => ui.open(<CreateIssue teamId={teamId} />),
+    },
+    { id: "app.undo", title: "Undo", keys: ["z"], group: "App", run: () => revert("undo") },
+    { id: "app.redo", title: "Redo", keys: ["shift+z"], group: "App", run: () => revert("redo") },
+    {
+      id: "app.back",
+      title: "Go back",
+      keys: ["escape", "backspace"],
+      group: "Go to",
+      hidden: true,
+      run: () => ui.back(),
+    },
+    { id: "app.search", title: "Search everything", keys: ["/"], group: "Go to", run: go({ name: "search" }) },
+    { id: "go.inbox", title: "Inbox", keys: ["g i"], group: "Go to", run: go({ name: "inbox" }) },
+    { id: "go.mine", title: "My issues", keys: ["g m"], group: "Go to", run: go({ name: "mine", tab: "assigned" }) },
+    {
+      id: "go.triage",
+      title: `Triage of ${team.name}`,
+      keys: ["g t"],
+      group: "Go to",
+      when: team.triage,
+      run: go({ name: "triage", teamId }),
+    },
+    {
+      id: "go.issues",
+      title: `Active issues of ${team.name}`,
+      keys: ["g a"],
+      group: "Go to",
+      run: go({ name: "issues", teamId, tab: "active" }),
+    },
+    {
+      id: "go.backlog",
+      title: `Backlog of ${team.name}`,
+      keys: ["g b"],
+      group: "Go to",
+      run: go({ name: "issues", teamId, tab: "backlog" }),
+    },
+    {
+      id: "go.cycle",
+      title: `Current cycle of ${team.name}`,
+      keys: ["g c"],
+      group: "Go to",
+      when: team.cycles,
+      run: () => {
+        const cycle = currentCycle(ws, teamId, today)
+        ui.go(cycle ? { name: "cycle", cycleId: cycle.id } : { name: "cycles", teamId })
+      },
+    },
+    {
+      id: "go.projects",
+      title: "Projects",
+      keys: ["g p"],
+      group: "Go to",
+      run: go({ name: "projects", teamId: null }),
+    },
+    { id: "go.roadmap", title: "Roadmap", keys: ["g r"], group: "Go to", run: go({ name: "roadmap" }) },
+    { id: "go.initiatives", title: "Initiatives", keys: ["g n"], group: "Go to", run: go({ name: "initiatives" }) },
+    { id: "go.views", title: "Views", keys: ["g v"], group: "Go to", run: go({ name: "views" }) },
+    { id: "go.documents", title: "Documents", keys: ["g d"], group: "Go to", run: go({ name: "documents" }) },
+    { id: "go.insights", title: "Insights", keys: ["g s"], group: "Go to", run: go({ name: "insights" }) },
+    { id: "go.archive", title: "Archive and trash", keys: ["g x"], group: "Go to", run: go({ name: "archive" }) },
+    {
+      id: "go.settings",
+      title: "Settings",
+      keys: ["g ,"],
+      group: "Go to",
+      run: go({ name: "settings", section: "appearance" }),
+    },
+    { id: "app.sidebar", title: "Move to the sidebar", keys: ["b"], group: "App", run: () => ui.focusSidebar(true) },
+    {
+      id: "app.toggle-sidebar",
+      title: "Show or hide the sidebar",
+      keys: ["ctrl+b"],
+      group: "App",
+      run: () => ui.toggleSidebar(),
+    },
+    {
+      id: "app.theme",
+      title: "Change the theme",
+      keys: ["shift+k"],
+      group: "App",
+      run: () => ui.open(<ThemePicker />),
+    },
+    { id: "app.quit", title: "Quit", keys: ["q"], group: "App", run: quit },
+  ])
+  // Ctrl+C always works, in dialogs and text fields too.
+  return (
+    <ScopeContext.Provider value={scope}>
+      <QuitKey quit={quit} />
+    </ScopeContext.Provider>
+  )
+}
+
+function QuitKey({ quit }: { quit: () => void }) {
+  useCommands([{ id: "app.interrupt", title: "Quit", keys: ["ctrl+c"], hidden: true, run: quit }], {
+    typing: true,
+    priority: 10,
+  })
+  return null
+}
+
+/** The screen that an issue key given on the command line opens. */
+export function routeForKey(ws: Workspace, key: string): Route | null {
+  const issue = findIssue(ws, key)
+  return issue ? { name: "issue", issueId: issue.id } : null
+}

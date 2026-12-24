@@ -72,7 +72,10 @@ export function Board({ groups, display, column, row, selected, onPoint, onOpen,
                 more > 0 && { text: ` +${more} ▸`, fg: theme.accent },
               ]}
             />
-            <Line width={columnWidth - 1} segs={[{ text: on ? "━" : "─", grow: true, fill: true, fg: on ? theme.accent : theme.line }]} />
+            <Line
+              width={columnWidth - 1}
+              segs={[{ text: on ? "━" : "─", grow: true, fill: true, fg: on ? theme.accent : theme.line }]}
+            />
             <VirtualList
               count={group.issues.length}
               cursor={on ? row : -1}
@@ -153,7 +156,9 @@ function Card({ issue, props, width, cursor, selected, lifted, onClick, onDouble
     [
       edge,
       { text: " " },
-      ...(shows("project") && project ? [projectGlyph(theme, project), { text: ` ${project.name}`, fg: theme.soft, grow: true }] : [{ text: "", grow: true }]),
+      ...(shows("project") && project
+        ? [projectGlyph(theme, project), { text: ` ${project.name}`, fg: theme.soft, grow: true }]
+        : [{ text: "", grow: true }]),
       { text: " " },
       ...(shows("labels") ? labelSegs(theme, issueLabels(ws, issue), 1).map((seg) => ({ ...seg, drop: 2 })) : []),
       shows("due") && issue.dueDate !== null && dueSeg(theme, issue.dueDate, toDate(now), open),
@@ -161,5 +166,7 @@ function Card({ issue, props, width, cursor, selected, lifted, onClick, onDouble
       { text: " " },
     ],
   ]
-  return rows.map((segs, i) => <Line key={i} width={width} bg={bg} segs={segs} onClick={onClick} onDoubleClick={onDoubleClick} />)
+  return rows.map((segs, i) => (
+    <Line key={i} width={width} bg={bg} segs={segs} onClick={onClick} onDoubleClick={onDoubleClick} />
+  ))
 }

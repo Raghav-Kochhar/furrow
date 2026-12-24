@@ -15,6 +15,8 @@ export interface Seg {
   strike?: boolean
   /** Takes the leftover width. Text that does not fit is cut with "…". One per line. */
   grow?: boolean
+  /** How many cells a growing segment wants before others are dropped. Its own length is enough when shorter. */
+  min?: number
   /** Repeats the text to fill the width, for rules such as "─". Use with grow. */
   fill?: boolean
   /** A fixed width in cells. Shorter text is padded and longer text is cut. */
@@ -62,7 +64,6 @@ export interface Placed {
   width: number
 }
 
-/** The least room the growing segment keeps before other segments are dropped. */
 const MIN_GROW = 16
 
 /** Breaks text into at most `lines` lines at spaces. The last line is cut when the text is longer. */
@@ -73,7 +74,8 @@ export function wrapText(text: string, width: number, lines: number): string[] {
   for (const [i, word] of words.entries()) {
     const longer = line ? `${line} ${word}` : word
     if (textWidth(longer) <= width) line = longer
-    else if (out.length === lines - 1) return [...out, cutText([line, ...words.slice(i)].filter(Boolean).join(" "), width)]
+    else if (out.length === lines - 1)
+      return [...out, cutText([line, ...words.slice(i)].filter(Boolean).join(" "), width)]
     else {
       if (line) out.push(line)
       line = word
@@ -88,7 +90,7 @@ export function placeSegs(segs: Segs, width: number): Placed[] {
   const natural = (seg: Seg) => seg.width ?? textWidth(seg.text)
   const fixedWidth = () => list.reduce((sum, seg) => (seg.grow ? sum : sum + natural(seg)), 0)
   const growing = list.find((seg) => seg.grow)
-  const wanted = growing && !growing.fill ? Math.min(textWidth(growing.text), MIN_GROW) : 0
+  const wanted = growing && !growing.fill ? Math.min(textWidth(growing.text), growing.min ?? MIN_GROW) : 0
   while (fixedWidth() + wanted > width) {
     const highest = Math.max(...list.map((seg) => seg.drop ?? 0))
     if (highest <= 0) break
@@ -117,20 +119,25 @@ export function rgba(hex: string): RGBA {
   return color
 }
 
-function toChunk({ seg, text }: Placed, fg: string): TextChunk {
+function toChunks({ seg, text }: Placed, fg: string): TextChunk[] {
   const attributes =
     (seg.bold ? TextAttributes.BOLD : 0) |
     (seg.italic ? TextAttributes.ITALIC : 0) |
     (seg.underline ? TextAttributes.UNDERLINE : 0) |
     (seg.strike ? TextAttributes.STRIKETHROUGH : 0)
-  return {
-    __isChunk: true,
-    text,
+  const chunk = {
+    __isChunk: true as const,
     fg: rgba(seg.fg ?? fg),
     ...(seg.bg ? { bg: rgba(seg.bg) } : {}),
     ...(seg.href ? { link: { url: seg.href } } : {}),
-    attributes,
   }
+  if (!seg.strike && !seg.underline) return [{ ...chunk, text, attributes }]
+  // Lines through or under the text stop where the text stops, not at the end of the padding.
+  const inked = text.trimEnd()
+  return [
+    { ...chunk, text: inked, attributes },
+    { ...chunk, text: text.slice(inked.length), attributes: 0 },
+  ]
 }
 
 interface LineProps {
@@ -173,7 +180,7 @@ export const Line = memo(function Line({ segs, width, bg, id, onClick, onDoubleC
       wrapMode="none"
       selectable={false}
       bg={bg}
-      content={new StyledText(placed.map((entry) => toChunk(entry, theme.text)))}
+      content={new StyledText(placed.flatMap((entry) => toChunks(entry, theme.text)))}
       onMouseDown={clickable ? press : undefined}
       onMouseOver={onHover ? () => onHover(true) : undefined}
       onMouseOut={onHover ? () => onHover(false) : undefined}

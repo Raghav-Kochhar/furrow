@@ -18,47 +18,100 @@ export const SIDEBAR_WIDTH = 27
 type Item =
   | { kind: "space" }
   | { kind: "heading"; name: string }
-  | { kind: "link"; name: string; route: Route; icon: Seg; count?: number; strong?: boolean; depth: number; teamId?: string; open?: boolean }
+  | {
+      kind: "link"
+      name: string
+      route: Route
+      icon: Seg
+      count?: number
+      strong?: boolean
+      depth: number
+      teamId?: string
+      open?: boolean
+    }
 
-export function favoriteItem(ws: Workspace, theme: Theme, favorite: Favorite): { name: string; route: Route; icon: Seg } | null {
+export function favoriteItem(
+  ws: Workspace,
+  theme: Theme,
+  favorite: Favorite,
+): { name: string; route: Route; icon: Seg } | null {
   const id = favorite.targetId
   switch (favorite.kind) {
     case "view": {
       const view = ws.get("views", id)
-      return view ? { name: view.name, route: { name: "view", viewId: id }, icon: { text: "◇", fg: theme.hues[view.hue] } } : null
+      return view
+        ? { name: view.name, route: { name: "view", viewId: id }, icon: { text: "◇", fg: theme.hues[view.hue] } }
+        : null
     }
     case "project": {
       const project = ws.get("projects", id)
-      return project ? { name: project.name, route: { name: "project", projectId: id, tab: "overview" }, icon: projectGlyph(theme, project) } : null
+      return project
+        ? {
+            name: project.name,
+            route: { name: "project", projectId: id, tab: "overview" },
+            icon: projectGlyph(theme, project),
+          }
+        : null
     }
     case "cycle": {
       const cycle = ws.get("cycles", id)
       const team = ws.get("teams", cycle?.teamId)
-      return cycle && team ? { name: `${team.key} ${cycleName(cycle)}`, route: { name: "cycle", cycleId: id }, icon: { text: "◔", fg: theme.hues[team.hue] } } : null
+      return cycle && team
+        ? {
+            name: `${team.key} ${cycleName(cycle)}`,
+            route: { name: "cycle", cycleId: id },
+            icon: { text: "◔", fg: theme.hues[team.hue] },
+          }
+        : null
     }
     case "issue": {
       const issue = ws.get("issues", id)
       const status = ws.get("statuses", issue?.statusId)
-      return issue && status ? { name: `${issueKey(ws, issue)} ${issue.title}`, route: { name: "issue", issueId: id }, icon: statusSeg(ws, theme, status) } : null
+      return issue && status
+        ? {
+            name: `${issueKey(ws, issue)} ${issue.title}`,
+            route: { name: "issue", issueId: id },
+            icon: statusSeg(ws, theme, status),
+          }
+        : null
     }
     case "document": {
       const document = ws.get("documents", id)
-      return document ? { name: document.title, route: { name: "document", documentId: id }, icon: { text: "≡", fg: theme.hues[document.hue] } } : null
+      return document
+        ? {
+            name: document.title,
+            route: { name: "document", documentId: id },
+            icon: { text: "≡", fg: theme.hues[document.hue] },
+          }
+        : null
     }
     case "initiative": {
       const initiative = ws.get("initiatives", id)
-      return initiative ? { name: initiative.name, route: { name: "initiative", initiativeId: id }, icon: initiativeGlyph(theme, initiative) } : null
+      return initiative
+        ? {
+            name: initiative.name,
+            route: { name: "initiative", initiativeId: id },
+            icon: initiativeGlyph(theme, initiative),
+          }
+        : null
     }
     case "label": {
       const label = ws.get("labels", id)
-      return label ? { name: label.name, route: { name: "label", labelId: id }, icon: { text: "•", fg: theme.hues[label.hue] } } : null
+      return label
+        ? { name: label.name, route: { name: "label", labelId: id }, icon: { text: "•", fg: theme.hues[label.hue] } }
+        : null
     }
   }
 }
 
 function buildItems(ws: Workspace, theme: Theme, now: number, closedTeams: ReadonlySet<string>): Item[] {
   const quiet = (text: string): Seg => ({ text, fg: theme.faint })
-  const link = (name: string, route: Route, icon: Seg, extra: { count?: number; strong?: boolean; depth?: number } = {}): Item => ({ kind: "link", name, route, icon, depth: 0, ...extra })
+  const link = (
+    name: string,
+    route: Route,
+    icon: Seg,
+    extra: { count?: number; strong?: boolean; depth?: number } = {},
+  ): Item => ({ kind: "link", name, route, icon, depth: 0, ...extra })
   const unread = unreadCount(ws, now)
   const mine = ws.where("issues", "assigneeId", ws.me.id).filter((issue) => isLive(issue) && isOpen(ws, issue)).length
   const saved = favorites(ws).flatMap((favorite): Item[] => {
@@ -73,20 +126,42 @@ function buildItems(ws: Workspace, theme: Theme, now: number, closedTeams: Reado
       const waiting = team.triage ? triageIssues(ws, team.id, now).length : 0
       const cycle = currentCycle(ws, team.id, toDate(now))
       return [
-        { kind: "link", name: team.name, route: { name: "issues", teamId: team.id, tab: "active" }, icon: { text: open ? "▾" : "▸", fg: theme.hues[team.hue] }, depth: 0, teamId: team.id, open },
+        {
+          kind: "link",
+          name: team.name,
+          route: { name: "issues", teamId: team.id, tab: "active" },
+          icon: { text: open ? "▾" : "▸", fg: theme.hues[team.hue] },
+          depth: 0,
+          teamId: team.id,
+          open,
+        },
         ...(open
           ? [
-              ...(team.triage ? [link("Triage", { name: "triage", teamId: team.id }, quiet("◈"), { depth: 1, count: waiting, strong: waiting > 0 })] : []),
+              ...(team.triage
+                ? [
+                    link("Triage", { name: "triage", teamId: team.id }, quiet("◈"), {
+                      depth: 1,
+                      count: waiting,
+                      strong: waiting > 0,
+                    }),
+                  ]
+                : []),
               link("Issues", { name: "issues", teamId: team.id, tab: "active" }, quiet("◧"), { depth: 1 }),
-              ...(cycle ? [link(cycleName(cycle), { name: "cycle", cycleId: cycle.id }, quiet("◔"), { depth: 1 })] : []),
-              ...(team.cycles ? [link("All cycles", { name: "cycles", teamId: team.id }, quiet("○"), { depth: 1 })] : []),
+              ...(cycle
+                ? [link(cycleName(cycle), { name: "cycle", cycleId: cycle.id }, quiet("◔"), { depth: 1 })]
+                : []),
               link("Projects", { name: "projects", teamId: team.id }, quiet("▤"), { depth: 1 }),
             ]
           : []),
       ]
     })
   return [
-    link("Inbox", { name: "inbox" }, { text: "▼", fg: unread ? theme.accent : theme.faint }, { count: unread, strong: unread > 0 }),
+    link(
+      "Inbox",
+      { name: "inbox" },
+      { text: "▼", fg: unread ? theme.accent : theme.faint },
+      { count: unread, strong: unread > 0 },
+    ),
     link("My issues", { name: "mine", tab: "assigned" }, quiet("●"), { count: mine }),
     link("Search", { name: "search" }, quiet("⌕")),
     { kind: "space" },
@@ -95,7 +170,7 @@ function buildItems(ws: Workspace, theme: Theme, now: number, closedTeams: Reado
     link("Roadmap", { name: "roadmap" }, quiet("▭")),
     link("Views", { name: "views" }, quiet("◇")),
     link("Documents", { name: "documents" }, quiet("≡")),
-    link("Insights", { name: "insights" }, quiet("▟")),
+    link("Insights", { name: "insights" }, quiet("▥")),
     ...(saved.length ? [{ kind: "space" } as const, { kind: "heading", name: "Favorites" } as const, ...saved] : []),
     { kind: "space" },
     { kind: "heading", name: "Teams" },
@@ -119,7 +194,17 @@ export function Sidebar({ height, focused }: { height: number; focused: boolean 
   const theme = useTheme()
   const now = useNow()
   const route = useRoute()
-  const [closedTeams, setClosedTeams] = useMemory<ReadonlySet<string>>("sidebar.closed", new Set())
+  // A long list of open teams pushes the rest out of view, so only the first two start open.
+  const [closedTeams, setClosedTeams] = useMemory<ReadonlySet<string>>(
+    "sidebar.closed",
+    new Set(
+      ws
+        .all("teams")
+        .toSorted((a, b) => a.position - b.position)
+        .slice(2)
+        .map((team) => team.id),
+    ),
+  )
   const [cursor, setCursor] = useState(0)
   const items = buildItems(ws, theme, now, closedTeams)
   const links = items.flatMap((item, i) => (item.kind === "link" ? [i] : []))
@@ -147,7 +232,13 @@ export function Sidebar({ height, focused }: { height: number; focused: boolean 
         onLeave={() => ui.focusSidebar(false)}
       />
       <box flexDirection="column" width={SIDEBAR_WIDTH} height={height} backgroundColor={theme.side}>
-        <Line width={SIDEBAR_WIDTH} segs={[{ text: " ≋ ", fg: theme.accent, bold: true }, { text: ws.setting("workspaceName", "Furrow"), bold: true, grow: true }]} />
+        <Line
+          width={SIDEBAR_WIDTH}
+          segs={[
+            { text: " ≋ ", fg: theme.accent, bold: true },
+            { text: ws.setting("workspaceName", "Furrow"), bold: true, grow: true },
+          ]}
+        />
         <Line width={SIDEBAR_WIDTH} segs={[]} />
         <VirtualList
           count={items.length}
@@ -157,7 +248,8 @@ export function Sidebar({ height, focused }: { height: number; focused: boolean 
           render={(index, width) => {
             const item = items[index]!
             if (item.kind === "space") return <Line width={width} segs={[]} />
-            if (item.kind === "heading") return <Line width={width} segs={[{ text: ` ${item.name}`, fg: theme.faint }]} />
+            if (item.kind === "heading")
+              return <Line width={width} segs={[{ text: ` ${item.name}`, fg: theme.faint }]} />
             const here = focused && index === links[position]
             const active = index === activeIndex
             return (
@@ -170,8 +262,15 @@ export function Sidebar({ height, focused }: { height: number; focused: boolean 
                   { text: "  ".repeat(item.depth) },
                   item.icon,
                   { text: " " },
-                  { text: item.name, grow: true, bold: item.strong ?? false, fg: active || here || item.strong || item.teamId ? theme.text : theme.soft },
-                  item.count ? { text: ` ${item.count} `, fg: item.strong ? theme.accent : theme.faint } : { text: " " },
+                  {
+                    text: item.name,
+                    grow: true,
+                    bold: item.strong ?? false,
+                    fg: active || here || item.strong || item.teamId ? theme.text : theme.soft,
+                  },
+                  item.count
+                    ? { text: ` ${item.count} `, fg: item.strong ? theme.accent : theme.faint }
+                    : { text: " " },
                 ]}
               />
             )
@@ -182,12 +281,27 @@ export function Sidebar({ height, focused }: { height: number; focused: boolean 
   )
 }
 
-function SidebarKeys({ onMove, onOpen, onLeave }: { onMove: (by: number) => void; onOpen: () => void; onLeave: () => void }) {
+function SidebarKeys({
+  onMove,
+  onOpen,
+  onLeave,
+}: {
+  onMove: (by: number) => void
+  onOpen: () => void
+  onLeave: () => void
+}) {
   useCommands([
     { id: "sidebar.down", title: "Down", keys: ["j", "down"], hint: "move", hidden: true, run: () => onMove(1) },
     { id: "sidebar.up", title: "Up", keys: ["k", "up"], hidden: true, run: () => onMove(-1) },
     { id: "sidebar.open", title: "Open", keys: ["return", "right", "space"], hint: "open", hidden: true, run: onOpen },
-    { id: "sidebar.leave", title: "Back to the screen", keys: ["escape", "b", "left"], hint: "back", hidden: true, run: onLeave },
+    {
+      id: "sidebar.leave",
+      title: "Back to the screen",
+      keys: ["escape", "b", "left"],
+      hint: "back",
+      hidden: true,
+      run: onLeave,
+    },
   ])
   return null
 }

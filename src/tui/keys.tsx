@@ -20,7 +20,7 @@ export interface Command {
   title: string
   /** Heading in the help screen and the command palette. */
   group?: string
-  /** Such as "s", "shift+s", "ctrl+k" or "gi" for g then i. The first one is shown to the user. */
+  /** Such as "s", "shift+s", "ctrl+k" or "g i" for g then i. The first one is shown to the user. */
   keys?: string[]
   /** A one-word label that puts the command in the status bar. */
   hint?: string
@@ -44,6 +44,12 @@ export function createKeys(renderer: CliRenderer): Keys {
     hint(value, ctx) {
       ctx.attr("hint", value)
     },
+  })
+  // Reads "g t" as g and then t. Without the space, "gt" would be the greater-than key.
+  keymap.prependBindingParser(({ input, index, parseObjectKey }) => {
+    const strokes = input.split(" ")
+    if (index !== 0 || strokes.length < 2 || strokes.some((stroke) => stroke.length !== 1)) return undefined
+    return { parts: strokes.map((name) => parseObjectKey({ name })), nextIndex: input.length }
   })
   registerEscapeClearsPendingSequence(keymap)
   keymap.setData("scope", "screen")
@@ -93,11 +99,14 @@ export interface ListedCommand {
 
 /** The commands that would run now, in the order they were declared. */
 export function listCommands(keymap: Keys): ListedCommand[] {
+  const taken = new Set<string>()
   return keymap.getCommandEntries({ visibility: "reachable" }).flatMap(({ command, bindings }) => {
     const { title, category, hidden } = command as { title?: string; category?: string; hidden?: boolean }
-    if (!title || hidden) return []
-    const keys = bindings.map((binding) => showKeys(binding.sequence.map((part) => part.display)))
-    return [{ id: command.name, title, group: category ?? "General", keys }]
+    // Entries come in order of precedence, so a key belongs to the first command that has it.
+    const keys = bindings
+      .map((binding) => showKeys(binding.sequence.map((part) => part.display)))
+      .filter((key) => !taken.has(key) && taken.add(key))
+    return title && !hidden ? [{ id: command.name, title, group: category ?? "General", keys }] : []
   })
 }
 

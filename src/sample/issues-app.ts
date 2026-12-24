@@ -225,7 +225,6 @@ Whatever we choose, color cannot be the only difference. Each route needs its le
     by: "robin",
     size: 8,
     labels: ["Improvement", "Performance"],
-    cycle: 0,
     body: `The oldest plotter we support takes 5.8 seconds from tap to a usable chart. On deck, in a hurry, that feels broken.
 
 Median of 20 starts, before we changed anything:
@@ -271,7 +270,6 @@ The build machine should run this measurement every night, so we notice when it 
         who: "mateo",
         size: 3,
         labels: ["Improvement", "Performance"],
-        cycle: 0,
         pr: { number: 911, state: "open", checks: "passing", review: "required" },
         body: `The first frame waits for all twelve visible tiles. With this change we draw the coastline outline and the boat first, then fade tiles in as they arrive.
 
@@ -299,7 +297,7 @@ Please look closely at the case with **no** tiles on disk. The outline must not 
         who: "priya",
         size: 1,
         labels: ["Chore", "Good first issue"],
-        cycle: 0,
+        cycle: 1,
       },
       {
         title: "Trace a full start on the oldest supported plotter",
@@ -324,7 +322,6 @@ Please look closely at the case with **no** tiles on disk. The outline must not 
     labels: ["Feature", "Accessibility"],
     project: "night-mode",
     milestone: "One-handed controls",
-    cycle: 0,
     link: { title: "Thumb zone study", url: "https://example.org/studies/thumb-zones" },
     body: `On watch you hold on to the boat with one hand. The other hand holds the phone, so the thumb does all the work.
 
@@ -384,7 +381,6 @@ Course, wind and time to the next change stay on top. You read them, you do not 
     by: "mateo",
     size: 3,
     labels: ["Bug", "Performance"],
-    cycle: 0,
     relates: ["route-overlap", "late-tiles"],
     body: `Zooming out on a route with 200 legs drops the tablet to 14 frames per second. With 40 legs it is smooth.
 
@@ -504,7 +500,6 @@ She has offered to test the build.`,
     labels: ["Bug"],
     project: "night-mode",
     milestone: "Red palette",
-    cycle: 0,
     relates: ["watch-layout"],
     pr: { number: 907, state: "open", checks: "failing", review: "required" },
     body: `The map turns red after sunset, but opening the menu throws a white sheet in your face. It takes about 20 minutes to get your night vision back.
@@ -557,7 +552,6 @@ Everything that can appear on top of the watch screen has to use the red palette
     labels: ["Improvement", "Offline"],
     project: "offline-routing",
     milestone: "Forecast packs",
-    cycle: 0,
     relates: ["pack-picker"],
     pr: { number: 912, state: "open", checks: "passing", review: "required" },
     body: `Marina wifi drops every few minutes. Until now a dropped download started again from zero, so a 44 MB pack might never finish.

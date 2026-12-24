@@ -31,7 +31,9 @@ export function groupPatch(ws: Workspace, by: GroupBy, group: IssueGroup, issue:
   const id = group.key === "none" ? null : group.key
   switch (by) {
     case "status": {
-      const status = ws.where("statuses", "teamId", issue.teamId).find((entry) => entry.name.toLowerCase() === group.key)
+      const status = ws
+        .where("statuses", "teamId", issue.teamId)
+        .find((entry) => entry.name.toLowerCase() === group.key)
       return status ? { statusId: status.id } : null
     }
     case "assignee":

@@ -120,14 +120,22 @@ export function readRow<T extends TableName>(db: Database, table: T, id: string)
   return raw ? decodeRow(table, raw) : null
 }
 
+/** Columns and the insert statement of every table, worked out once because imports write thousands of rows. */
+const WRITERS = Object.fromEntries(
+  TABLE_NAMES.map((table) => {
+    const columns = Object.entries(TABLES[table]) as [string, ColumnKind][]
+    const names = columns.map(([name]) => quote(name))
+    const updates = names.slice(1).map((name) => `${name} = excluded.${name}`)
+    // An upsert keeps the rowid, which the search index refers to. INSERT OR REPLACE would change it.
+    const sql = `INSERT INTO ${table} (${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")}) ON CONFLICT(id) DO UPDATE SET ${updates.join(", ")}`
+    return [table, { columns, sql }]
+  }),
+) as Record<TableName, { columns: [string, ColumnKind][]; sql: string }>
+
 export function writeRow<T extends TableName>(db: Database, table: T, row: Tables[T]): void {
-  const columns = Object.entries(TABLES[table]) as [string, ColumnKind][]
-  const names = columns.map(([name]) => quote(name))
-  const updates = names.slice(1).map((name) => `${name} = excluded.${name}`)
-  // An upsert keeps the rowid, which the search index refers to. INSERT OR REPLACE would change it.
-  db.query(
-    `INSERT INTO ${table} (${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")}) ON CONFLICT(id) DO UPDATE SET ${updates.join(", ")}`,
-  ).run(...columns.map(([name, kind]) => encode(kind, (row as unknown as Record<string, unknown>)[name])))
+  const { columns, sql } = WRITERS[table]
+  const values = row as unknown as Record<string, unknown>
+  db.query(sql).run(...columns.map(([name, kind]) => encode(kind, values[name])))
 }
 
 export function deleteRow(db: Database, table: TableName, id: string): void {

@@ -60,14 +60,24 @@ export function VirtualList({ count, cursor, width, height, rowHeight = 1, rende
   )
 }
 
-function Scrollbar({ height, first, visible, count }: { height: number; first: number; visible: number; count: number }) {
+function Scrollbar({
+  height,
+  first,
+  visible,
+  count,
+}: {
+  height: number
+  first: number
+  visible: number
+  count: number
+}) {
   const theme = useTheme()
   const size = Math.max(1, Math.round((visible / count) * height))
   const start = Math.round((first / Math.max(1, count - visible)) * (height - size))
   return (
     <box flexDirection="column" width={1} height={height}>
       {Array.from({ length: height }, (_, y) => (
-        <Line key={y} width={1} segs={[{ text: y >= start && y < start + size ? "▐" : " ", fg: theme.edge }]} />
+        <Line key={y} width={1} segs={[{ text: y >= start && y < start + size ? "▐" : " ", fg: theme.line }]} />
       ))}
     </box>
   )

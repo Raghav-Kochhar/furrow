@@ -81,7 +81,6 @@ We need 2.9 m.`,
     labels: ["Feature", "Forecast data"],
     project: "offline-routing",
     milestone: "Forecast packs",
-    cycle: 0,
     due: -1,
     blocks: ["pack-reader"],
     relates: ["pack-days"],
@@ -265,7 +264,7 @@ We keep every state we ever visited so that we can trace the route back at the e
         labels: ["Improvement", "Performance", "Solver"],
         project: "offline-routing",
         milestone: "Beta with 40 boats",
-        cycle: 0,
+        cycle: 1,
       },
     ],
   },
@@ -324,7 +323,6 @@ The fix scores the plan we already have against the new forecast, and replaces i
     labels: ["Feature", "Forecast data"],
     project: "ensemble-forecasts",
     milestone: "Blended wind field",
-    cycle: 0,
     blocks: ["single-model"],
     body: `Today a route uses one model, chosen by area. We want one field built from all three:
 
@@ -417,7 +415,6 @@ So: average the components for direction, average the speeds for strength, and s
     by: "ines",
     size: 3,
     labels: ["Improvement", "Safety", "Solver"],
-    cycle: 0,
     pr: { number: 516, state: "open", checks: "failing", review: "changes" },
     body: `Twenty knots over a 3 knot current is fine when both go the same way and miserable when they meet. We use the wave height from the forecast as it is, and the forecast knows nothing about tidal streams.
 
@@ -502,7 +499,6 @@ Out of scope: replanning by itself in the background. We need to know what that 
     by: "ines",
     size: 5,
     labels: ["Improvement", "Performance", "Solver"],
-    cycle: 0,
     relates: ["shoal-cut"],
     body: `Cells are half a mile wide everywhere. That is too coarse between islands and a waste in open water, where nothing changes for 20 miles.
 
@@ -542,7 +538,6 @@ Open point: a boat that crosses from a large cell to a small one must not skip t
     labels: ["Bug", "Forecast data"],
     project: "forecast-delivery",
     milestone: "Delta downloads",
-    cycle: 0,
     pr: { number: 522, state: "open", checks: "pending", review: "required" },
     body: `Last Tuesday a coastal run arrived with four hours missing. We accepted it, filled the hole by drawing a straight line from hour 17 to hour 22, and a front passed through exactly there. Routes for six hours were planned on wind that never existed.
 
@@ -567,7 +562,7 @@ A run with missing steps should be rejected, the previous run should stay live, 
     labels: ["Feature", "Solver"],
     project: "offline-routing",
     milestone: "Forecast packs",
-    cycle: 0,
+    cycle: 1,
     due: 6,
     blocks: ["replan"],
   },

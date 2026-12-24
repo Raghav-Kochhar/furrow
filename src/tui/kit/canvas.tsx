@@ -1,6 +1,12 @@
 // A free drawing area for charts and timelines, used as <canvas width height draw={(painter) => …} />.
 
-import { Renderable, TextAttributes, type OptimizedBuffer, type RenderableOptions, type RenderContext } from "@opentui/core"
+import {
+  Renderable,
+  TextAttributes,
+  type OptimizedBuffer,
+  type RenderableOptions,
+  type RenderContext,
+} from "@opentui/core"
 import { extend } from "@opentui/react"
 import { cutText, rgba } from "./line.tsx"
 

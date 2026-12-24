@@ -356,7 +356,7 @@ describe("text helpers", () => {
       ["2026-12-24", "2026-12-25", "2026-12-28", "2026-12-20", "2027-02-01"].map((date) =>
         formatDue(date, "2026-12-24"),
       ),
-    ).toEqual(["Today", "Tomorrow", "Mon", "4d ago", "Feb 1 2027"])
+    ).toEqual(["Today", "Tomorrow", "Mon", "4d ago", "Feb 1"])
     expect(formatAge(0, 90 * 60_000)).toBe("1h")
     expect(slugify("Crème brûlée: fix the (very) long title that goes on and on", 24)).toBe("creme-brulee-fix-the")
     expect(fuzzy("gsi", "Go to status inbox")).not.toBeNull()

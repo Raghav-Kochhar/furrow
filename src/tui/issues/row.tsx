@@ -11,20 +11,9 @@ import {
 import type { Issue, IssueProp } from "../../core/schema.ts"
 import { formatAge, toDate } from "../../core/util.ts"
 import type { Workspace } from "../../core/workspace.ts"
-import { avatarSeg, dueSeg, labelSegs, linkSegs, priorityBar, projectGlyph, statusSeg } from "../kit/glyphs.ts"
+import { avatarSeg, dueSeg, linkSegs, priorityBar, projectGlyph, statusSeg } from "../kit/glyphs.ts"
 import type { Seg, Segs } from "../kit/line.tsx"
 import type { Theme } from "../theme/themes.ts"
-
-export interface RowOptions {
-  props: readonly IssueProp[]
-  now: number
-  /** The cell width of the longest key in the list. */
-  keyWidth: number
-  selected?: boolean
-  cursor?: boolean
-  /** Runs when the user clicks the mark at the left edge. */
-  onSelect?: () => void
-}
 
 /** Pull requests of an issue, as short colored numbers. */
 export function issueLinkSegs(ws: Workspace, theme: Theme, issue: Issue): Seg[] {
@@ -32,15 +21,77 @@ export function issueLinkSegs(ws: Workspace, theme: Theme, issue: Issue): Seg[] 
   return requests.slice(-1).flatMap((link) => linkSegs(theme, link))
 }
 
-/** Tags a group of segments so that a narrow row drops them together. */
-function optional(drop: number, ...segs: Segs): Segs {
-  return segs.map((seg) => (seg ? { ...seg, drop } : seg))
+/** Columns with a fixed width, and the narrowest list that has room for each. */
+const COLUMN_MIN_WIDTH: Partial<Record<IssueProp, number>> = {
+  due: 56,
+  estimate: 64,
+  cycle: 78,
+  created: 84,
+  updated: 84,
+  project: 98,
+  milestone: 130,
+}
+
+export interface RowLayout {
+  /** The cell width of the longest key. */
+  keyWidth: number
+  projectWidth: number
+  props: ReadonlySet<IssueProp>
+}
+
+/**
+ * Decides once for a whole list which properties its rows show, so that columns line up. Columns that are empty in
+ * every row, or that say the same in every row, are left out.
+ */
+export function rowLayout(
+  ws: Workspace,
+  issues: readonly Issue[],
+  props: readonly IssueProp[],
+  width: number,
+): RowLayout {
+  const useful: Partial<Record<IssueProp, () => boolean>> = {
+    due: () => issues.some((issue) => issue.dueDate),
+    estimate: () => issues.some((issue) => issue.estimate !== null),
+    project: () => new Set(issues.map((issue) => issue.projectId)).size > 1,
+    milestone: () => issues.some((issue) => issue.milestoneId),
+    cycle: () => new Set(issues.map((issue) => issue.cycleId)).size > 1,
+  }
+  const shown = props.filter((prop) => width >= (COLUMN_MIN_WIDTH[prop] ?? 0) && (useful[prop]?.() ?? true))
+  const longest = (text: (issue: Issue) => string) =>
+    issues.reduce((max, issue) => Math.max(max, text(issue).length), 0)
+  const projectName = (issue: Issue) => ws.get("projects", issue.projectId)?.name ?? ""
+  return {
+    keyWidth: longest((issue) => issueKey(ws, issue)),
+    projectWidth: Math.min(longest(projectName), width >= 130 ? 24 : 16),
+    props: new Set(shown),
+  }
+}
+
+interface RowOptions {
+  layout: RowLayout
+  now: number
+  selected: boolean
+  cursor: boolean
+  /** Runs when the user clicks the mark at the left edge. */
+  onSelect: () => void
+}
+
+/** Labels as dots, with names while there is room for them. */
+function labelColumn(ws: Workspace, theme: Theme, issue: Issue): Segs {
+  return issueLabels(ws, issue).flatMap((label, i): Segs => [
+    { text: "•", fg: theme.hues[label.hue], drop: 3 },
+    { text: `${label.name} `, fg: theme.soft, drop: 10 + i },
+  ])
 }
 
 /** One issue as a row. The title takes the space that the other properties leave. */
-export function issueRow(ws: Workspace, theme: Theme, issue: Issue, options: RowOptions): Segs {
-  const { now, selected = false, cursor = false } = options
-  const shows = (prop: IssueProp) => options.props.includes(prop)
+export function issueRow(
+  ws: Workspace,
+  theme: Theme,
+  issue: Issue,
+  { layout, now, selected, cursor, onSelect }: RowOptions,
+): Segs {
+  const shows = (prop: IssueProp) => layout.props.has(prop)
   const category = categoryOf(ws, issue)
   const open = isOpen(ws, issue)
   const team = ws.get("teams", issue.teamId)!
@@ -49,46 +100,55 @@ export function issueRow(ws: Workspace, theme: Theme, issue: Issue, options: Row
   const milestone = ws.get("milestones", issue.milestoneId)
   const parent = ws.get("issues", issue.parentId)
   const children = shows("subissues") ? subIssues(ws, issue.id) : []
-  const childProgress = children.length > 0 ? progressOf(ws, children.map((child) => ({ ...child, estimate: 1 }))) : null
-  const labels = shows("labels") ? issueLabels(ws, issue) : []
+  const finished = progressOf(
+    ws,
+    children.map((child) => ({ ...child, estimate: 1 })),
+  )
   const links = shows("links") ? issueLinkSegs(ws, theme, issue) : []
-  const mark: Seg = selected
-    ? { text: "✓", fg: theme.accent, bold: true, onClick: options.onSelect }
-    : { text: cursor ? "▸" : " ", fg: theme.accent, onClick: options.onSelect }
   return [
-    shows("priority") ? { ...priorityBar(theme, issue.priority), onClick: options.onSelect } : { text: " " },
-    mark,
-    shows("id") && { text: issueKey(ws, issue), width: options.keyWidth + 1, fg: theme.faint },
+    shows("priority") ? { ...priorityBar(theme, issue.priority), onClick: onSelect } : { text: " " },
+    { text: selected ? "✓" : cursor ? "▸" : " ", fg: theme.accent, bold: true, onClick: onSelect },
+    shows("id") && { text: issueKey(ws, issue), width: layout.keyWidth + 1, fg: theme.faint },
     shows("status") && statusSeg(ws, theme, statusOf(ws, issue)),
     { text: " " },
     {
       text: issue.title,
       grow: true,
+      min: 60,
       bold: cursor,
       fg: category === "canceled" ? theme.faint : open ? theme.text : theme.soft,
       strike: category === "canceled",
     },
     { text: " " },
-    ...optional(7, parent && shows("subissues") && { text: `↳${issueKey(ws, parent)} `, fg: theme.faint }),
-    ...optional(6, childProgress && { text: `${childProgress.done}/${childProgress.total} `, fg: theme.faint }),
-    ...optional(5, ...labelSegs(theme, labels, 2)),
-    ...optional(4, ...links, links.length > 0 && { text: " " }),
+    parent !== undefined && shows("subissues") && { text: `↳${issueKey(ws, parent)} `, fg: theme.faint, drop: 9 },
+    children.length > 0 && { text: `${finished.done}/${finished.total} `, fg: theme.faint, drop: 8 },
+    ...(shows("labels") && issue.labelIds.length > 0 ? [...labelColumn(ws, theme, issue), { text: " ", drop: 3 }] : []),
+    ...links.map((seg) => ({ ...seg, drop: 4 })),
+    links.length > 0 && { text: " ", drop: 4 },
     ...(shows("project")
-      ? optional(3, project ? projectGlyph(theme, project) : { text: " " }, { text: project ? ` ${project.name}` : "", width: 17, fg: theme.soft }, { text: " " })
+      ? [
+          project ? projectGlyph(theme, project) : { text: " " },
+          { text: project ? ` ${project.name}` : "", width: layout.projectWidth + 1, fg: theme.soft },
+          { text: " " },
+        ]
       : []),
-    ...optional(4, shows("milestone") && { text: milestone?.name ?? "", width: 16, fg: theme.faint }, shows("milestone") && { text: " " }),
-    ...optional(4, shows("cycle") && { text: cycle ? `C${cycle.number}` : "", width: 4, fg: theme.faint }),
-    ...optional(2, shows("estimate") && { text: issue.estimate === null ? "" : estimateName(team.estimates, issue.estimate), width: 3, align: "right", fg: theme.soft }),
-    ...optional(1, shows("due") && { ...(issue.dueDate ? dueSeg(theme, issue.dueDate, toDate(now), open) : { text: "" }), width: 10, align: "right" }),
-    ...optional(5, shows("created") && { text: formatAge(issue.createdAt, now), width: 5, align: "right", fg: theme.faint }),
-    ...optional(5, shows("updated") && { text: formatAge(issue.updatedAt, now), width: 5, align: "right", fg: theme.faint }),
+    shows("milestone") && { text: milestone?.name ?? "", width: 17, fg: theme.faint },
+    shows("cycle") && { text: cycle ? `C${cycle.number}` : "", width: 4, fg: theme.faint },
+    shows("estimate") && {
+      text: issue.estimate === null ? "" : estimateName(team.estimates, issue.estimate),
+      width: 3,
+      align: "right",
+      fg: theme.soft,
+    },
+    shows("due") && {
+      ...(issue.dueDate ? dueSeg(theme, issue.dueDate, toDate(now), open) : { text: "" }),
+      width: 11,
+      align: "right",
+    },
+    shows("created") && { text: formatAge(issue.createdAt, now), width: 5, align: "right", fg: theme.faint },
+    shows("updated") && { text: formatAge(issue.updatedAt, now), width: 5, align: "right", fg: theme.faint },
     { text: "  " },
     shows("assignee") && avatarSeg(theme, ws.get("users", issue.assigneeId)),
     { text: " " },
   ]
-}
-
-/** The widest issue key in a list, so that titles line up. */
-export function widestKey(ws: Workspace, issues: readonly Issue[]): number {
-  return issues.reduce((max, issue) => Math.max(max, issueKey(ws, issue).length), 0)
 }

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { maintainCycles } from "../src/core/actions/cycles.ts"
 import { favorites, unreadCount } from "../src/core/actions/organize.ts"
 import { cyclePhase, healthOf, issueKey, liveIssues, statusOf, teamCycles } from "../src/core/model.ts"
+import { velocity } from "../src/core/insights.ts"
 import { queryIssues } from "../src/core/query.ts"
 import { TABLE_NAMES, type TableName } from "../src/core/schema.ts"
 import { DAY, addDays, dateMs, toDate } from "../src/core/util.ts"
@@ -163,6 +164,19 @@ describe.each(Object.entries(MOMENTS))("the sample on %s", (_, date) => {
     expect(ws.version).toBe(before)
   })
 
+  test("finishes a similar amount of work in every past cycle", () => {
+    const ws = load(now)
+    for (const team of ws.all("teams")) {
+      const done = velocity(ws, team.id, now, 8)
+        .slice(0, -1)
+        .map((entry) => entry.done)
+      const average = done.reduce((sum, points) => sum + points, 0) / done.length
+      expect(done).toHaveLength(8)
+      expect(Math.min(...done)).toBeGreaterThanOrEqual(average / 2)
+      expect(Math.max(...done)).toBeLessThanOrEqual(average * 2)
+    }
+  })
+
   test("numbers issues in the order they were created", () => {
     const ws = load(now)
     const keys = liveIssues(ws).map((issue) => issueKey(ws, issue))
@@ -198,6 +212,7 @@ describe.each(Object.entries(MOMENTS))("the sample on %s", (_, date) => {
     expect(notifications).toHaveLength(16)
     expect(unreadCount(ws, now)).toBe(7)
     expect(new Set(notifications.map((item) => item.kind)).size).toBeGreaterThanOrEqual(6)
+    expect(notifications.filter((item) => item.kind === "unblocked")).toHaveLength(1)
     for (const { kind, issueId, projectId, commentId, createdAt, actorId } of notifications) {
       expect(createdAt).toBeGreaterThan(now - 9 * DAY)
       expect(actorId).not.toBe(ws.me.id)
@@ -205,6 +220,12 @@ describe.each(Object.entries(MOMENTS))("the sample on %s", (_, date) => {
       if (kind === "assigned") expect(issue!.assigneeId).toBe(ws.me.id)
       if (kind === "mentioned") expect(ws.get("comments", commentId)!.body).toContain("@robin")
       if (kind === "pr") expect(ws.where("links", "issueId", issueId!).some((link) => link.kind === "pr")).toBe(true)
+      if (kind === "unblocked") {
+        expect(issue!.completedAt).toBeNull()
+        const blockers = ws.where("relations", "otherId", issueId!).filter((relation) => relation.type === "blocks")
+        expect(blockers).not.toBeEmpty()
+        for (const relation of blockers) expect(ws.get("issues", relation.issueId)!.completedAt).not.toBeNull()
+      }
       if (kind === "project_update") expect(ws.where("updates", "subjectId", projectId!)).not.toBeEmpty()
     }
   })

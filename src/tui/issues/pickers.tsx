@@ -105,7 +105,10 @@ export function AssigneePicker({ ids }: Target) {
   const services = useServices()
   const theme = useTheme()
   const issues = rows(services.ws, ids)
-  const items = [{ id: NONE, name: "Unassigned", icon: [avatarSeg(theme, undefined)] }, ...peopleItems(services.ws, theme)]
+  const items = [
+    { id: NONE, name: "Unassigned", icon: [avatarSeg(theme, undefined)] },
+    ...peopleItems(services.ws, theme),
+  ]
   return (
     <Picker
       title={titled(services.ws, "Assign", issues)}
@@ -139,7 +142,9 @@ export function LabelPicker({ ids }: Target) {
       onPick={toggle}
       createNoun="label"
       onCreate={(name) =>
-        ui.perform(() => ws.transact(`Created the label ${name}`, () => toggleLabel(ws, ids, createLabel(ws, { name }).id)))
+        ui.perform(() =>
+          ws.transact(`Created the label ${name}`, () => toggleLabel(ws, ids, createLabel(ws, { name }).id)),
+        )
       }
     />
   )
@@ -171,7 +176,11 @@ export function EstimatePicker({ ids }: Target) {
 
 /** Date suggestions, or the date that the typed text means. Item ids are dates. */
 export function dateItems(theme: Theme, today: string, query: string, clearable: boolean): PickerItem[] {
-  const item = (date: string, name: string): PickerItem => ({ id: date, name, aside: [{ text: formatDate(date, today), fg: theme.faint }] })
+  const item = (date: string, name: string): PickerItem => ({
+    id: date,
+    name,
+    aside: [{ text: formatDate(date, today), fg: theme.faint }],
+  })
   if (query.trim()) {
     const date = parseDate(query, today)
     return date ? [item(date, new Date(`${date}T12:00`).toLocaleDateString("en", { weekday: "long" }))] : []
@@ -197,7 +206,14 @@ export function DuePicker({ ids }: Target) {
     <Picker
       title={titled(services.ws, "Due date of", issues)}
       placeholder="friday, jan 12, 2w, 2027-01-31"
-      items={(query) => dateItems(theme, today, query, issues.some((issue) => issue.dueDate !== null))}
+      items={(query) =>
+        dateItems(
+          theme,
+          today,
+          query,
+          issues.some((issue) => issue.dueDate !== null),
+        )
+      }
       checked={issues.map((issue) => issue.dueDate ?? NONE)}
       onPick={(date) => apply(services, ids, { dueDate: date === NONE ? null : date })}
     />
@@ -217,7 +233,9 @@ export function CyclePicker({ ids }: Target) {
       id: cycle.id,
       name: cycleName(cycle),
       group: cyclePhase(cycle, today) === "current" ? "Current" : "Upcoming",
-      aside: [{ text: `${formatDate(cycle.startDate, today)} to ${formatDate(cycle.endDate, today)}`, fg: theme.faint }],
+      aside: [
+        { text: `${formatDate(cycle.startDate, today)} to ${formatDate(cycle.endDate, today)}`, fg: theme.faint },
+      ],
     })),
   ]
   return (
@@ -233,7 +251,9 @@ export function CyclePicker({ ids }: Target) {
 /** Projects for a menu, with those of the team first. */
 export function projectItems(ws: Workspace, theme: Theme, teamId: string): PickerItem[] {
   return liveProjects(ws)
-    .toSorted((a, b) => Number(b.teamIds.includes(teamId)) - Number(a.teamIds.includes(teamId)) || a.sortOrder - b.sortOrder)
+    .toSorted(
+      (a, b) => Number(b.teamIds.includes(teamId)) - Number(a.teamIds.includes(teamId)) || a.sortOrder - b.sortOrder,
+    )
     .map((project) => ({
       id: project.id,
       name: project.name,
@@ -333,11 +353,22 @@ export function IssueSearch({ title, exclude = [], noneName, onPick }: IssueSear
       .map((issue) => ({
         id: issue.id,
         name: issue.title,
-        icon: [statusSeg(ws, theme, statusOf(ws, issue)), { text: ` ${issueKey(ws, issue).padEnd(8)}`, fg: theme.faint }],
+        icon: [
+          statusSeg(ws, theme, statusOf(ws, issue)),
+          { text: ` ${issueKey(ws, issue).padEnd(8)}`, fg: theme.faint },
+        ],
       }))
     return noneName && !query.trim() ? [{ id: NONE, name: noneName }, ...found] : found
   }
-  return <Picker title={title} placeholder="Search issues" width={84} items={find} onPick={(id) => onPick(id === NONE ? null : id)} />
+  return (
+    <Picker
+      title={title}
+      placeholder="Search issues"
+      width={84}
+      items={find}
+      onPick={(id) => onPick(id === NONE ? null : id)}
+    />
+  )
 }
 
 export function ParentPicker({ ids }: Target) {

@@ -1,0 +1,197 @@
+// Drives the real app with key presses against the sample workspace.
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { ensureAgent } from "../src/core/actions/organize.ts"
+import { updateIssues } from "../src/core/actions/issues.ts"
+import { findIssue, firstStatus, issueKey, statusOf } from "../src/core/model.ts"
+import type { Issue } from "../src/core/schema.ts"
+import type { Workspace } from "../src/core/workspace.ts"
+import { openApp, type Harness, type HarnessOptions } from "../tools/harness.tsx"
+
+let app: Harness
+afterEach(() => app.close())
+
+const navigation = (ws: Workspace) => ({ name: "issues", teamId: ws.all("teams")[0]!.id, tab: "active" }) as const
+const open = async (options: HarnessOptions = {}) => {
+  app = await openApp({ start: navigation, ...options })
+  return app
+}
+/** The issue on the row that has the cursor. */
+const current = (): Issue => {
+  const row = app
+    .frame()
+    .split("\n")
+    .find((line) => /▸[A-Z]+-\d+/.test(line))
+  if (!row) throw new Error(`No cursor on screen:\n${app.frame()}`)
+  return findIssue(app.ws, /▸([A-Z]+-\d+)/.exec(row)![1]!)!
+}
+const status = (issue: Issue) => statusOf(app.ws, app.ws.get("issues", issue.id)!).name
+
+describe("getting around", () => {
+  test("every g sequence opens its place, and escape goes back", async () => {
+    await open()
+    const places = {
+      i: "inbox",
+      m: "mine",
+      t: "triage",
+      a: "issues",
+      c: "cycle",
+      p: "projects",
+      r: "roadmap",
+      n: "initiatives",
+      v: "views",
+      d: "documents",
+      s: "insights",
+      x: "archive",
+      ",": "settings",
+    }
+    for (const [key, name] of Object.entries(places)) {
+      await app.press("g", key)
+      expect([key, app.ui.route.name]).toEqual([key, name])
+    }
+    const depth = app.ui.get().stack.length
+    await app.run(() => app.ui.go({ name: "mine", tab: "created" }))
+    await app.press("escape")
+    expect(app.ui.get().stack).toHaveLength(depth)
+  })
+
+  test("a pending g shows what can follow, and escape cancels it", async () => {
+    await open()
+    await app.press("g")
+    expect(
+      app
+        .frame()
+        .split("\n")
+        .findLast((line) => line.trim()),
+    ).toContain("Inbox")
+    await app.press("escape", "i")
+    expect(app.ui.route.name).toBe("issues")
+  })
+
+  test("the sidebar can be used with the keyboard", async () => {
+    await open()
+    await app.press("b", "j", "return")
+    expect(app.ui.route).toEqual({ name: "mine", tab: "assigned" })
+    await app.press("j")
+    expect(app.ui.get().sidebarFocus).toBe(false)
+  })
+})
+
+describe("changing issues", () => {
+  test("a status chosen by typing moves the issue, the cursor follows it, and z brings it back", async () => {
+    await open()
+    const issue = current()
+    const before = status(issue)
+    await app.press("s")
+    await app.type("done")
+    await app.press("return")
+    expect(status(issue)).toBe("Done")
+    expect(current().id).toBe(issue.id)
+    expect(app.frame()).toContain(`Moved ${issueKey(app.ws, issue)} to Done`)
+    await app.press("z")
+    expect(status(issue)).toBe(before)
+  })
+
+  test("typing in a dialog does not trigger shortcuts", async () => {
+    await open()
+    const { version } = app.ws
+    await app.press("ctrl+k")
+    await app.type("zmxs")
+    await app.press("escape")
+    expect(app.ws.version).toBe(version)
+    expect(app.ui.get().overlays).toHaveLength(0)
+  })
+
+  test("a change applies to every selected issue as one step", async () => {
+    await open()
+    const first = current()
+    await app.press("x", "j")
+    const second = current()
+    await app.press("x", "p")
+    await app.type("low")
+    await app.press("return")
+    const priorities = () => [first, second].map((issue) => app.ws.get("issues", issue.id)!.priority)
+    expect(priorities()).toEqual([4, 4])
+    await app.press("z")
+    expect(priorities()).toEqual([first.priority, second.priority])
+  })
+})
+
+describe("filters and layouts", () => {
+  test("a typed value becomes a filter, and shift+f clears it", async () => {
+    await open()
+    await app.press("f")
+    await app.type("urgent")
+    await app.press("return")
+    expect(app.frame()).toContain("Priority is Urgent")
+    expect(current().priority).toBe(1)
+    await app.press("shift+f")
+    expect(app.frame()).not.toContain("Priority is")
+  })
+
+  test("on the board, shift+right moves a card to the next column", async () => {
+    await open()
+    await app.press("shift+v")
+    expect(app.frame()).toContain("In progress")
+    const column = app.ws
+      .all("issues")
+      .filter((issue) => issue.teamId === app.ws.all("teams")[0]!.id && status(issue) === "In review")
+    await app.press("shift+right")
+    expect(column.filter((issue) => status(issue) === "In progress")).toHaveLength(1)
+  })
+
+  test("collapsing a group hides its issues until it is opened again", async () => {
+    await open()
+    const issue = current()
+    await app.press("left")
+    expect(app.frame()).not.toContain(issue.title.slice(0, 30))
+    await app.press("return")
+    expect(app.frame()).toContain(issue.title.slice(0, 30))
+  })
+})
+
+test("a change by an agent appears with a message, and the row lights up and fades", async () => {
+  await open({ motion: true })
+  const { ws } = app
+  const issue = current()
+  let agentId = ""
+  let label = ""
+  await app.run(() => {
+    // Makes the change as the agent, then reports it the way a commit from another process arrives.
+    agentId = ensureAgent(ws, "Harbor Bot").id
+    const stop = ws.subscribe((commit) => (label = commit.label))
+    updateIssues(ws, [issue.id], { statusId: firstStatus(ws, issue.teamId, "completed")!.id })
+    stop()
+    const change = { table: "issues", id: issue.id, before: issue, after: ws.get("issues", issue.id)! } as const
+    app.ui.observe({ label, actorId: agentId, at: app.now(), changes: [change], origin: "external" })
+  })
+  await app.advance(300)
+  expect(app.frame()).toContain(`Harbor Bot: ${label}`)
+  const background = () => {
+    const text = (line: { spans: { text: string }[] }) => line.spans.map((span) => span.text).join("")
+    return app
+      .capture()
+      .lines.find((line) => text(line).includes(`▸${issueKey(ws, issue)}`))!
+      .spans.at(-1)!
+      .bg.toInts()
+      .join()
+  }
+  const lit = background()
+  await app.advance(2000, 100)
+  expect(background()).not.toBe(lit)
+})
+
+test("screens fit from a small terminal to a very wide one", async () => {
+  await open({ width: 60, height: 16 })
+  for (const [width, height] of [
+    [60, 16],
+    [80, 24],
+    [120, 30],
+    [240, 70],
+  ] as const) {
+    await app.resize(width, height)
+    const lines = app.frame().split("\n")
+    expect(lines.some((line) => line.includes("In progress"))).toBe(true)
+    expect(current().title.length).toBeGreaterThan(0)
+  }
+})

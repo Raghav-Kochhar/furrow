@@ -131,7 +131,6 @@ A false alarm is bad on its own. The worse part is that crews learn to mute it.`
     labels: ["Chore", "Enclosure"],
     project: "hub-two",
     milestone: "Salt fog test",
-    cycle: 0,
     due: 12,
     body: `Six units go into the chamber at 35 °C with a 5% salt spray. We pass when every unit still works and no water has reached the board.
 
@@ -295,7 +294,6 @@ At 8 g we lose two bits of resolution. The filter gives most of that back, and n
     labels: ["Feature", "Battery", "Enclosure"],
     project: "hub-two",
     milestone: "First 200 units",
-    cycle: 0,
     due: 5,
     body: `The rubber flap on the current charging port is the part people complain about most. It tears, and then water gets in. We need one answer before we order parts.
 
@@ -353,7 +351,6 @@ Open question: how strong can the magnet be before it disturbs the compass?`,
     by: "jonah",
     size: 8,
     labels: ["Feature", "Customer"],
-    cycle: 0,
     body: `An update is 1.4 MB. On marina Wi-Fi it often stops part of the way, and today the hub starts again from zero. Some boats have never finished one.
 
 **Plan**
@@ -427,7 +424,6 @@ The running firmware stays untouched until the last step, so losing power at any
     by: "jonah",
     size: 3,
     labels: ["Bug"],
-    cycle: 0,
     body: `The logger collects 60 seconds in memory before it writes. When someone flips the main switch at the dock, that minute is gone, and so is the arrival time.
 
 **Change:** append to flash every 5 seconds, and close the file properly at the next start.
@@ -470,7 +466,6 @@ Tested with a relay that cuts the power at random moments.`,
     labels: ["Improvement"],
     project: "hub-two",
     milestone: "First 200 units",
-    cycle: 0,
     body: `The light has nine patterns today, and nobody on the team could name more than three. This brings it down to four. The rhythm carries the meaning, so it also works for people who cannot tell red from green.
 
 | Light | Meaning |
@@ -513,7 +508,6 @@ After sunset it drops to 5% brightness. The hub knows its position and the time,
     labels: ["Improvement", "Performance"],
     project: "hub-two",
     milestone: "First 200 units",
-    cycle: 0,
     body: `One board takes 11 minutes. For 200 units that is almost 37 hours of somebody standing next to a fixture.
 
 | Step | Now | Goal |
@@ -562,7 +556,7 @@ Most of the trim time is waiting for one sensor to settle before we start the ne
         labels: ["Improvement", "Good first issue"],
         project: "hub-two",
         milestone: "First 200 units",
-        cycle: 0,
+        cycle: 1,
       },
       {
         title: "Build a second spring-pin fixture",

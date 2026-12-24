@@ -53,7 +53,12 @@ interface Setting {
   step: (by: number) => Display
 }
 
-function choices<K extends keyof Display>(display: Display, key: K, name: string, options: [Display[K], string][]): Setting {
+function choices<K extends keyof Display>(
+  display: Display,
+  key: K,
+  name: string,
+  options: [Display[K], string][],
+): Setting {
   const index = options.findIndex(([value]) => value === display[key])
   return {
     name,
@@ -102,7 +107,10 @@ export function DisplayMenu({ initial, onChange }: { initial: Display; onChange:
     onChange(next)
   }
   const toggle = (prop: IssueProp) =>
-    change({ ...display, props: display.props.includes(prop) ? display.props.filter((entry) => entry !== prop) : [...display.props, prop] })
+    change({
+      ...display,
+      props: display.props.includes(prop) ? display.props.filter((entry) => entry !== prop) : [...display.props, prop],
+    })
   const step = (by: number) => {
     const row = rows[cursor]
     if (row) change(row.step(by))
@@ -131,9 +139,20 @@ export function DisplayMenu({ initial, onChange }: { initial: Display; onChange:
       title="Display"
       width={52}
       height={rows.length + 2 + Math.ceil(ISSUE_PROPS.length / 2)}
-      hints={[["←→", "change"], ["space", "toggle"], ["esc", "close"]]}
+      hints={[
+        ["←→", "change"],
+        ["space", "toggle"],
+        ["esc", "close"],
+      ]}
     >
-      <DisplayRows rows={rows} display={display} cursor={cursor} onPoint={setCursor} onStep={(row) => change(row.step(1))} onToggle={toggle} />
+      <DisplayRows
+        rows={rows}
+        display={display}
+        cursor={cursor}
+        onPoint={setCursor}
+        onStep={(row) => change(row.step(1))}
+        onToggle={toggle}
+      />
     </Dialog>
   )
 }
@@ -177,7 +196,12 @@ function DisplayRows({ rows, display, cursor, onPoint, onStep, onToggle }: Displ
           bg={i === cursor ? theme.cursor : undefined}
           onHover={(over) => over && onPoint(i)}
           onClick={() => onStep(row)}
-          segs={[{ text: ` ${row.name}`, fg: theme.soft, grow: true }, { text: "◂ ", fg: theme.faint }, { text: row.value, bold: true }, { text: " ▸ ", fg: theme.faint }]}
+          segs={[
+            { text: ` ${row.name}`, fg: theme.soft, grow: true },
+            { text: "◂ ", fg: theme.faint },
+            { text: row.value, bold: true },
+            { text: " ▸ ", fg: theme.faint },
+          ]}
         />
       ))}
       <Line width={width} segs={[]} />

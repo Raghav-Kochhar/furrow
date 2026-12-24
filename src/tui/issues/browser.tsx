@@ -1,7 +1,7 @@
-import { useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef } from "react"
 import { reorderIssue, updateIssues, type NewIssue } from "../../core/actions/issues.ts"
 import { NO_FILTER, queryIssues, DEFAULT_DISPLAY, type IssueGroup } from "../../core/query.ts"
-import type { Display, Filter, Issue } from "../../core/schema.ts"
+import type { Display, Filter, Issue, StatusCategory } from "../../core/schema.ts"
 import { clamp } from "../../core/util.ts"
 import { SizeProvider, useMemory, useNow, useServices, useSize, useTheme, useWorkspace } from "../context.tsx"
 import { useCommands } from "../keys.tsx"
@@ -20,6 +20,8 @@ interface IssueBrowserProps {
   id: string
   /** The fixed part of the list, such as "issues of this team". */
   base: (issue: Issue) => boolean
+  /** Limits the list to these types of status. */
+  categories?: readonly StatusCategory[]
   /** Null for lists that span teams. */
   teamId: string | null
   filter?: Filter
@@ -35,7 +37,17 @@ interface IssueBrowserProps {
 const PREVIEW_MIN_WIDTH = 100
 
 /** A filterable list or board of issues with a cursor, selection, preview and all issue commands. */
-export function IssueBrowser({ id, base, teamId, filter: savedFilter = NO_FILTER, display: savedDisplay, empty, defaults, onSave }: IssueBrowserProps) {
+export function IssueBrowser({
+  id,
+  base,
+  categories,
+  teamId,
+  filter: savedFilter = NO_FILTER,
+  display: savedDisplay,
+  empty,
+  defaults,
+  onSave,
+}: IssueBrowserProps) {
   const ws = useWorkspace()
   const { ui } = useServices()
   const theme = useTheme()
@@ -52,24 +64,38 @@ export function IssueBrowser({ id, base, teamId, filter: savedFilter = NO_FILTER
   const [preview, setPreview] = useMemory(`${id}.preview`, false)
   const lastIndex = useRef(0)
 
-  const fullFilter: Filter = find ? { match: "all", rules: [{ field: "text", op: "is", values: [find] }, ...(filter.match === "all" ? filter.rules : [])] } : filter
+  const fullFilter: Filter = find
+    ? {
+        match: "all",
+        rules: [{ field: "text", op: "is", values: [find] }, ...(filter.match === "all" ? filter.rules : [])],
+      }
+    : filter
   const result = useMemo(
-    () => queryIssues(ws, { base, filter: fullFilter, display, now }),
+    () => queryIssues(ws, { base, categories, filter: fullFilter, display, now }),
     // ws.version changes with every commit. `base` is rebuilt on each render but only depends on the list's id.
     [ws, ws.version, id, JSON.stringify(fullFilter), display, now],
   )
   const board = display.layout === "board"
-  const rows = useMemo(() => listRows(result.groups, display, board ? new Set() : collapsed), [result, display, collapsed, board])
+  const rows = useMemo(
+    () => listRows(result.groups, display, board ? new Set() : collapsed),
+    [result, display, collapsed, board],
+  )
 
   // The cursor remembers its row. When an issue moves to another group, the cursor follows the issue.
   const issueOf = (key: string) => key.slice(key.lastIndexOf("/") + 1)
   let cursor = rows.findIndex((row) => row.key === cursorKey)
-  if (cursor < 0 && cursorKey) cursor = rows.findIndex((row) => row.kind === "issue" && row.issue.id === issueOf(cursorKey))
+  if (cursor < 0 && cursorKey)
+    cursor = rows.findIndex((row) => row.kind === "issue" && row.issue.id === issueOf(cursorKey))
   if (cursor < 0) cursor = clamp(lastIndex.current, 0, rows.length - 1)
-  if (rows[cursor]?.kind === "group" && (cursorKey === "" || board)) cursor = rows.findIndex((row, i) => i > cursor && row.kind === "issue")
+  if (rows[cursor]?.kind === "group" && (cursorKey === "" || board))
+    cursor = rows.findIndex((row, i) => i > cursor && row.kind === "issue")
   lastIndex.current = Math.max(0, cursor)
   const row = rows[cursor]
   const issue = row?.kind === "issue" ? row.issue : undefined
+  // Remember the row even when the user has not moved yet, so that the cursor can follow its issue.
+  useEffect(() => {
+    if (row) ui.memory.set(`${id}.cursor`, row.key)
+  }, [ui, id, row?.key])
 
   const liveSelection = [...selected].filter((issueId) => result.issues.some((entry) => entry.id === issueId))
   const targets = liveSelection.length > 0 ? liveSelection : issue ? [issue.id] : []
@@ -79,7 +105,13 @@ export function IssueBrowser({ id, base, teamId, filter: savedFilter = NO_FILTER
     const next = rows[clamp(index, 0, rows.length - 1)]
     if (next) setCursorKey(next.key)
   }
-  const move = (by: number) => point(cursor + by)
+  /** Moves over issues and collapsed groups. The headings of open groups are skipped. */
+  const move = (by: number) => {
+    const stops = rows.flatMap((entry, i) => (entry.kind === "issue" || entry.collapsed ? [i] : []))
+    const at = by > 0 ? stops.findLastIndex((stop) => stop <= cursor) : stops.findIndex((stop) => stop >= cursor)
+    const next = stops[clamp(at + by, 0, stops.length - 1)]
+    if (next !== undefined) point(next)
+  }
   const toggleSelected = (issueId: string) =>
     setSelected((current) => {
       const next = new Set(current)
@@ -111,7 +143,10 @@ export function IssueBrowser({ id, base, teamId, filter: savedFilter = NO_FILTER
 
   // Board positions
   const groups = result.groups
-  const column = Math.max(0, groups.findIndex((group) => (row?.kind === "issue" ? group.key === row.group.key : false)))
+  const column = Math.max(
+    0,
+    groups.findIndex((group) => (row?.kind === "issue" ? group.key === row.group.key : false)),
+  )
   const cardRow = issue ? (groups[column]?.issues.indexOf(issue) ?? 0) : 0
   const pointCard = (toColumn: number, toRow: number) => {
     const group = groups[clamp(toColumn, 0, groups.length - 1)]
@@ -145,7 +180,9 @@ export function IssueBrowser({ id, base, teamId, filter: savedFilter = NO_FILTER
   const create = () => {
     const team = teamId ?? issue?.teamId ?? ws.all("teams")[0]!.id
     const group = row?.kind === "issue" || row?.kind === "group" ? row.group : undefined
-    ui.open(<CreateIssue teamId={team} defaults={{ ...groupDefaults(ws, display.groupBy, group, team), ...defaults }} />)
+    ui.open(
+      <CreateIssue teamId={team} defaults={{ ...groupDefaults(ws, display.groupBy, group, team), ...defaults }} />,
+    )
   }
 
   const differs = JSON.stringify([filter, display]) !== JSON.stringify([savedFilter, startDisplay])
@@ -157,11 +194,32 @@ export function IssueBrowser({ id, base, teamId, filter: savedFilter = NO_FILTER
   }
   useCommands(
     [
-      { id: "list.down", title: "Down", keys: ["j", "down"], hint: "move", hidden: true, run: () => (board ? pointCard(column, cardRow + 1) : move(1)) },
-      { id: "list.up", title: "Up", keys: ["k", "up"], hidden: true, run: () => (board ? pointCard(column, cardRow - 1) : move(-1)) },
+      {
+        id: "list.down",
+        title: "Down",
+        keys: ["j", "down"],
+        hint: "move",
+        hidden: true,
+        run: () => (board ? pointCard(column, cardRow + 1) : move(1)),
+      },
+      {
+        id: "list.up",
+        title: "Up",
+        keys: ["k", "up"],
+        hidden: true,
+        run: () => (board ? pointCard(column, cardRow - 1) : move(-1)),
+      },
       { id: "list.open", title: "Open", keys: ["return"], hint: "open", hidden: true, run: () => open(cursor) },
       { id: "list.create", title: "New issue here", keys: ["c"], hint: "new", group: "List", run: create },
-      { id: "list.select", title: "Select", keys: ["x"], hint: "select", group: "List", when: issue !== undefined, run: () => toggleSelected(issue!.id) },
+      {
+        id: "list.select",
+        title: "Select",
+        keys: ["x"],
+        hint: "select",
+        group: "List",
+        when: issue !== undefined,
+        run: () => toggleSelected(issue!.id),
+      },
       {
         id: "list.select-down",
         title: "Select and move down",
@@ -173,10 +231,37 @@ export function IssueBrowser({ id, base, teamId, filter: savedFilter = NO_FILTER
           move(1)
         },
       },
-      { id: "list.select-all", title: "Select all", keys: ["ctrl+a"], group: "List", run: () => setSelected(new Set(result.issues.map((entry) => entry.id))) },
-      { id: "list.preview", title: preview ? "Hide the preview" : "Preview", keys: ["space"], hint: "preview", group: "List", run: () => setPreview(!preview) },
-      { id: "list.filter", title: "Filter", keys: ["f"], hint: "filter", group: "List", run: () => ui.open(<FilterMenu teamId={teamId} filter={filter} onChange={setFilter} />) },
-      { id: "list.clear", title: "Clear all filters", keys: ["shift+f"], group: "List", when: filter.rules.length > 0, run: () => setFilter(NO_FILTER) },
+      {
+        id: "list.select-all",
+        title: "Select all",
+        keys: ["ctrl+a"],
+        group: "List",
+        run: () => setSelected(new Set(result.issues.map((entry) => entry.id))),
+      },
+      {
+        id: "list.preview",
+        title: preview ? "Hide the preview" : "Preview",
+        keys: ["space"],
+        hint: "preview",
+        group: "List",
+        run: () => setPreview(!preview),
+      },
+      {
+        id: "list.filter",
+        title: "Filter",
+        keys: ["f"],
+        hint: "filter",
+        group: "List",
+        run: () => ui.open(<FilterMenu teamId={teamId} filter={filter} onChange={setFilter} />),
+      },
+      {
+        id: "list.clear",
+        title: "Clear all filters",
+        keys: ["shift+f"],
+        group: "List",
+        when: filter.rules.length > 0,
+        run: () => setFilter(NO_FILTER),
+      },
       {
         id: "list.find",
         title: "Find in this list",
@@ -187,19 +272,102 @@ export function IssueBrowser({ id, base, teamId, filter: savedFilter = NO_FILTER
           setFinding(true)
         },
       },
-      { id: "list.display", title: "Display options", keys: ["v"], hint: "display", group: "List", run: () => ui.open(<DisplayMenu initial={display} onChange={setDisplay} />) },
-      { id: "list.layout", title: board ? "Show as a list" : "Show as a board", keys: ["shift+v"], group: "List", run: () => setDisplay({ ...display, layout: board ? "list" : "board" }) },
-      { id: "list.save-view", title: "Save as a view", keys: ["ctrl+s"], group: "List", run: () => (onSave && differs ? onSave(filter, display) : saveAsView(ws, ui, teamId, filter, display)) },
-      { id: "list.page-down", title: "Half a page down", keys: ["ctrl+d", "pagedown"], hidden: true, run: () => (board ? pointCard(column, cardRow + 3) : move(page)) },
-      { id: "list.page-up", title: "Half a page up", keys: ["ctrl+u", "pageup"], hidden: true, run: () => (board ? pointCard(column, cardRow - 3) : move(-page)) },
-      { id: "list.top", title: "First", keys: ["home", "gg"], hidden: true, run: () => (board ? pointCard(column, 0) : point(0)) },
-      { id: "list.bottom", title: "Last", keys: ["end", "shift+g"], hidden: true, run: () => (board ? pointCard(column, Infinity) : point(rows.length - 1)) },
-      { id: "list.left", title: board ? "Previous column" : "Collapse the group", keys: ["left"], hidden: true, run: () => (board ? stepColumn(-1) : fold(true)) },
-      { id: "list.right", title: board ? "Next column" : "Expand the group", keys: ["right"], hidden: true, run: () => (board ? stepColumn(1) : fold(false)) },
-      { id: "list.move-left", title: "Move to the previous column", keys: ["shift+left"], group: "List", when: board, run: () => moveTo(targets, groups[column - 1]) },
-      { id: "list.move-right", title: "Move to the next column", keys: ["shift+right"], group: "List", when: board, run: () => moveTo(targets, groups[column + 1]) },
-      { id: "list.shift-up", title: "Move up in the order", keys: ["alt+up"], group: "List", when: display.orderBy === "manual", run: () => shift(-1) },
-      { id: "list.shift-down", title: "Move down in the order", keys: ["alt+down"], group: "List", when: display.orderBy === "manual", run: () => shift(1) },
+      {
+        id: "list.display",
+        title: "Display options",
+        keys: ["v"],
+        hint: "display",
+        group: "List",
+        run: () => ui.open(<DisplayMenu initial={display} onChange={setDisplay} />),
+      },
+      {
+        id: "list.layout",
+        title: board ? "Show as a list" : "Show as a board",
+        keys: ["shift+v"],
+        group: "List",
+        run: () => setDisplay({ ...display, layout: board ? "list" : "board" }),
+      },
+      {
+        id: "list.save-view",
+        title: "Save as a view",
+        keys: ["ctrl+s"],
+        group: "List",
+        run: () => (onSave && differs ? onSave(filter, display) : saveAsView(ws, ui, teamId, filter, display)),
+      },
+      {
+        id: "list.page-down",
+        title: "Half a page down",
+        keys: ["ctrl+d", "pagedown"],
+        hidden: true,
+        run: () => (board ? pointCard(column, cardRow + 3) : move(page)),
+      },
+      {
+        id: "list.page-up",
+        title: "Half a page up",
+        keys: ["ctrl+u", "pageup"],
+        hidden: true,
+        run: () => (board ? pointCard(column, cardRow - 3) : move(-page)),
+      },
+      {
+        id: "list.top",
+        title: "First",
+        keys: ["home", "g g"],
+        hidden: true,
+        run: () => (board ? pointCard(column, 0) : point(0)),
+      },
+      {
+        id: "list.bottom",
+        title: "Last",
+        keys: ["end", "shift+g"],
+        hidden: true,
+        run: () => (board ? pointCard(column, Infinity) : point(rows.length - 1)),
+      },
+      {
+        id: "list.left",
+        title: board ? "Previous column" : "Collapse the group",
+        keys: ["left"],
+        hidden: true,
+        run: () => (board ? stepColumn(-1) : fold(true)),
+      },
+      {
+        id: "list.right",
+        title: board ? "Next column" : "Expand the group",
+        keys: ["right"],
+        hidden: true,
+        run: () => (board ? stepColumn(1) : fold(false)),
+      },
+      {
+        id: "list.move-left",
+        title: "Move to the previous column",
+        keys: ["shift+left"],
+        group: "List",
+        when: board,
+        run: () => moveTo(targets, groups[column - 1]),
+      },
+      {
+        id: "list.move-right",
+        title: "Move to the next column",
+        keys: ["shift+right"],
+        group: "List",
+        when: board,
+        run: () => moveTo(targets, groups[column + 1]),
+      },
+      {
+        id: "list.shift-up",
+        title: "Move up in the order",
+        keys: ["alt+up"],
+        group: "List",
+        when: display.orderBy === "manual",
+        run: () => shift(-1),
+      },
+      {
+        id: "list.shift-down",
+        title: "Move down in the order",
+        keys: ["alt+down"],
+        group: "List",
+        when: display.orderBy === "manual",
+        run: () => shift(1),
+      },
       { id: "list.escape", title: "Back", keys: ["escape"], hidden: true, run: escape },
     ],
     { priority: 1 },
@@ -259,7 +427,14 @@ export function IssueBrowser({ id, base, teamId, filter: savedFilter = NO_FILTER
             <Empty
               title={result.unfiltered > 0 ? "No issue matches" : empty.title}
               text={result.unfiltered > 0 ? "Change the filters or the display options to see more." : empty.text}
-              keys={result.unfiltered > 0 ? [["shift+f", "clear filters"], ["v", "display"]] : [["c", "new issue"]]}
+              keys={
+                result.unfiltered > 0
+                  ? [
+                      ["shift+f", "clear filters"],
+                      ["v", "display"],
+                    ]
+                  : [["c", "new issue"]]
+              }
             />
           ) : board ? (
             <Board
@@ -273,7 +448,15 @@ export function IssueBrowser({ id, base, teamId, filter: savedFilter = NO_FILTER
               onDrop={(target, group) => moveTo([target.id], group)}
             />
           ) : (
-            <IssueList rows={rows} display={display} cursor={cursor} selected={selected} onPoint={point} onOpen={open} onSelect={toggleSelected} />
+            <IssueList
+              rows={rows}
+              display={display}
+              cursor={cursor}
+              selected={selected}
+              onPoint={point}
+              onOpen={open}
+              onSelect={toggleSelected}
+            />
           )}
         </SizeProvider>
         {showPreview && (

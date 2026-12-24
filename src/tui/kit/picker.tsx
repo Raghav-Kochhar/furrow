@@ -42,7 +42,10 @@ interface PickerProps {
   maxRows?: number
 }
 
-type Row = { kind: "heading"; name: string } | { kind: "item"; item: PickerItem; at: number[] } | { kind: "create"; name: string }
+type Row =
+  | { kind: "heading"; name: string }
+  | { kind: "item"; item: PickerItem; at: number[] }
+  | { kind: "create"; name: string }
 
 function buildRows(items: PickerProps["items"], query: string, canCreate: boolean): Row[] {
   if (typeof items === "function") return items(query).map((item) => ({ kind: "item", item, at: [] }))
@@ -107,7 +110,14 @@ export function Picker(props: PickerProps) {
       { id: "picker.pageup", title: "Page up", keys: ["pageup"], hidden: true, run: () => move(position - 10) },
       { id: "picker.pagedown", title: "Page down", keys: ["pagedown"], hidden: true, run: () => move(position + 10) },
       { id: "picker.choose", title: "Choose", keys: ["return"], hidden: true, run: () => choose(current, false) },
-      { id: "picker.toggle", title: "Toggle", keys: ["tab"], hidden: true, when: multi, run: () => choose(current, true) },
+      {
+        id: "picker.toggle",
+        title: "Toggle",
+        keys: ["tab"],
+        hidden: true,
+        when: multi,
+        run: () => choose(current, true),
+      },
     ],
     { typing: true },
   )
@@ -118,7 +128,18 @@ export function Picker(props: PickerProps) {
       title={title}
       width={width}
       height={height + 2}
-      hints={multi ? [["enter", "apply"], ["tab", "add more"], ["esc", "close"]] : [["enter", "choose"], ["esc", "close"]]}
+      hints={
+        multi
+          ? [
+              ["enter", "apply"],
+              ["tab", "add more"],
+              ["esc", "close"],
+            ]
+          : [
+              ["enter", "choose"],
+              ["esc", "close"],
+            ]
+      }
       onEscape={cancel}
     >
       <PickerBody
@@ -151,7 +172,17 @@ interface PickerBodyProps {
   onPoint: (row: number) => void
 }
 
-function PickerBody({ rows, cursor, checked, query, placeholder, createNoun, onQuery, onChoose, onPoint }: PickerBodyProps) {
+function PickerBody({
+  rows,
+  cursor,
+  checked,
+  query,
+  placeholder,
+  createNoun,
+  onQuery,
+  onChoose,
+  onPoint,
+}: PickerBodyProps) {
   const theme = useTheme()
   const { width, height } = useSize()
   return (
@@ -171,7 +202,17 @@ function PickerBody({ rows, cursor, checked, query, placeholder, createNoun, onQ
           const background = on ? theme.cursor : undefined
           const press = { onClick: () => onChoose(row), onHover: (over: boolean) => over && onPoint(index) }
           if (row.kind === "create") {
-            return <Line width={inner} bg={background} {...press} segs={[{ text: "+ ", fg: theme.accent }, { text: `Create ${createNoun} "${row.name}"`, grow: true }]} />
+            return (
+              <Line
+                width={inner}
+                bg={background}
+                {...press}
+                segs={[
+                  { text: "+ ", fg: theme.accent },
+                  { text: `Create ${createNoun} "${row.name}"`, grow: true },
+                ]}
+              />
+            )
           }
           const { item } = row
           const icon = item.icon ?? []
@@ -202,7 +243,7 @@ export function highlight(text: string, at: number[], color: string, bold = fals
   if (at.length === 0) return [{ text, bold }]
   const hits = new Set(at)
   const segs: Seg[] = []
-  for (let i = 0; i < text.length; ) {
+  for (let i = 0; i < text.length;) {
     const hit = hits.has(i)
     let end = i + 1
     while (end < text.length && hits.has(end) === hit) end++

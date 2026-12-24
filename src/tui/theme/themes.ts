@@ -205,9 +205,15 @@ const SEEDS: Seed[] = [
   },
 ]
 
-export const THEMES: Theme[] = SEEDS.map(buildTheme)
-export const DEFAULT_THEME = THEMES[0]!
+const built = new Map<string, Theme>()
 
+/** The ids of all themes, in menu order. The first one is the default. */
+export const THEME_IDS = SEEDS.map((seed) => seed.id)
+
+/** A theme by id, or the default theme when the id is unknown. Each theme is computed on first use. */
 export function themeById(id: string): Theme {
-  return THEMES.find((theme) => theme.id === id) ?? DEFAULT_THEME
+  const seed = SEEDS.find((entry) => entry.id === id) ?? SEEDS[0]!
+  let theme = built.get(seed.id)
+  if (!theme) built.set(seed.id, (theme = buildTheme(seed)))
+  return theme
 }

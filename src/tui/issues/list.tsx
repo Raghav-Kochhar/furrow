@@ -1,3 +1,4 @@
+import { useMemo } from "react"
 import type { IssueGroup } from "../../core/query.ts"
 import type { Display, Issue } from "../../core/schema.ts"
 import { useNow, useServices, useSize, useTheme, useUi } from "../context.tsx"
@@ -7,7 +8,7 @@ import { VirtualList } from "../kit/virtual-list.tsx"
 import { TOUCH_MS } from "../state.ts"
 import { mix } from "../theme/color.ts"
 import { groupIcon } from "./groups.ts"
-import { issueRow, widestKey } from "./row.tsx"
+import { issueRow, rowLayout } from "./row.tsx"
 
 export type ListRow =
   | { kind: "group"; key: string; group: IssueGroup; depth: number; collapsed: boolean }
@@ -44,8 +45,10 @@ export function IssueList({ rows, display, cursor, selected, onPoint, onOpen, on
   const now = useNow()
   const { width, height } = useSize()
   const glow = useGlow()
-  const issues = rows.flatMap((row) => (row.kind === "issue" ? [row.issue] : []))
-  const keyWidth = widestKey(ws, issues)
+  const layout = useMemo(() => {
+    const issues = rows.flatMap((row) => (row.kind === "issue" ? [row.issue] : []))
+    return rowLayout(ws, issues, display.props, width)
+  }, [ws, rows, display.props, width])
   return (
     <VirtualList
       count={rows.length}
@@ -61,7 +64,11 @@ export function IssueList({ rows, display, cursor, selected, onPoint, onOpen, on
               width={inner}
               bg={on ? theme.cursor : undefined}
               onClick={() => onOpen(index)}
-              segs={groupHeading(theme, row, groupIcon(ws, theme, row.depth === 0 ? display.groupBy : display.subGroupBy, row.group))}
+              segs={groupHeading(
+                theme,
+                row,
+                groupIcon(ws, theme, row.depth === 0 ? display.groupBy : display.subGroupBy, row.group),
+              )}
             />
           )
         }
@@ -76,9 +83,8 @@ export function IssueList({ rows, display, cursor, selected, onPoint, onOpen, on
             onClick={() => onPoint(index)}
             onDoubleClick={() => onOpen(index)}
             segs={issueRow(ws, theme, issue, {
-              props: display.props,
+              layout,
               now,
-              keyWidth,
               cursor: on,
               selected: picked,
               onSelect: () => onSelect(issue.id),
@@ -90,7 +96,11 @@ export function IssueList({ rows, display, cursor, selected, onPoint, onOpen, on
   )
 }
 
-function groupHeading(theme: ReturnType<typeof useTheme>, row: Extract<ListRow, { kind: "group" }>, icon: Segs[number]): Segs {
+function groupHeading(
+  theme: ReturnType<typeof useTheme>,
+  row: Extract<ListRow, { kind: "group" }>,
+  icon: Segs[number],
+): Segs {
   const { group, depth, collapsed } = row
   return [
     { text: "  ".repeat(depth) },

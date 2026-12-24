@@ -44,13 +44,21 @@ function CopyMenu({ ids }: { ids: string[] }) {
     { id: "key", name: "Key", text: each((issue) => issueKey(ws, issue)) },
     { id: "branch", name: "Branch name", text: each((issue) => branchName(ws, issue)) },
     { id: "title", name: "Key and title", text: each((issue) => `${issueKey(ws, issue)} ${issue.title}`) },
-    { id: "markdown", name: "Everything as Markdown", text: each((issue) => `# ${issueKey(ws, issue)} ${issue.title}\n\n${issue.description}\n`) },
+    {
+      id: "markdown",
+      name: "Everything as Markdown",
+      text: each((issue) => `# ${issueKey(ws, issue)} ${issue.title}\n\n${issue.description}\n`),
+    },
   ]
   return (
     <Picker
       title="Copy"
       width={72}
-      items={choices.map(({ id, name, text }) => ({ id, name, aside: [{ text: text.split("\n")[0]!.slice(0, 44), fg: theme.faint }] }))}
+      items={choices.map(({ id, name, text }) => ({
+        id,
+        name,
+        aside: [{ text: text.split("\n")[0]!.slice(0, 44), fg: theme.faint }],
+      }))}
       onPick={(id) => {
         const choice = choices.find((entry) => entry.id === id)!
         void copyText(services, choice.text, choice.name.toLowerCase())
@@ -102,19 +110,74 @@ export function useIssueCommands(ids: string[], options: { priority?: number } =
   const watching = ids.every((id) => ws.get("issues", id)?.subscriberIds.includes(ws.me.id))
 
   const commands: Command[] = [
-    { id: "issue.status", title: "Change status", keys: ["s"], hint: "status", run: () => ui.open(<StatusPicker ids={ids} />) },
-    { id: "issue.priority", title: "Change priority", keys: ["p"], hint: "priority", run: () => ui.open(<PriorityPicker ids={ids} />) },
-    { id: "issue.assign", title: "Assign to…", keys: ["a"], hint: "assign", run: () => ui.open(<AssigneePicker ids={ids} />) },
-    { id: "issue.mine", title: "Assign to me", keys: ["m"], run: () => ui.perform(() => updateIssues(ws, ids, { assigneeId: ws.me.id })) },
-    { id: "issue.labels", title: "Change labels", keys: ["l"], hint: "labels", run: () => ui.open(<LabelPicker ids={ids} />) },
+    {
+      id: "issue.status",
+      title: "Change status",
+      keys: ["s"],
+      hint: "status",
+      run: () => ui.open(<StatusPicker ids={ids} />),
+    },
+    {
+      id: "issue.priority",
+      title: "Change priority",
+      keys: ["p"],
+      hint: "priority",
+      run: () => ui.open(<PriorityPicker ids={ids} />),
+    },
+    {
+      id: "issue.assign",
+      title: "Assign to…",
+      keys: ["a"],
+      hint: "assign",
+      run: () => ui.open(<AssigneePicker ids={ids} />),
+    },
+    {
+      id: "issue.mine",
+      title: "Assign to me",
+      keys: ["m"],
+      run: () => ui.perform(() => updateIssues(ws, ids, { assigneeId: ws.me.id })),
+    },
+    {
+      id: "issue.labels",
+      title: "Change labels",
+      keys: ["l"],
+      hint: "labels",
+      run: () => ui.open(<LabelPicker ids={ids} />),
+    },
     { id: "issue.estimate", title: "Change estimate", keys: ["e"], run: () => ui.open(<EstimatePicker ids={ids} />) },
     { id: "issue.due", title: "Set due date", keys: ["d"], run: () => ui.open(<DuePicker ids={ids} />) },
     { id: "issue.cycle", title: "Move to cycle", keys: ["shift+c"], run: () => ui.open(<CyclePicker ids={ids} />) },
-    { id: "issue.project", title: "Move to project", keys: ["shift+p"], run: () => ui.open(<ProjectPicker ids={ids} />) },
-    { id: "issue.milestone", title: "Move to milestone", keys: ["shift+m"], run: () => ui.open(<MilestonePicker ids={ids} />) },
-    { id: "issue.team", title: "Move to another team", keys: ["shift+t"], run: () => ui.open(<TeamPicker ids={ids} />) },
-    { id: "issue.parent", title: "Set parent issue", keys: ["shift+u"], run: () => ui.open(<ParentPicker ids={ids} />) },
-    { id: "issue.relate", title: "Relate to another issue", keys: ["r"], when: single, run: () => ui.open(<RelationPicker issueId={ids[0]!} />) },
+    {
+      id: "issue.project",
+      title: "Move to project",
+      keys: ["shift+p"],
+      run: () => ui.open(<ProjectPicker ids={ids} />),
+    },
+    {
+      id: "issue.milestone",
+      title: "Move to milestone",
+      keys: ["shift+m"],
+      run: () => ui.open(<MilestonePicker ids={ids} />),
+    },
+    {
+      id: "issue.team",
+      title: "Move to another team",
+      keys: ["shift+t"],
+      run: () => ui.open(<TeamPicker ids={ids} />),
+    },
+    {
+      id: "issue.parent",
+      title: "Set parent issue",
+      keys: ["shift+u"],
+      run: () => ui.open(<ParentPicker ids={ids} />),
+    },
+    {
+      id: "issue.relate",
+      title: "Relate to another issue",
+      keys: ["r"],
+      when: single,
+      run: () => ui.open(<RelationPicker issueId={ids[0]!} />),
+    },
     {
       id: "issue.rename",
       title: "Rename",
@@ -122,7 +185,11 @@ export function useIssueCommands(ids: string[], options: { priority?: number } =
       when: single,
       run: () =>
         ui.open(
-          <Prompt title={`Rename ${group}`} initial={first!.title} onSubmit={(title) => ui.perform(() => updateIssues(ws, ids, { title }))} />,
+          <Prompt
+            title={`Rename ${group}`}
+            initial={first!.title}
+            onSubmit={(title) => ui.perform(() => updateIssues(ws, ids, { title }))}
+          />,
         ),
     },
     { id: "issue.copy", title: "Copy…", keys: ["y"], run: () => ui.open(<CopyMenu ids={ids} />) },
@@ -146,7 +213,13 @@ export function useIssueCommands(ids: string[], options: { priority?: number } =
       keys: ["w"],
       run: () => ui.perform(() => setSubscribed(ws, ids, !watching)),
     },
-    { id: "issue.remind", title: "Remind me later", keys: ["h"], when: single, run: () => ui.open(<ReminderPicker issueId={ids[0]!} />) },
+    {
+      id: "issue.remind",
+      title: "Remind me later",
+      keys: ["h"],
+      when: single,
+      run: () => ui.open(<ReminderPicker issueId={ids[0]!} />),
+    },
     {
       id: "issue.favorite",
       title: single && isFavorite(ws, ids[0]!) ? "Remove from favorites" : "Add to favorites",

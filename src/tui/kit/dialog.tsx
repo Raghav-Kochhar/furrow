@@ -28,7 +28,10 @@ export function Dialog({ title, width, height, hints = [], aside = [], onEscape,
   const close = useClose()
   const appear = useProgress(140)
   const leave = onEscape ?? close
-  useCommands([{ id: "dialog.close", title: "Close", keys: ["escape"], hidden: true, run: leave }], { typing: true, priority: -1 })
+  useCommands([{ id: "dialog.close", title: "Close", keys: ["escape"], hidden: true, run: leave }], {
+    typing: true,
+    priority: -1,
+  })
 
   const outer = Math.min(width, screen.width - 4)
   const inner = outer - 4
@@ -116,7 +119,17 @@ interface TextAreaProps {
 }
 
 /** Several lines of editable text. ctrl+s and alt+enter submit. */
-export function TextArea({ initial, onChange, onSubmit, placeholder = "", width, height, focused, onFocus, bg }: TextAreaProps) {
+export function TextArea({
+  initial,
+  onChange,
+  onSubmit,
+  placeholder = "",
+  width,
+  height,
+  focused,
+  onFocus,
+  bg,
+}: TextAreaProps) {
   const theme = useTheme()
   const ref = useRef<TextareaRenderable>(null)
   const background = bg ?? "transparent"
@@ -161,19 +174,51 @@ export function Prompt({ title, initial = "", placeholder, onSubmit }: PromptPro
     if (onSubmit(text.trim()) !== false) close()
   }
   return (
-    <Dialog title={title} width={64} height={1} hints={[["enter", "save"], ["esc", "cancel"]]}>
+    <Dialog
+      title={title}
+      width={64}
+      height={1}
+      hints={[
+        ["enter", "save"],
+        ["esc", "cancel"],
+      ]}
+    >
       <PromptField text={text} onChange={setText} onSubmit={submit} placeholder={placeholder} />
     </Dialog>
   )
 }
 
-function PromptField(props: { text: string; onChange: (text: string) => void; onSubmit: () => void; placeholder?: string }) {
+function PromptField(props: {
+  text: string
+  onChange: (text: string) => void
+  onSubmit: () => void
+  placeholder?: string
+}) {
   const { width } = useSize()
-  return <Field value={props.text} onChange={props.onChange} onSubmit={props.onSubmit} placeholder={props.placeholder} width={width} focused />
+  return (
+    <Field
+      value={props.text}
+      onChange={props.onChange}
+      onSubmit={props.onSubmit}
+      placeholder={props.placeholder}
+      width={width}
+      focused
+    />
+  )
 }
 
 /** Asks before something that cannot be undone. */
-export function Confirm({ title, text, action, onConfirm }: { title: string; text: string; action: string; onConfirm: () => void }) {
+export function Confirm({
+  title,
+  text,
+  action,
+  onConfirm,
+}: {
+  title: string
+  text: string
+  action: string
+  onConfirm: () => void
+}) {
   const theme = useTheme()
   const close = useClose()
   useCommands([
@@ -189,7 +234,15 @@ export function Confirm({ title, text, action, onConfirm }: { title: string; tex
     },
   ])
   return (
-    <Dialog title={title} width={64} height={2} hints={[["enter", action.toLowerCase()], ["esc", "cancel"]]}>
+    <Dialog
+      title={title}
+      width={64}
+      height={2}
+      hints={[
+        ["enter", action.toLowerCase()],
+        ["esc", "cancel"],
+      ]}
+    >
       <text fg={theme.soft} wrapMode="word">
         {text}
       </text>

@@ -31,6 +31,7 @@ import {
   UPDATES,
   VIEWS,
 } from "./extras.ts"
+import { HISTORY, PACE } from "./history.ts"
 import { APP_ISSUES } from "./issues-app.ts"
 import { HUB_ISSUES } from "./issues-hub.ts"
 import { NAV_ISSUES } from "./issues-nav.ts"
@@ -49,13 +50,6 @@ import {
 } from "./world.ts"
 
 type SampleTables = { [T in TableName]: Tables[T][] }
-
-const ISSUES: Record<TeamKey, IssueSeed[]> = {
-  NAV: NAV_ISSUES,
-  APP: APP_ISSUES,
-  HUB: HUB_ISSUES,
-  OPS: OPS_ISSUES,
-}
 
 /** The highest issue number of each team. The gaps in between are issues that no longer exist. */
 const LAST_NUMBER: Record<TeamKey, number> = { NAV: 412, APP: 358, HUB: 236, OPS: 297 }
@@ -76,6 +70,40 @@ const STATUS_NAMES: Record<SampleStatus, string> = {
 const FIRST_CYCLE = -8
 const LAST_CYCLE = 3
 const CURRENT_CYCLE_NUMBER = 19
+
+/** The written issues of a team, and its history as finished issues that bring every past cycle up to its pace. */
+function withHistory(team: TeamKey, written: IssueSeed[]): IssueSeed[] {
+  const all = written.flatMap((seed) => [seed, ...(seed.subs ?? [])])
+  const doneIn = (cycle: number) =>
+    all.reduce((sum, seed) => sum + (seed.status === "done" && seed.cycle === cycle ? (seed.size ?? 1) : 0), 0)
+  let cycle = FIRST_CYCLE
+  let points = doneIn(cycle)
+  const history = HISTORY[team].map(([title, size, who, label, project]): IssueSeed => {
+    if (cycle < 0 && points + size / 2 > PACE[team][cycle - FIRST_CYCLE]!) points = doneIn(++cycle)
+    points += size
+    const priority = label === "Bug" ? 2 : label === "Chore" ? 4 : 3
+    return { title, status: "done", priority, who, size, labels: [label], project, cycle }
+  })
+
+  // Pull request numbers count back from the newest merged one. The gaps are work without an issue.
+  const pulls = all.flatMap((seed) => seed.pr ?? [])
+  const taken = new Set(pulls.map((pull) => pull.number))
+  let number = Math.max(...pulls.filter((pull) => pull.state === "merged").map((pull) => pull.number))
+  for (const seed of history.toReversed()) {
+    if (seed.cycle! < -4 || seed.labels!.includes("Chore")) continue
+    number -= 3
+    while (taken.has(number)) number--
+    seed.pr = { number, state: "merged", checks: "passing", review: "approved" }
+  }
+  return [...written, ...history]
+}
+
+const ISSUES: Record<TeamKey, IssueSeed[]> = {
+  NAV: withHistory("NAV", NAV_ISSUES),
+  APP: withHistory("APP", APP_ISSUES),
+  HUB: withHistory("HUB", HUB_ISSUES),
+  OPS: withHistory("OPS", OPS_ISSUES),
+}
 
 /** An issue on its way to becoming a row: its content, its place in time, and the row itself. */
 interface Plan {

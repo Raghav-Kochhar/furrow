@@ -183,6 +183,9 @@ export function compareIssues(ws: Workspace, orderBy: OrderBy): (a: Issue, b: Is
 
 // Grouping
 
+/** Types of status that get a column or a heading even without issues. */
+const WORK: readonly StatusCategory[] = ["backlog", "unstarted", "started", "completed"]
+
 export interface IssueGroup {
   /** Stable id of the group value: a status name, a user id, "none"… */
   key: string
@@ -284,11 +287,16 @@ export function groupValues(ws: Workspace, issue: Issue, by: GroupBy): GroupValu
 }
 
 /** Groups that exist even without issues, for `emptyGroups` and for board columns. */
-function emptyGroupValues(ws: Workspace, by: GroupBy, teamIds: Set<string>): GroupValue[] {
+function emptyGroupValues(
+  ws: Workspace,
+  by: GroupBy,
+  teamIds: Set<string>,
+  categories: readonly StatusCategory[],
+): GroupValue[] {
   if (by === "status") {
     return ws
       .all("statuses")
-      .filter((status) => teamIds.has(status.teamId) && status.category !== "triage")
+      .filter((status) => teamIds.has(status.teamId) && categories.includes(status.category))
       .map(statusGroup)
   }
   if (by === "priority") {
@@ -341,6 +349,8 @@ function groupIssues(
 }
 
 export interface IssueQuery {
+  /** Limits the list to these types of status. A board has a column for every status of these types. */
+  categories?: readonly StatusCategory[]
   /** The fixed part of a screen, such as "issues of this team". */
   base: (issue: Issue) => boolean
   filter: Filter
@@ -359,7 +369,13 @@ export interface IssueResult {
 export function queryIssues(ws: Workspace, query: IssueQuery): IssueResult {
   const { filter, display, now } = query
   const today = toDate(now)
-  const base = ws.all("issues").filter((issue) => isLive(issue) && query.base(issue))
+  const { categories } = query
+  const base = ws
+    .all("issues")
+    .filter(
+      (issue) =>
+        isLive(issue) && query.base(issue) && (!categories || categories.includes(statusOf(ws, issue).category)),
+    )
   const found = base.filter(
     (issue) =>
       (display.subIssues || issue.parentId === null) &&
@@ -376,7 +392,14 @@ export function queryIssues(ws: Workspace, query: IssueQuery): IssueResult {
     ws,
     found,
     display.groupBy,
-    keepEmpty ? emptyGroupValues(ws, display.groupBy, teamIds) : [],
+    keepEmpty
+      ? emptyGroupValues(
+          ws,
+          display.groupBy,
+          teamIds,
+          (categories ?? WORK).filter((category) => WORK.includes(category)),
+        )
+      : [],
   )
   if (display.subGroupBy !== "none" && display.subGroupBy !== display.groupBy) {
     for (const group of groups) group.groups = groupIssues(ws, group.issues, display.subGroupBy, [])

@@ -25,9 +25,14 @@ function optionIcon(theme: Theme, option: FilterOption): Seg {
 
 /** Adds a value to the rule of its field, or starts a new rule. */
 function withValue(filter: Filter, field: FilterField, op: FilterRule["op"], value: string): Filter {
-  const at = filter.rules.findIndex((rule) => rule.field === field && rule.op === op && op !== "before" && op !== "after")
+  const at = filter.rules.findIndex(
+    (rule) => rule.field === field && rule.op === op && op !== "before" && op !== "after",
+  )
   if (at < 0) return { ...filter, rules: [...filter.rules, { field, op, values: [value] }] }
-  const rules = filter.rules.with(at, { ...filter.rules[at]!, values: [...new Set([...filter.rules[at]!.values, value])] })
+  const rules = filter.rules.with(at, {
+    ...filter.rules[at]!,
+    values: [...new Set([...filter.rules[at]!.values, value])],
+  })
   return { ...filter, rules }
 }
 
@@ -44,21 +49,48 @@ export function FilterMenu({ teamId, filter, onChange }: FilterProps) {
           return { id: `rule:${i}`, name: `${field} ${op} ${value}`, icon: [{ text: "▪", fg: theme.accent }] }
         }),
         ...(filter.rules.length > 1
-          ? [{ id: "match", name: filter.match === "all" ? "Match any condition instead of all" : "Match all conditions instead of any" }]
+          ? [
+              {
+                id: "match",
+                name:
+                  filter.match === "all" ? "Match any condition instead of all" : "Match all conditions instead of any",
+              },
+            ]
           : []),
         ...(filter.rules.length > 0 ? [{ id: "clear", name: "Clear all filters" }] : []),
-        ...fields.map((entry) => ({ id: `field:${entry.field}`, name: entry.name, aside: [{ text: "▸", fg: theme.faint }] })),
+        ...fields.map((entry) => ({
+          id: `field:${entry.field}`,
+          name: entry.name,
+          aside: [{ text: "▸", fg: theme.faint }],
+        })),
       ]
     }
     const scored = fields.flatMap((entry) => {
       const byField = fuzzy(query, entry.name)
       const values = entry.kind !== "choice" ? [] : filterOptions(ws, entry.field, teamId)
       return [
-        ...(byField ? [{ score: byField.score + 50, item: { id: `field:${entry.field}`, name: entry.name, aside: [{ text: "▸", fg: theme.faint }] } }] : []),
+        ...(byField
+          ? [
+              {
+                score: byField.score + 50,
+                item: { id: `field:${entry.field}`, name: entry.name, aside: [{ text: "▸", fg: theme.faint }] },
+              },
+            ]
+          : []),
         ...values.flatMap((option) => {
           const hit = fuzzy(query, option.name)
           if (!hit || hit.score < 100) return []
-          return [{ score: hit.score, item: { id: `value:${entry.field}:${option.value}`, name: option.name, icon: [optionIcon(theme, option)], aside: [{ text: entry.name, fg: theme.faint }] } }]
+          return [
+            {
+              score: hit.score,
+              item: {
+                id: `value:${entry.field}:${option.value}`,
+                name: option.name,
+                icon: [optionIcon(theme, option)],
+                aside: [{ text: entry.name, fg: theme.faint }],
+              },
+            },
+          ]
         }),
       ]
     })
@@ -68,13 +100,20 @@ export function FilterMenu({ teamId, filter, onChange }: FilterProps) {
     const [kind, field, ...rest] = id.split(":")
     if (kind === "clear") onChange(NO_FILTER)
     else if (kind === "match") onChange({ ...filter, match: filter.match === "all" ? "any" : "all" })
-    else if (kind === "rule") ui.open(<RuleMenu teamId={teamId} filter={filter} index={Number(field)} onChange={onChange} />)
+    else if (kind === "rule")
+      ui.open(<RuleMenu teamId={teamId} filter={filter} index={Number(field)} onChange={onChange} />)
     else if (kind === "value") onChange(withValue(filter, field as FilterField, "is", rest.join(":")))
     else openField(field as FilterField)
   }
   const openField = (field: FilterField) => {
     if (fieldKind(field) === "text") {
-      ui.open(<Prompt title="Text contains" placeholder="Words in the title or description" onSubmit={(text) => text !== "" && onChange(withValue(filter, field, "is", text))} />)
+      ui.open(
+        <Prompt
+          title="Text contains"
+          placeholder="Words in the title or description"
+          onSubmit={(text) => text !== "" && onChange(withValue(filter, field, "is", text))}
+        />,
+      )
       return
     }
     const op = fieldKind(field) === "date" ? "before" : "is"
@@ -96,14 +135,25 @@ export function RuleMenu({ teamId, filter, index, onChange }: RuleMenuProps) {
   const rule = filter.rules[index]!
   const name = FILTER_FIELDS.find((entry) => entry.field === rule.field)!.name
   const dated = fieldKind(rule.field) === "date"
-  const replace = (next: FilterRule | null) => onChange({ ...filter, rules: next ? filter.rules.with(index, next) : filter.rules.toSpliced(index, 1) })
+  const replace = (next: FilterRule | null) =>
+    onChange({ ...filter, rules: next ? filter.rules.with(index, next) : filter.rules.toSpliced(index, 1) })
   const reversed = { is: "not", not: "is", before: "after", after: "before" } as const
   const flipNames = { is: "is not", not: "is", before: "after", after: "before" }
   const extras: PickerItem[] = [
-    { id: "op", name: `Change to "${name.toLowerCase()} ${flipNames[rule.op]}"`, icon: [{ text: "⇄", fg: theme.faint }] },
-    ...(rule.values.length > 0 ? [{ id: "remove", name: "Remove this condition", icon: [{ text: "✗", fg: theme.danger }] }] : []),
+    {
+      id: "op",
+      name: `Change to "${name.toLowerCase()} ${flipNames[rule.op]}"`,
+      icon: [{ text: "⇄", fg: theme.faint }],
+    },
+    ...(rule.values.length > 0
+      ? [{ id: "remove", name: "Remove this condition", icon: [{ text: "✗", fg: theme.danger }] }]
+      : []),
   ]
-  const options = filterOptions(ws, rule.field, teamId).map((option) => ({ id: `value:${option.value}`, name: option.name, icon: [optionIcon(theme, option)] }))
+  const options = filterOptions(ws, rule.field, teamId).map((option) => ({
+    id: `value:${option.value}`,
+    name: option.name,
+    icon: [optionIcon(theme, option)],
+  }))
   const dates = (query: string): PickerItem[] => {
     const typed = query.trim() ? parseDate(query, today) : null
     if (query.trim()) return typed ? [{ id: `value:${typed}`, name: formatDate(typed, today) }] : []
@@ -114,12 +164,21 @@ export function RuleMenu({ teamId, filter, index, onChange }: RuleMenuProps) {
     if (id === "op") {
       const next = { ...rule, op: reversed[rule.op] }
       if (rule.values.length > 0) replace(next)
-      ui.open(<RuleMenu teamId={teamId} filter={{ ...filter, rules: filter.rules.with(index, next) }} index={index} onChange={onChange} />)
+      ui.open(
+        <RuleMenu
+          teamId={teamId}
+          filter={{ ...filter, rules: filter.rules.with(index, next) }}
+          index={index}
+          onChange={onChange}
+        />,
+      )
       return
     }
     const value = id.slice("value:".length)
     if (dated) return replace({ ...rule, values: [value] })
-    const values = rule.values.includes(value) ? rule.values.filter((entry) => entry !== value) : [...rule.values, value]
+    const values = rule.values.includes(value)
+      ? rule.values.filter((entry) => entry !== value)
+      : [...rule.values, value]
     replace(values.length > 0 ? { ...rule, values } : null)
   }
   return (
@@ -133,7 +192,13 @@ export function RuleMenu({ teamId, filter, index, onChange }: RuleMenuProps) {
   )
 }
 
-export function saveAsView(ws: Workspace, ui: ReturnType<typeof useServices>["ui"], teamId: string | null, filter: Filter, display: Display): void {
+export function saveAsView(
+  ws: Workspace,
+  ui: ReturnType<typeof useServices>["ui"],
+  teamId: string | null,
+  filter: Filter,
+  display: Display,
+): void {
   ui.open(
     <Prompt
       title="Save as a view"
@@ -164,11 +229,23 @@ interface FilterBarProps extends FilterProps {
   changed?: { onSave: () => void; onReset: () => void }
 }
 
-const GROUP_NAMES = { none: "", status: "status", assignee: "assignee", priority: "priority", project: "project", milestone: "milestone", cycle: "cycle", label: "label", team: "team", parent: "parent" }
+const GROUP_NAMES = {
+  none: "",
+  status: "status",
+  assignee: "assignee",
+  priority: "priority",
+  project: "project",
+  milestone: "milestone",
+  cycle: "cycle",
+  label: "label",
+  team: "team",
+  parent: "parent",
+}
 
 /** The row above a list: active filters on the left, how the list is arranged on the right. */
 export function FilterBar(props: FilterBarProps) {
-  const { teamId, filter, onChange, display, shown, total, find, finding, onFind, onFindDone, onOpenDisplay, changed } = props
+  const { teamId, filter, onChange, display, shown, total, find, finding, onFind, onFindDone, onOpenDisplay, changed } =
+    props
   const { ws, ui } = useServices()
   const theme = useTheme()
   const { width } = useSize()
@@ -179,7 +256,12 @@ export function FilterBar(props: FilterBarProps) {
       { text: ` ${field} `, bg: theme.line, fg: theme.soft, onClick: edit },
       { text: `${op} `, bg: theme.line, fg: theme.faint, onClick: edit },
       { text: `${value} `, bg: theme.line, fg: theme.text, bold: true, onClick: edit },
-      { text: "✗ ", bg: theme.line, fg: theme.faint, onClick: () => onChange({ ...filter, rules: filter.rules.toSpliced(i, 1) }) },
+      {
+        text: "✗ ",
+        bg: theme.line,
+        fg: theme.faint,
+        onClick: () => onChange({ ...filter, rules: filter.rules.toSpliced(i, 1) }),
+      },
       { text: i < filter.rules.length - 1 ? (filter.match === "all" ? " " : " or ") : " ", fg: theme.faint },
     ]
   })
@@ -198,7 +280,14 @@ export function FilterBar(props: FilterBarProps) {
     return (
       <box flexDirection="row" width={width} height={1}>
         <Line width={3} segs={[{ text: " ⌕ ", fg: theme.accent }]} />
-        <Field value={find} onChange={onFind} onSubmit={onFindDone} placeholder="Find in this list" width={width - 3} focused />
+        <Field
+          value={find}
+          onChange={onFind}
+          onSubmit={onFindDone}
+          placeholder="Find in this list"
+          width={width - 3}
+          focused
+        />
       </box>
     )
   }
@@ -211,7 +300,8 @@ export function FilterBar(props: FilterBarProps) {
         find !== null && { text: ` ⌕ ${find} ✗ `, bg: theme.line, fg: theme.text, onClick: () => onFind(null) },
         find !== null && { text: " " },
         ...chips,
-        { text: filter.rules.length > 0 ? "+ filter" : "f filter", fg: theme.faint, onClick: add },
+        { text: "f", fg: theme.accent, bold: true, onClick: add },
+        { text: filter.rules.length > 0 ? " more" : " filter", fg: theme.faint, onClick: add },
         { text: "", grow: true },
         ...right,
       ]}

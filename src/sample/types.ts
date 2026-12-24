@@ -49,3 +49,12 @@ export interface IssueSeed {
   duplicateOf?: string
   subs?: Omit<IssueSeed, "subs">[]
 }
+
+/** Finished work in brief. It fills the past cycles, so that charts show a steady history. */
+export type HistorySeed = [
+  title: string,
+  size: 1 | 2 | 3 | 5 | 8,
+  who: PersonHandle,
+  label: LabelName,
+  project?: ProjectSlug,
+]

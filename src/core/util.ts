@@ -49,11 +49,11 @@ export function isDate(text: string): boolean {
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
-/** "Dec 24", or "Dec 24 2027" outside the current year. */
+/** "Dec 24". Dates more than half a year away also show the year. */
 export function formatDate(date: string, today: string): string {
   const [y, m, d] = date.split("-").map(Number)
   const base = `${MONTHS[m! - 1]} ${d}`
-  return date.slice(0, 4) === today.slice(0, 4) ? base : `${base} ${y}`
+  return Math.abs(daysBetween(today, date)) <= 183 ? base : `${base} ${y}`
 }
 
 /** A due date the way people say it: "Today", "Tomorrow", "Fri", "3d ago", or "Jan 12". */

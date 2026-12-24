@@ -110,7 +110,10 @@ export function healthSegs(theme: Theme, health: Health | null): Seg[] {
 /** A bar of `width` plots: filled for done, half for started, empty for the rest. */
 export function progressSegs(theme: Theme, progress: Progress, width: number, color = theme.accent): Seg[] {
   const cells = (value: number) => (progress.total === 0 ? 0 : Math.round((value / progress.total) * width))
-  const done = progress.done > 0 && progress.done < progress.total ? Math.min(width - 1, Math.max(1, cells(progress.done))) : cells(progress.done)
+  const done =
+    progress.done > 0 && progress.done < progress.total
+      ? Math.min(width - 1, Math.max(1, cells(progress.done)))
+      : cells(progress.done)
   const started = Math.min(width - done, cells(progress.done + progress.started) - done)
   return [
     { text: "▰".repeat(done), fg: color },
@@ -126,15 +129,26 @@ export function percent(progress: Progress): string {
 /** A due date in words, red when overdue and amber within three days. Finished work stays quiet. */
 export function dueSeg(theme: Theme, date: string, today: string, open: boolean): Seg {
   const days = daysBetween(today, date)
-  return { text: formatDue(date, today), fg: !open ? theme.faint : days < 0 ? theme.danger : days <= 3 ? theme.warn : theme.soft }
+  return {
+    text: formatDue(date, today),
+    fg: !open ? theme.faint : days < 0 ? theme.danger : days <= 3 ? theme.warn : theme.soft,
+  }
 }
 
 /** A pull request as its number, colored by state, with a mark for its checks. */
 export function linkSegs(theme: Theme, link: Link): Seg[] {
   if (link.kind === "url") return [{ text: "↗", fg: theme.soft }]
-  const color = { open: theme.ok, draft: theme.hues.stone, merged: theme.hues.iris, closed: theme.danger }[link.state ?? "open"]
+  const color = { open: theme.ok, draft: theme.hues.stone, merged: theme.hues.iris, closed: theme.danger }[
+    link.state ?? "open"
+  ]
   const checks = link.state === "merged" || link.state === "closed" ? null : link.checks
-  const mark = checks && { passing: { text: "✓", fg: theme.ok }, failing: { text: "✗", fg: theme.danger }, pending: { text: "•", fg: theme.warn } }[checks]
+  const mark =
+    checks &&
+    {
+      passing: { text: "✓", fg: theme.ok },
+      failing: { text: "✗", fg: theme.danger },
+      pending: { text: "•", fg: theme.warn },
+    }[checks]
   return [{ text: `#${link.number}`, fg: color }, ...(mark ? [mark] : [])]
 }
 
