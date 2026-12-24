@@ -220,6 +220,33 @@ describe("teams and templates", () => {
 })
 
 describe("drafts", () => {
+  test("a template that nobody changed is not saved, and another one takes its place", async () => {
+    await open({ start: (ws) => ({ name: "issues", teamId: findTeam(ws, "HUB")!.id, tab: "active" }) })
+    await removeDrafts()
+    const first = app.ws.all("templates").find((entry) => entry.name === "Hardware failure")!
+    const fields = { ...first.fields, title: "", description: "What is it for?", priority: 0, labelIds: [] } as const
+    await app.run(() =>
+      app.ws.transact("Added a template", () =>
+        app.ws.insert("templates", {
+          ...first,
+          id: "tpl_second",
+          name: "New part",
+          fields: { ...fields, labelIds: [] },
+        }),
+      ),
+    )
+    await app.press("c")
+    await choose("ctrl+t", "hardware")
+    expect(app.frame()).toContain("Hub failed:")
+    await choose("ctrl+t", "new part")
+    expect(app.ui.get().overlays).toHaveLength(1)
+    for (const text of ["What is it for?", "What needs to happen?", "p Priority", "l Labels"])
+      expect(app.frame()).toContain(text)
+    await app.press("escape")
+    expect(formIsOpen()).toBe(false)
+    expect(app.ws.all("drafts")).toHaveLength(0)
+  })
+
   test("escape saves a draft, ctrl+o brings it back, and creating the issue deletes it", async () => {
     await open()
     await removeDrafts()

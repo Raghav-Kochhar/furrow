@@ -49,6 +49,16 @@ describe("title and description", () => {
     expect(app.frame()).toContain(`${PACKS} soon`)
   })
 
+  test("pasted lines become one title without joining words", async () => {
+    const issue = await open()
+    await app.press("return", "ctrl+u")
+    await app.run(
+      () => void app.renderer.stdin.emit("data", Buffer.from("\x1b[200~One title\r\n  on two lines\n\x1b[201~")),
+    )
+    await app.press("return")
+    expect(fresh(issue).title).toBe("One title on two lines")
+  })
+
   test("an empty description can be written, and undone", async () => {
     const issue = await open(PLAIN)
     expect(app.frame()).toContain("Write a description")
@@ -98,6 +108,15 @@ describe("comments", () => {
       return line.indexOf(text)
     }
     expect(column("Merged")).toBe(column("Ready to merge") + 3)
+  })
+
+  test("a mention is completed after wide characters and by a name with accents", async () => {
+    const issue = await open()
+    await app.run(() => createUser(app.ws, { name: "Øyvind Ærlig", handle: "oyvind" }))
+    await app.press("n")
+    await app.type("👍 日本語 @øy")
+    await app.press("tab", "ctrl+s")
+    expect(comments(issue).at(-1)!.body).toBe("👍 日本語 @oyvind")
   })
 
   test("+ reacts, and a click on the reaction takes it back", async () => {

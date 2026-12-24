@@ -13,7 +13,15 @@ import { mentionSegs, useMentions } from "../kit/editor.tsx"
 import { keySeg } from "../kit/glyphs.ts"
 import { Line, textWidth, type Seg, type Segs } from "../kit/line.tsx"
 import { Picker } from "../kit/picker.tsx"
-import { fitForm, hasText, templateReplaces, withTemplate, type IssueForm } from "./create-issue/form.ts"
+import {
+  fitForm,
+  hasText,
+  ownFields,
+  templateReplaces,
+  withTemplate,
+  type IssueForm,
+  type UsedTemplate,
+} from "./create-issue/form.ts"
 import { PropertyMenu, chipSegs, teamProperties, type PropertyId } from "./create-issue/properties.tsx"
 
 export interface CreateIssueProps {
@@ -39,6 +47,7 @@ export function CreateIssue({ teamId, defaults }: CreateIssueProps) {
   const [form, setForm] = useState(() => fitForm(ws, { teamId, ...defaults }))
   const [stop, setStop] = useState<Stop>("title")
   const [draftId, setDraftId] = useState<string | null>(null)
+  const [used, setUsed] = useState<UsedTemplate | null>(null)
   const [more, setMore] = useState(false)
   const [untitled, setUntitled] = useState(false)
   // The description field only reads its text once, so text that comes from elsewhere needs a new field.
@@ -67,8 +76,9 @@ export function CreateIssue({ teamId, defaults }: CreateIssueProps) {
     change({ description })
     setRound((n) => n + 1)
   }
-  const refill = (next: IssueForm) => {
+  const refill = (next: IssueForm, template: UsedTemplate | null = null) => {
     setForm(next)
+    setUsed(template)
     setRound((n) => n + 1)
     setUntitled(false)
     setStop("title")
@@ -102,12 +112,15 @@ export function CreateIssue({ teamId, defaults }: CreateIssueProps) {
     refill({ ...form, title: "", description: "" })
   }
 
+  /** True when there is text to keep. What a template filled in does not count until the user changes it. */
+  const written = hasText(draftId ? form : ownFields(form, used))
+
   /** Stores the text as a draft when there is something new to store. Returns false when that failed. */
   const keep = (): boolean => {
     const { teamId: team, ...fields } = form
     const saved = ws.get("drafts", draftId)
     try {
-      if (hasText(form)) {
+      if (written) {
         if (saved && Bun.deepEquals([saved.teamId, saved.fields], [team, fields])) return true
         saveDraft(ws, { id: draftId ?? undefined, teamId: team, fields })
         ui.toast("Saved as a draft. Press c and then ctrl+o to continue")
@@ -147,8 +160,15 @@ export function CreateIssue({ teamId, defaults }: CreateIssueProps) {
   }
 
   const fillFrom = (template: Template) => {
-    const fill = () => refill(fitForm(ws, withTemplate(form, template.fields)))
-    if (!templateReplaces(form, template.fields)) return fill()
+    // Another template takes the place of the first one.
+    const own = ownFields(form, used)
+    const { title, description } = template.fields
+    const fill = () => {
+      const filled = fitForm(ws, withTemplate(own, template.fields))
+      const before = { ...own, ...(title && { title: "" }), ...(description && { description: "" }) }
+      refill(filled, { filled, before })
+    }
+    if (!templateReplaces(own, template.fields)) return fill()
     ui.open(
       <Confirm
         title={`Use the template ${template.name}?`}
@@ -256,7 +276,7 @@ export function CreateIssue({ teamId, defaults }: CreateIssueProps) {
       hints={[
         ["tab", "next field"],
         ["ctrl+t", "template"],
-        ["esc", hasText(form) ? "save as a draft" : "close"],
+        ["esc", written ? "save as a draft" : "close"],
       ]}
       onEscape={leave}
     >
@@ -271,7 +291,7 @@ export function CreateIssue({ teamId, defaults }: CreateIssueProps) {
         onTitle={setTitle}
         onDescription={(description) => {
           change({ description })
-          track(description)
+          track()
         }}
         onStop={setStop}
         onMenu={(id) => {

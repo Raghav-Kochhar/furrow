@@ -34,6 +34,23 @@ export function hasText(form: IssueForm): boolean {
   return form.title.trim() !== "" || form.description.trim() !== ""
 }
 
+/** What a template put into a form, and the form from before without the text that it replaced. */
+export interface UsedTemplate {
+  filled: IssueForm
+  before: IssueForm
+}
+
+/** What the user filled in: everything that the template set and that is still the same goes back. */
+export function ownFields(form: IssueForm, used: UsedTemplate | null): IssueForm {
+  if (!used) return form
+  const fields = Object.keys(form) as (keyof IssueForm)[]
+  const kept = fields.map((field) => {
+    const untouched = Bun.deepEquals(form[field], used.filled[field])
+    return [field, untouched ? used.before[field] : form[field]]
+  })
+  return Object.fromEntries(kept) as IssueForm
+}
+
 /** True when a template would replace text that the user wrote. */
 export function templateReplaces(form: IssueForm, template: TemplateFields): boolean {
   return (

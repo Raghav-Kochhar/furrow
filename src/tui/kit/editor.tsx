@@ -135,14 +135,14 @@ export function editOnPage(ui: UiStore, pageId: string, name: string, stop: stri
   ui.memory.set(stopKey(pageId), stop)
 }
 
-/** Completes "@name" in a text area while it is active. Pass every change of the text to `track`. */
+/** Completes "@name" in a text area while it is active. Call `track` after every change of the text. */
 export function useMentions(area: RefObject<TextareaRenderable | null>, active: boolean) {
   const { ws } = useServices()
   const [mention, setMention] = useState<string | null>(null)
   const people = active && mention !== null ? matchPeople(ws.all("users"), mention) : []
   const complete = () => {
     // The typed text can be the start of the name instead of the handle, so it is replaced and not continued.
-    for (let i = 0; i < mention!.length; i++) area.current?.deleteCharBackward()
+    for (const _ of mention!) area.current?.deleteCharBackward()
     area.current?.insertText(`${people[0]!.handle} `)
     setMention(null)
   }
@@ -159,10 +159,9 @@ export function useMentions(area: RefObject<TextareaRenderable | null>, active: 
     ],
     { typing: true, priority: 4 },
   )
-  const track = (value: string) => {
-    const cursor = area.current?.logicalCursor
-    const before = cursor ? (value.split("\n")[cursor.row] ?? "").slice(0, cursor.col) : ""
-    setMention(/(?:^|[\s(])@([a-z0-9._-]*)$/i.exec(before)?.[1] ?? null)
+  const track = () => {
+    const before = area.current?.getTextRange(0, area.current.cursorOffset) ?? ""
+    setMention(/(?:^|[\s(])@([\p{L}\p{N}._-]*)$/u.exec(before)?.[1] ?? null)
   }
   return { people, track }
 }
@@ -210,7 +209,7 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
   const keep = (value: string) => setDraft(value.trim() === saved.trim() ? null : value)
   const change = (value: string) => {
     keep(value)
-    track(value)
+    track()
   }
   const save = () => {
     if (!onSave(text)) return

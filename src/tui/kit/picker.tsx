@@ -261,7 +261,7 @@ function PickerBody({
                 icon.length > 0 && { text: " " },
                 ...highlight(item.name, row.at, theme.accent, on),
                 { text: "", grow: true },
-                ...(item.aside ?? []),
+                ...(item.aside ? [{ text: "  " }, ...item.aside] : []),
                 { text: checked.includes(item.id) ? " ✓" : "  ", fg: theme.accent },
               ]}
             />

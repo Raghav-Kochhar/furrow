@@ -1,4 +1,10 @@
-import type { MouseEvent, TextareaRenderable } from "@opentui/core"
+import {
+  decodePasteBytes,
+  type EditBufferRenderable,
+  type MouseEvent,
+  type PasteEvent,
+  type TextareaRenderable,
+} from "@opentui/core"
 import { useRef, useState, type ReactNode, type Ref } from "react"
 import { SizeProvider, useClose, useSize, useTheme } from "../context.tsx"
 import { useCommands } from "../keys.tsx"
@@ -85,8 +91,18 @@ interface FieldProps {
 export function Field({ value, onChange, onSubmit, placeholder = "", width, focused, onFocus, bg }: FieldProps) {
   const theme = useTheme()
   const background = bg ?? "transparent"
+  /** Pasted lines become one, with a space where the field would only drop the break and join two words. */
+  const paste = function (this: EditBufferRenderable, event: PasteEvent) {
+    event.preventDefault()
+    this.insertText(
+      decodePasteBytes(event.bytes)
+        .trim()
+        .replace(/\s*[\r\n]+\s*/g, " "),
+    )
+  }
   return (
     <input
+      onPaste={paste}
       width={width}
       flexShrink={0}
       value={value}

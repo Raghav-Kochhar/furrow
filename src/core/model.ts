@@ -192,12 +192,17 @@ export function defaultStatus(ws: Workspace, teamId: string): Status {
   return status
 }
 
-/** Labels a team can use: its own and the workspace's. */
+/** Labels a team can use: those of the workspace, its own, and then the exclusive groups. */
 export function teamLabels(ws: Workspace, teamId: string | null): Label[] {
   return ws
     .all("labels")
     .filter((label) => label.teamId === null || label.teamId === teamId)
-    .toSorted((a, b) => (a.group ?? "").localeCompare(b.group ?? "") || a.name.localeCompare(b.name))
+    .toSorted(
+      (a, b) =>
+        (a.group ?? "").localeCompare(b.group ?? "") ||
+        (a.group ? 0 : Number(a.teamId !== null) - Number(b.teamId !== null)) ||
+        a.name.localeCompare(b.name),
+    )
 }
 
 export function issueLabels(ws: Workspace, issue: Issue): Label[] {
