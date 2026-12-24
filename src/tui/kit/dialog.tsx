@@ -52,7 +52,6 @@ export function Dialog({ title, width, height, hints = [], aside = [], onEscape,
         top={top + Math.round((1 - appear) * 2)}
         width={outer}
         height={rows + 4}
-        opacity={0.35 + appear * 0.65}
         backgroundColor={theme.raised}
         border
         borderStyle="rounded"

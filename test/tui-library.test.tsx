@@ -73,6 +73,7 @@ describe("views", () => {
 
     await app.press("*")
     expect(isFavorite(ws, view.id)).toBe(true)
+    expect(app.frame()).toContain("Added Zebra crossing ahead to the favorites")
     await app.press("delete")
     expect(ws.get("views", view.id)).toBeUndefined()
     expect(isFavorite(ws, view.id)).toBe(false)

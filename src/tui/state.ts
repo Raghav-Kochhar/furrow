@@ -148,8 +148,9 @@ export class UiStore {
 
   toast(text: string, options: { tone?: Toast["tone"]; undo?: boolean } = {}): void {
     const toast: Toast = { id: this.nextId++, text, tone: options.tone ?? "plain", undo: options.undo ?? false }
-    // A new "undo" replaces the old one, because undo always reverts the latest change.
-    const others = this.state.toasts.filter((other) => !(toast.undo && other.undo)).slice(-2)
+    // A new "undo" replaces the old one, because undo always reverts the latest change. A message that comes again
+    // shows once.
+    const others = this.state.toasts.filter((other) => !(toast.undo && other.undo) && other.text !== text).slice(-2)
     this.set({ toasts: [...others, toast] })
     this.clock.setTimeout(() => this.dismiss(toast.id), TOAST_MS)
   }
@@ -180,6 +181,8 @@ export class UiStore {
   revert(direction: "undo" | "redo"): void {
     try {
       const commit = direction === "undo" ? this.ws.undo() : this.ws.redo()
+      // The change that an older message offers to undo is no longer the latest one.
+      this.set({ toasts: this.state.toasts.filter((toast) => !toast.undo) })
       this.toast(commit ? `${direction === "undo" ? "Undid" : "Redid"}: ${commit.label}` : `Nothing to ${direction}`)
     } catch (error) {
       this.toast((error as Error).message, { tone: "danger" })

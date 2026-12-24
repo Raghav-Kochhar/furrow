@@ -31,7 +31,7 @@ function teamSegs(ws: Workspace, theme: Theme, view: View): [mark: Seg, name: Se
   ]
 }
 
-const layoutText = (view: View) => (view.display.layout === "board" ? "▥ board" : "☰ list")
+const layoutText = (view: View) => (view.display.layout === "board" ? "▥ board" : "≣ list")
 
 /** The directory of saved views. */
 export function ViewsScreen() {

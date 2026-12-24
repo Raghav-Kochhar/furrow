@@ -324,7 +324,7 @@ export function FilterBar(props: FilterBarProps) {
     changed && { text: " reset ", fg: theme.soft, onClick: changed.onReset },
     selected > 0 && { text: ` ✓ ${selected} selected `, fg: theme.accent },
     { text: ` ${arranged.filter(Boolean).join(" · ")} `, fg: theme.faint, drop: 1, onClick: onOpenDisplay },
-    { text: display.layout === "board" ? "▥ " : "☰ ", fg: theme.soft, onClick: onOpenDisplay },
+    { text: display.layout === "board" ? "▥ " : "≣ ", fg: theme.soft, onClick: onOpenDisplay },
   ]
   if (find !== null && finding) {
     return (

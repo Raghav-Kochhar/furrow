@@ -1,6 +1,6 @@
 // Teams, people, statuses, labels, views, favorites, documents, templates, drafts, links and the inbox.
 
-import { everyRow, firstStatus, issueKey, teamLabels, teamStatuses } from "../model.ts"
+import { cycleName, everyRow, firstStatus, issueKey, teamLabels, teamStatuses } from "../model.ts"
 import type {
   Display,
   Document,
@@ -301,9 +301,17 @@ export function isFavorite(ws: Workspace, targetId: string): boolean {
   return ws.where("favorites", "targetId", targetId).length > 0
 }
 
+function favoriteName(ws: Workspace, kind: FavoriteKind, id: string): string {
+  if (kind === "issue") return issueKey(ws, ws.get("issues", id)!)
+  if (kind === "cycle") return cycleName(ws.get("cycles", id)!)
+  if (kind === "document") return ws.get("documents", id)!.title
+  return ws.get(`${kind}s`, id)!.name
+}
+
 export function toggleFavorite(ws: Workspace, kind: FavoriteKind, targetId: string): void {
   const remove = isFavorite(ws, targetId)
-  ws.transact(remove ? "Removed a favorite" : "Added a favorite", () => {
+  const name = favoriteName(ws, kind, targetId)
+  ws.transact(remove ? `Removed ${name} from the favorites` : `Added ${name} to the favorites`, () => {
     if (remove) removeFavorites(ws, targetId)
     else {
       const position = ws.all("favorites").reduce((max, favorite) => Math.max(max, favorite.position), 0) + 1

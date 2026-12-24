@@ -301,7 +301,22 @@ test("screens fit from a small terminal to a very wide one", async () => {
   }
 })
 
+test("every symbol around a list is one cell wide, so that no terminal shifts the row", async () => {
+  await open()
+  for (const row of [app.frame().split("\n")[1]!, (await app.press("g", "v"), app.frame())])
+    expect([...row].filter((char) => Bun.stringWidth(char) > 1)).toEqual([])
+})
+
 describe("order and undo", () => {
+  test("after an undo, no message still offers to undo that change", async () => {
+    await open()
+    await app.press("m")
+    expect(app.frame()).toContain("z undo")
+    await app.press("z")
+    expect(app.frame()).toContain("Undid: ")
+    expect(app.frame()).not.toContain("z undo")
+  })
+
   test("alt with the arrows moves an issue on the screen, also in a reversed order", async () => {
     await open({
       start: (ws) => {
@@ -318,6 +333,12 @@ describe("order and undo", () => {
     expect(keys().slice(0, 3)).toEqual([second!, first!, third!])
     await app.press("alt+down")
     expect(keys().slice(0, 3)).toEqual([first!, second!, third!])
+  })
+
+  test("the same error again does not pile up", async () => {
+    await open()
+    await app.press("shift+l", "ctrl+s", "ctrl+s")
+    expect(app.frame().split("A link starts with")).toHaveLength(2)
   })
 
   test("undo says why it cannot bring back what somebody else changed since", async () => {

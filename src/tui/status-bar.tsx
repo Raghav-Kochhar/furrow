@@ -79,7 +79,6 @@ function ToastLine({ toast, screenWidth, bottom }: { toast: Toast; screenWidth: 
       right={2 - Math.round((1 - appear) * 6)}
       bottom={bottom}
       zIndex={200}
-      opacity={0.3 + appear * 0.7}
       onMouseDown={() => ui.dismiss(toast.id)}
     >
       <Line width={width} bg={theme.raised} segs={segs} />

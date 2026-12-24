@@ -34,6 +34,13 @@ describe("the window", () => {
     expect(app.frame()).toContain("Reef earlier")
   })
 
+  test("an opening dialog never mixes its text with the text below it", async () => {
+    app = await openApp({ width: 110, height: 32, motion: true, start: () => ({ name: "insights" }) })
+    await app.advance(1000)
+    await app.press("?")
+    expect(app.frame()).toMatch(/│ Find a shortcut +│/)
+  })
+
   test("a long title leaves room for the tabs", async () => {
     app = await openApp({
       width: 110,
