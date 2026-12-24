@@ -82,6 +82,20 @@ describe("getting around", () => {
   })
 })
 
+test("the command palette finds a section of the settings by what it can do", async () => {
+  await open()
+  await app.press("ctrl+k")
+  await app.type("new team")
+  await app.press("return")
+  expect(app.ui.route).toEqual({ name: "settings", section: "teams" })
+})
+
+test("the keyboard help names the key that switches tabs", async () => {
+  await open({ height: 60 })
+  await app.press("?")
+  expect(app.frame()).toMatch(/Next tab +tab/)
+})
+
 describe("changing issues", () => {
   test("a status chosen by typing moves the issue, the cursor follows it, and z brings it back", async () => {
     await open()
@@ -181,6 +195,30 @@ describe("filters and layouts", () => {
     expect(current().priority).toBe(1)
     await app.press("shift+f")
     expect(app.frame()).not.toContain("Priority is")
+  })
+
+  test("a listed date is found by a part of its name, and stays relative to the day", async () => {
+    await open()
+    await app.press("f")
+    await app.type("due")
+    await app.press("return")
+    await app.type("2 week")
+    await app.press("return")
+    expect(app.frame()).toContain("before in 2 weeks")
+    await app.press("d")
+    await app.type("end of")
+    await app.press("return")
+    expect(app.ws.get("issues", current().id)!.dueDate).toBe("2026-12-25")
+  })
+
+  test("typing current finds the current cycle", async () => {
+    await open()
+    const { id, teamId } = current()
+    await app.press("shift+c")
+    await app.type("current")
+    await app.press("return")
+    const cycle = currentCycle(app.ws, teamId, toDate(SAMPLE_NOW))!
+    expect(app.ws.get("issues", id)!.cycleId).toBe(cycle.id)
   })
 
   test("on the board, shift+right moves a card to the next column", async () => {

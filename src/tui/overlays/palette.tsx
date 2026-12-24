@@ -6,6 +6,7 @@ import { useServices, useTheme, useToday } from "../context.tsx"
 import type { ListedCommand } from "../keys.tsx"
 import { initiativeGlyph, projectGlyph, statusSeg } from "../kit/glyphs.ts"
 import { Picker, type PickerItem } from "../kit/picker.tsx"
+import { SECTIONS } from "../screens/settings/index.tsx"
 import type { Route } from "../state.ts"
 
 /** Every command that applies right now, and every place and issue by name. */
@@ -83,6 +84,13 @@ export function Palette({ commands }: { commands: ListedCommand[] }) {
           { name: "cycle", cycleId: cycle.id },
         )
       }),
+    ...SECTIONS.map(({ id, name, keywords }) => ({
+      ...placeItem(`settings:${id}`, name, "settings", [{ text: "≋", fg: theme.faint }], {
+        name: "settings",
+        section: id,
+      }),
+      keywords,
+    })),
   ]
   const find = (query: string): PickerItem[] => {
     const text = query.trim()
@@ -90,7 +98,9 @@ export function Palette({ commands }: { commands: ListedCommand[] }) {
     const rank = (items: PickerItem[], bonus: number) =>
       items.flatMap((item) => {
         const hit = fuzzy(text, item.name)
-        return hit ? [{ item, score: hit.score + bonus }] : []
+        if (hit) return [{ item, score: hit.score + bonus }]
+        const known = item.keywords?.toLowerCase().includes(text.toLowerCase())
+        return known ? [{ item, score: 100 }] : []
       })
     const issues = search(ws, text, 8).flatMap((hit): PickerItem[] => {
       const issue = hit.kind === "issue" ? ws.get("issues", hit.id) : undefined

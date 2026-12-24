@@ -12,14 +12,15 @@ import { PeopleSettings } from "./people.tsx"
 import { TeamSettings } from "./teams.tsx"
 import { TemplateSettings } from "./templates.tsx"
 
-const SECTIONS: { id: SettingsSection; name: string }[] = [
-  { id: "appearance", name: "Appearance" },
-  { id: "teams", name: "Teams" },
-  { id: "labels", name: "Labels" },
-  { id: "people", name: "People" },
-  { id: "templates", name: "Templates" },
-  { id: "github", name: "GitHub" },
-  { id: "data", name: "Data" },
+/** The keywords find a section in the command palette by what can be done there. */
+export const SECTIONS: { id: SettingsSection; name: string; keywords: string }[] = [
+  { id: "appearance", name: "Appearance", keywords: "motion, sidebar" },
+  { id: "teams", name: "Teams", keywords: "new team, status, estimates, cycle length" },
+  { id: "labels", name: "Labels", keywords: "new label" },
+  { id: "people", name: "People", keywords: "new person, add a person" },
+  { id: "templates", name: "Templates", keywords: "new template" },
+  { id: "github", name: "GitHub", keywords: "repository, pull requests" },
+  { id: "data", name: "Data", keywords: "export, backup, sample workspace, empty workspace" },
 ]
 
 /** Below this width the sections are the tabs of the screen. */
@@ -50,9 +51,17 @@ export function SettingsScreen({ route, sync = syncTeam }: SettingsProps) {
       keys: ["tab"],
       group: "Settings",
       hint: "section",
+      when: wide,
       run: () => step(1),
     },
-    { id: "settings.previous", title: "Previous section", keys: ["shift+tab"], group: "Settings", run: () => step(-1) },
+    {
+      id: "settings.previous",
+      title: "Previous section",
+      keys: ["shift+tab"],
+      group: "Settings",
+      when: wide,
+      run: () => step(-1),
+    },
   ])
   const size = { width: wide ? width - COLUMN_WIDTH : width, height: height - 1 }
   return (

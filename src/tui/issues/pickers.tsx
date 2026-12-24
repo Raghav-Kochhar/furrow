@@ -25,7 +25,7 @@ import { addDays, formatDate, fuzzy, parseDate, plural, weekStart } from "../../
 import type { Workspace } from "../../core/workspace.ts"
 import { useServices, useTheme, useToday, useWorkspace, type Services } from "../context.tsx"
 import { avatarSeg, priorityBar, projectGlyph, statusSeg } from "../kit/glyphs.ts"
-import { Picker, type PickerItem } from "../kit/picker.tsx"
+import { Picker, matching, type PickerItem } from "../kit/picker.tsx"
 import type { Theme } from "../theme/themes.ts"
 
 interface Target {
@@ -195,12 +195,8 @@ export function dateItems(theme: Theme, today: string, query: string, clearable:
     name,
     aside: [{ text: formatDate(date, today), fg: theme.faint }],
   })
-  if (query.trim()) {
-    const date = parseDate(query, today)
-    return date ? [item(date, new Date(`${date}T12:00`).toLocaleDateString("en", { weekday: "long" }))] : []
-  }
   const friday = addDays(weekStart(today), 4)
-  return [
+  const common = [
     item(today, "Today"),
     item(addDays(today, 1), "Tomorrow"),
     item(friday > today ? friday : addDays(friday, 7), friday > today ? "End of this week" : "End of next week"),
@@ -209,6 +205,11 @@ export function dateItems(theme: Theme, today: string, query: string, clearable:
     item(addDays(today, 30), "In a month"),
     ...(clearable ? [{ id: NONE, name: "No date" }] : []),
   ]
+  if (!query.trim()) return common
+  const date = parseDate(query, today)
+  const listed = matching(common, query).filter((entry) => entry.id !== date)
+  if (!date) return listed
+  return [item(date, new Date(`${date}T12:00`).toLocaleDateString("en", { weekday: "long" })), ...listed]
 }
 
 export const DATE_PLACEHOLDER = "friday, jan 12, 2w, 2027-01-31"
@@ -286,6 +287,7 @@ export function cycleItems(ws: Workspace, theme: Theme, teamId: string, today: s
     ...cycles.map((cycle) => ({
       id: cycle.id,
       name: cycleName(cycle),
+      keywords: cyclePhase(cycle, today),
       group: cyclePhase(cycle, today) === "current" ? "Current" : "Upcoming",
       aside: [
         { text: `${formatDate(cycle.startDate, today)} to ${formatDate(cycle.endDate, today)}`, fg: theme.faint },

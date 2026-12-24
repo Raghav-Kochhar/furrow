@@ -1,5 +1,13 @@
 import { createView } from "../../core/actions/organize.ts"
-import { FILTER_FIELDS, NO_FILTER, describeRule, filterOptions, textRule, type FilterOption } from "../../core/query.ts"
+import {
+  FILTER_FIELDS,
+  NO_FILTER,
+  describeRule,
+  filterOptions,
+  resolveDate,
+  textRule,
+  type FilterOption,
+} from "../../core/query.ts"
 import type { Display, Filter, FilterField, FilterRule } from "../../core/schema.ts"
 import { formatDate, fuzzy, parseDate } from "../../core/util.ts"
 import type { Workspace } from "../../core/workspace.ts"
@@ -7,7 +15,7 @@ import { useServices, useSize, useTheme, useToday } from "../context.tsx"
 import { Field, Prompt } from "../kit/dialog.tsx"
 import { categorySeg } from "../kit/glyphs.ts"
 import { Line, type Seg, type Segs } from "../kit/line.tsx"
-import { Picker, type PickerItem } from "../kit/picker.tsx"
+import { Picker, matching, type PickerItem } from "../kit/picker.tsx"
 import type { UiStore } from "../state.ts"
 import type { Theme } from "../theme/themes.ts"
 
@@ -164,9 +172,12 @@ function RuleMenu({ teamId, filter, index, onChange }: RuleMenuProps) {
     icon: [optionIcon(theme, option)],
   }))
   const dates = (query: string): PickerItem[] => {
-    const typed = query.trim() ? parseDate(query, today) : null
-    if (query.trim()) return typed ? [{ id: `value:${typed}`, name: formatDate(typed, today) }] : []
-    return [...options, ...extras]
+    if (!query.trim()) return [...options, ...extras]
+    const listed = matching(options, query)
+    const typed = parseDate(query, today)
+    // A listed day such as "Today" moves along in a saved view, so it wins over the same day as a fixed date.
+    if (listed.some((option) => resolveDate(option.id.slice("value:".length), today) === typed)) return listed
+    return [...(typed ? [{ id: `value:${typed}`, name: formatDate(typed, today) }] : []), ...listed]
   }
   const pick = (id: string) => {
     if (id === "remove") return replace(null)

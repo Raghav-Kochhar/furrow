@@ -42,6 +42,10 @@ interface PickerProps {
   maxRows?: number
 }
 
+/** The items whose name contains the typed words, for lists that also read the text in another way. */
+export const matching = (items: PickerItem[], query: string): PickerItem[] =>
+  items.filter((item) => item.name.toLowerCase().includes(query.trim().toLowerCase()))
+
 type Row =
   | { kind: "heading"; name: string }
   | { kind: "item"; item: PickerItem; at: number[] }
