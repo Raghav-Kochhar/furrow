@@ -120,3 +120,7 @@ the same time.
 
 [AGENTS.md](AGENTS.md) explains how the code is organized and how screens are built. `bun test` runs all tests,
 `bun tools/shot.ts` takes screenshots, and `bun tools/demo.ts` records the tour (it needs ffmpeg).
+
+## License
+
+[MIT](LICENSE)

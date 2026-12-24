@@ -2,6 +2,7 @@
   "name": "furrow",
   "version": "0.1.0",
   "description": "A keyboard-first issue tracker for the terminal, with a command line and an MCP server",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "engines": {
